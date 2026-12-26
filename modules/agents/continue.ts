@@ -17,8 +17,8 @@ import { LISTED_MAX, nextLine, taskIdOf } from '../../src/core/task-record.ts';
 import { lastWrite } from '../../src/core/task-store.ts';
 import { startApart } from '../sync/apart.ts';
 import { codeWords } from '../sync/code-words.ts';
-import { heardWords, machineLine } from '../sync/machines.ts';
-import { awayOf, type AwayWork, groundOf, readyFor, type View, viewOf } from './continue-look.ts';
+import { didWords, heardWords, machineLine } from '../sync/machines.ts';
+import { awayOf, type AwayWork, checkBranch, groundOf, readyFor, type View, viewOf } from './continue-look.ts';
 import { type ContinueDeps, goOn } from './continue-run.ts';
 
 /** What `read` gives, or the refusal that it ends with. */
@@ -36,7 +36,7 @@ function itemJson(work: AwayWork, view: View): ContinueJson {
 	const { record, project, role, partOf, code, from: { machine, said, inWork } } = work;
 	const { header } = record;
 	const ground = orRefused(() => groundOf(work, view)).value;
-	const { refused } = orRefused(() => readyFor(work, view));
+	const { refused } = orRefused(() => checkBranch(work, readyFor(work, view), view));
 	const own = ground?.own;
 	return {
 		id: record.id,
@@ -58,8 +58,9 @@ function itemJson(work: AwayWork, view: View): ContinueJson {
 	};
 }
 
-function codeText({ state, commits = 0, edits = false, untracked, why }: CodeThereJson): string {
+function codeText({ state, same, commits = 0, edits = false, untracked, why }: CodeThereJson): string {
 	if (state === 'comes') return `${codeWords({ commits, edits: edits ? 'x' : undefined }) || 'the commits that origin has'}${untracked ? `; ${plural(untracked, 'file')} that git does not know ${untracked === 1 ? 'stays' : 'stay'} there` : ''}`;
+	if (same) return 'the same as here';
 	return state === 'none' ? 'nothing unfinished is known there' : `does not come: ${why}`;
 }
 
@@ -71,7 +72,7 @@ function itemOf(work: AwayWork, json: ContinueJson, now: Date): Item {
 		id: json.id,
 		text: oneLine(json.goal, LISTED_MAX),
 		more: [
-			['on', `${machine}${said?.state ? `; ${heardWords(said, now)}; ${inWork ? `${inWork.host} session ${inWork.id} was in work on it` : 'no session was in work on it'}` : ''}`],
+			['on', `${machine}${said?.state ? `; ${heardWords(said, now)}; ${inWork ? `${inWork.host} session ${inWork.id} ${didWords(inWork.state)}` : 'no session was in work on it'}` : ''}`],
 			...(json.code ? [['code', codeText(json.code)] as const] : []),
 			...(json.next ? [['next', json.next] as const] : []),
 			...(json.session ? [['here', `${json.session.host} session ${json.session.id} had it and goes on with it`] as const] : []),

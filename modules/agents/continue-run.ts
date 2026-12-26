@@ -8,7 +8,7 @@
 import { rmSync } from 'node:fs';
 import { z } from 'zod';
 import type { Adapter } from '../../src/adapters/adapter.ts';
-import type { ContinuedJson, ContinueReason } from '../../src/cli/json.ts';
+import type { ContinuedJson } from '../../src/cli/json.ts';
 import { plural } from '../../src/cli/output.ts';
 import { Refusal } from '../../src/cli/refusal.ts';
 import type { HostAgentSession, HostOf } from '../../src/core/agent-host.ts';
@@ -20,16 +20,16 @@ import { tryFileLock } from '../../src/core/memory/home-lock.ts';
 import { twoHomes } from '../../src/core/memory/homes.ts';
 import { notPushed } from '../../src/core/task-record.ts';
 import { changeRecord } from '../../src/core/task-store.ts';
-import { KEPT_DAYS } from '../sync/apply-bundle.ts';
 import { stopBlock } from '../sync/block-here.ts';
 import { askOrigin, bringCode, type Brought, commitsAhead, plainWorktree } from '../sync/bring-code.ts';
-import { CodeStop, type StopKind } from '../sync/code-stop.ts';
-import { machinesOf, workWords } from '../sync/machines.ts';
+import { CodeStop } from '../sync/code-stop.ts';
+import { KEPT_DAYS } from '../sync/kept-code.ts';
+import { machinesOf, thereWords } from '../sync/machines.ts';
 import { clearUnfinished } from '../sync/new-worktree.ts';
 import { goingOnPath, pickupLockPath, readJson, writeJson } from '../sync/sync-folder.ts';
 import { OTHER_SYNC_MS } from '../sync/sync.ts';
 import { receiveHome } from '../sync/view.ts';
-import { agentSessions, awayOf, type AwayWork, checkOthers, checkOwn, type Ground, groundOf, readyFor, sessionsIn, syncRefusal, type View, viewOf, type Work } from './continue-look.ts';
+import { agentSessions, awayOf, type AwayWork, checkOthers, checkOwn, type Ground, groundOf, readyFor, refusalOf, sessionsIn, syncRefusal, type View, viewOf, type Work } from './continue-look.ts';
 import { type CodeHere, continuePrompt } from './continue-prompts.ts';
 import { moveSide, sideHeldBy } from './elsewhere.ts';
 import { setStarter } from './start.ts';
@@ -115,8 +115,6 @@ function hereAlready(work: Work, view: View): ContinuedJson {
 	if (!own) throw new Refusal('not-elsewhere', `nothing of Task ${id} is on another machine, and no session here works on it`);
 	return { action: 'continue', task: id, project, agent: agent.name, role, how: 'here', session: sessionHere(host.name, own.id, view.env), dir: path!, branch, notes: [] };
 }
-
-const REASONS: Record<StopKind, ContinueReason> = { here: 'changes-here', gone: 'code-held', moved: 'busy', offline: 'offline' };
 
 /** The code of the work as it is in its checkout here. */
 interface CodeOnGround extends CodeHere {
@@ -262,7 +260,7 @@ function thereNotes({ record, project, from }: AwayWork, { news }: View, offline
 	const loose = news.find(({ machine, held }) => machine === from.machine && held?.project === project && !held.branch && !held.task);
 	return [
 		...(offline ? [`the remote did not answer, so this goes on with what was known at the last sync: ${offline}`] : []),
-		...(session ? [`${from.machine} said last that ${workWords(session)} is in work there; what it does from now on does not come here by itself`] : []),
+		...(session ? [`${from.machine} said last that ${thereWords(session, from.said?.doing?.[session.id])}; what it does from now on does not come here by itself`] : []),
 		...(loose ? [`${from.machine} has unfinished code of ${project} on no branch, which did not go out and can be of this Task: ${loose.about?.why ?? `kalfa sync away there says why`}`] : []),
 	];
 }
@@ -303,6 +301,6 @@ export async function goOn(env: NodeJS.ProcessEnv, id: string, project: string |
 	try {
 		return await alone(home, deps.waitMs ?? OTHER_RUN_MS, () => continueWork(env, id, project, deps));
 	} catch (error) {
-		throw error instanceof CodeStop ? new Refusal(REASONS[error.kind], error.message) : error;
+		throw error instanceof CodeStop ? refusalOf(error) : error;
 	}
 }

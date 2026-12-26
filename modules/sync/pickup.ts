@@ -21,12 +21,12 @@ import { samePath } from '../../src/core/same-path.ts';
 import { taskIdOf } from '../../src/core/task-record.ts';
 import { readRecord } from '../../src/core/task-store.ts';
 import { startApart } from './apart.ts';
-import { KEPT_DAYS } from './apply-bundle.ts';
 import { type Brought, bringCode, newestOf, type Offer, offersOf } from './bring-code.ts';
 import type { CodeBundle } from './code-bundle.ts';
 import { codeLine, codeThere, codeWords, placeWords } from './code-words.ts';
 import type { Run, SyncDeps } from './command.ts';
-import { type HeldCode, machineLine, machinesOf, workWords } from './machines.ts';
+import { KEPT_DAYS } from './kept-code.ts';
+import { type HeldCode, machineLine, machinesOf, thereWords } from './machines.ts';
 import { clearUnfinished } from './new-worktree.ts';
 import { RemoteHome } from './remote-home.ts';
 import { syncTarget } from './settings.ts';
@@ -118,7 +118,7 @@ function nextLine(env: NodeJS.ProcessEnv, path: string, { task, branch }: CodeBu
 function atWorkLines(env: NodeJS.ProcessEnv, machine: string, { project, task }: CodeBundle): string[] {
 	const other = machinesOf(env)!.others.find(({ name }) => name === machine);
 	const session = task && other?.state?.sessions?.find((work) => work.task === task && work.project === project);
-	return session ? [`${machine} said last that ${workWords(session)} is in work there; what it does from now on is not in this code, so end it there when the work goes on here`] : [];
+	return session ? [`${machine} said last that ${thereWords(session, other?.doing?.[session.id])}; what it does from now on is not in this code, so end it there when the work goes on here`] : [];
 }
 
 /** What arrived, what stayed where it was, and what comes next. */
@@ -127,7 +127,7 @@ function resultLines(env: NodeJS.ProcessEnv, { machine }: Offer, { bundle, path,
 	const what = codeWords(bundle) || 'the commits that origin has';
 	return [
 		...(made ? [made] : []),
-		`${placeWords(bundle)}, from ${machine} as of ${ago(new Date(bundle.made), now)}: ${what}, in ${path}`,
+		`${placeWords(bundle)}, from ${machine} as of ${ago(new Date(bundle.made), now)}: ${what}, ${applied.isJoined ? 'all of it here already ' : ''}in ${path}`,
 		...(applied.kept ? [`What was here before is kept for ${KEPT_DAYS} days under ${applied.kept}; git stash apply ${applied.kept} puts its edits on a checkout, and git log ${applied.kept}^1 shows its commits`] : []),
 		...(ahead ? [`origin has ${plural(ahead, 'commit')} on ${branch} that this code does not have; join the two there: git merge origin/${branch}`] : []),
 		...(untracked.names.length ? [`These files stayed on ${machine}, since git does not know them there: ${[...untracked.names, ...(untracked.more ? [`and ${untracked.more} more`] : [])].join(', ')}`] : []),

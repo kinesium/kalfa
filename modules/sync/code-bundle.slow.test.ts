@@ -334,7 +334,7 @@ test('limits: an edit of a large file is left out and named, and a commit that h
 	commit(committed.one, { 'large.dat': 'x'.repeat(2 * 1024 * 1024) });
 	assert.match(await stopped(committed, { limits: { file: 1024 * 1024 } }), /^a commit that is not pushed holds large\.dat \(2\.0 MB\), and a file can have 1\.0 MB$/);
 	assert.match(await stopped(committed, { limits: { change: 1024 * 1024 } }), /^the change has more than 1\.0 MB of text$/);
-	assert.match(await stopped(committed, { limits: { bundle: 100 } }), /and a Code bundle can have/);
+	assert.match(await stopped(committed, { limits: { bundle: 100 } }), /^it has .* MB, and at most .* MB of a checkout go to the other machines$/);
 });
 
 test('git-lfs and submodules: git has a pointer only, so the files are named and their edits left out, and git-lfs does not run', async () => {
@@ -479,7 +479,7 @@ test('a clone with a part of the history, and one that fetches files when it nee
 test('a bundle is refused where something could get lost, and nothing changes', async (t) => {
 	const nothing = () => {};
 	const cases: Record<string, { reason: RegExp; prepare: (two: string) => void; bundle?: Partial<CodeBundle> }> = {
-		'a branch that went on': { reason: /the branch feat\/x went on here: it has 1 commit\(s\) that the Code bundle does not have/, prepare: (two) => commit(two, { 'd.txt': 'd\n' }) },
+		'a branch that went on': { reason: /both machines went on with feat\/x: here it has 1 commit, which one does not have, and one has 2 commits and edits that are not here/, prepare: (two) => commit(two, { 'd.txt': 'd\n' }) },
 		'an edit': { reason: /has changes of its own that are not committed: a\.txt/, prepare: (two) => write(two, { 'a.txt': 'mine\n' }) },
 		'a staged file': {
 			reason: /has changes of its own that are not committed: mine\.txt/,
@@ -488,8 +488,8 @@ test('a bundle is refused where something could get lost, and nothing changes', 
 				git(two, 'add', 'mine.txt');
 			},
 		},
-		'an untracked file in the way': { reason: /files that git does not know and the Code bundle brings: c\.txt/, prepare: (two) => write(two, { 'c.txt': 'mine\n' }) },
-		'an ignored file in the way, which git itself would write over': { reason: /files that git does not know and the Code bundle brings: c\.txt/, prepare: (two) => write(two, { '.git/info/exclude': 'c.txt\n', 'c.txt': 'mine\n' }) },
+		'an untracked file in the way': { reason: /files that git does not know, and the code of one brings files of the same names: c\.txt/, prepare: (two) => write(two, { 'c.txt': 'mine\n' }) },
+		'an ignored file in the way, which git itself would write over': { reason: /files that git does not know, and the code of one brings files of the same names: c\.txt/, prepare: (two) => write(two, { '.git/info/exclude': 'c.txt\n', 'c.txt': 'mine\n' }) },
 		'a merge that waits for its commit': {
 			reason: /has an unfinished merge; end it there first/,
 			prepare: (two) => {
@@ -503,7 +503,7 @@ test('a bundle is refused where something could get lost, and nothing changes', 
 		'another project': { reason: /is of local\/other, and .* is a checkout of local\/app/, prepare: nothing, bundle: { project: 'local/other' } },
 		'a git bundle that is not the one of the manifest': { reason: /does not hold the commits that its bundle\.yaml names/, prepare: nothing, bundle: { edits: 'a'.repeat(40) } },
 	};
-	const contentOf = (root: string) => Object.entries(stateOf(root)).filter(([path]) => !path.startsWith('.git/') || path.startsWith('.git/refs/') || path === '.git/index');
+	const contentOf = (root: string) => Object.entries(stateOf(root)).filter(([path]) => !path.startsWith('.git/') || (path.startsWith('.git/refs/') && !path.startsWith('.git/refs/kalfa')) || path === '.git/index');
 	for (const [name, { reason, prepare, bundle }] of Object.entries(cases)) {
 		await t.test(name, async () => {
 			const m = machines();
@@ -522,7 +522,7 @@ test('an untracked file where the bundle brings a folder is in the way, and one 
 	commit(m.one, { 'folder/new.txt': 'new\n' });
 	await made(m);
 	write(m.two, { '.git/info/exclude': 'folder\n', folder: 'a file of mine\n', 'beside.txt': 'mine\n' });
-	assert.throws(() => apply(m), /the Code bundle brings: folder;/);
+	assert.throws(() => apply(m), /the code of one brings files of the same names: folder;/);
 	renameSync(join(m.two, 'folder'), join(m.two, 'kept'));
 	apply(m);
 	assert.equal(read(m.two, 'folder/new.txt'), 'new\n');

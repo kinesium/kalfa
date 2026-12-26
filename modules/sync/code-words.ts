@@ -11,7 +11,7 @@ import { ago } from '../../src/core/recap.ts';
 import { reasonLine } from './block-here.ts';
 import { type CheckoutState, storedCheckouts } from './checkout-store.ts';
 import { type CodeBundle, hasCode, isSameCode } from './code-bundle.ts';
-import { type Machines, machinesOf, type OtherCode } from './machines.ts';
+import { type Machines, machinesOf, type OtherCode, type OtherMachine } from './machines.ts';
 
 /** The unfinished code of one checkout, with the machine it is on. */
 export type CodeThere = OtherCode & { machine: string };
@@ -37,6 +37,12 @@ export function codeThere(env: NodeJS.ProcessEnv, machines: Machines | undefined
 	if (!machines) return [];
 	const here = statesHere(env);
 	return machines.others.flatMap(({ name, code = [] }) => code.map((found) => ({ ...found, machine: name }))).filter((found) => isNews(found, env, here));
+}
+
+/** Whether a checkout here has just the code of the work that the machine last said it has: what `isOfWork` finds of its unfinished code, and of the code that it only took. */
+export function isSameThere(env: NodeJS.ProcessEnv, { code = [], same = [] }: OtherMachine, isOfWork: (code: { project: string; branch?: string; task?: string }) => boolean): boolean {
+	const there = [...code.flatMap(({ bundle }) => (bundle && hasCode(bundle) ? [bundle] : [])), ...same].filter(isOfWork);
+	return statesHere(env).some((state) => isOfWork(state) && there.some((each) => state.has && isSameCode(each, state.has)));
 }
 
 /** The branches that another machine has unfinished code of, for the lines on a Task whose branch is not here. */

@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { KalfaError } from '../../src/core/errors.ts';
 import { currentBranch } from '../../src/core/git.ts';
+import { stoppedIn } from '../../src/core/memory/home-conflict.ts';
 import type { Code } from './code-bundle.ts';
 import { CodeStop } from './code-stop.ts';
 import { fileAt, type Git, gitIn, inCheckout, shownPath } from './git-run.ts';
@@ -129,11 +130,11 @@ class WorktreeMove {
 				'here',
 				this.isResumed
 					? `${this.worktree} has files that changed since a kalfa sync pickup was stopped half way there: ${named(changed)}; move them away, and the same command finishes it`
-					: `${this.worktree} has changes that are in no Code bundle, in files that the Code bundle changes: ${named(changed)}; commit them, or put them away, first`,
+					: `${this.worktree} has changes that kalfa sends to no other machine, in files that the code of ${this.move.to.machine} changes too: ${named(changed)}; commit them, or put them away, first`,
 			);
 		}
 		const blocked = this.inTheWay(files.filter((change) => !change.old && !isNew(change)).map(({ path }) => path), new Set(files.filter(isNew).map(({ path }) => path)));
-		if (blocked.length) throw new CodeStop('here', `${this.worktree} has files that git does not know and the Code bundle brings: ${named(blocked)}; move them away first`);
+		if (blocked.length) throw new CodeStop('here', `${this.worktree} has files that git does not know, and the code of ${this.move.to.machine} brings files of the same names: ${named(blocked)}; move them away first`);
 	}
 
 	/** The path itself when something is there, or the file that stands where one of its folders would be. */
@@ -188,7 +189,7 @@ class WorktreeMove {
 
 	private moveBranch(): void {
 		const { branch, old, to } = this.move;
-		if (headOf(this.git) !== to.head) this.git.run(['update-ref', '-m', 'kalfa: the commits of a Code bundle', `refs/heads/${branch}`, to.head, old.head]);
+		if (headOf(this.git) !== to.head) this.git.run(['update-ref', '-m', `kalfa: the commits of ${this.move.to.machine}`, `refs/heads/${branch}`, to.head, old.head]);
 	}
 
 	/**
@@ -237,6 +238,12 @@ const removedFiles = (git: Git, from: string, to: string): string[] => git.paths
 /** The git folder of a checkout; a worktree has its own. */
 export const gitDirOf = (git: Git): string => git.run(['rev-parse', '--absolute-git-dir']).trim();
 export const headOf = (git: Git): string => git.run(['rev-parse', 'HEAD']).trim();
+
+/** Why no code can come to a worktree in the middle of a merge or a rebase; none when it is in none. */
+export function stoppedWork(worktree: string): CodeStop | undefined {
+	const stopped = stoppedIn(gitDirOf(gitIn(worktree)));
+	return stopped ? new CodeStop('here', `${worktree} has an unfinished ${stopped}; end it there first`) : undefined;
+}
 
 function runMove(worktree: string, move: Move, isResumed: boolean, beforeFirst: () => void = () => {}): void {
 	const work = mkdtempSync(join(tmpdir(), 'kalfa-move-'));

@@ -505,9 +505,17 @@ it would be refused as one with changes of its own. A bundle therefore names the
 code that its work went on from, and a checkout that has exactly that code moves
 on to the newer one, however often the work goes there and back, and also when
 all that is left of it are commits on `origin`. What the checkout had stays for
-30 days under a ref of kalfa in that repository, in the form of a git stash. In
-every other case nothing changes, and joining the two is left to a person. A
+30 days under a ref of kalfa in that repository, in the form of a git stash. A
 pickup that was stopped at any point is finished by the same command.
+
+In every other case nothing changes. Where both machines went on with the branch,
+joining the two is left to a person or an agent, since a merge can need a decision.
+The commits of the other machine would lie in the repository without a name, where
+git's clean-up takes them, so kalfa keeps them under `refs/kalfa/there/`, with the
+edits as one commit more, and the refusal ends with the git command that merges
+that ref. A branch that has all of another machine's code counts as one that went
+on from it, also when nobody used that command. So its next bundle says where it
+came from, as after a pickup, and the other machine moves on to the joined work.
 
 A work-in-progress branch on the project's remote was rejected for the reasons
 above, and a copy of the whole checkout because it carries untracked files and
@@ -551,7 +559,10 @@ Two more things travel beside a bundle since then, the number of files with edit
 and the reason why code did not go out, in a file of their own. Of a secret the
 reason says only that the scan found one. Its file, line and rule stay on the
 machine that has it, since the remote would keep a map to it. An older kalfa
-passes over it, so the format number stays.
+passes over it, so the format number stays. In the same way a machine says what
+each session in work does (idle, working or asking), since a session that is only
+open is no reason to wait, and that a checkout still has just the code that came
+from another machine.
 
 **Arriving is visible.** The session start says when each other machine synced
 last and whether a worker, an orchestrator or a request session was still in work

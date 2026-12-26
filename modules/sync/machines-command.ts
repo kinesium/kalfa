@@ -10,7 +10,7 @@ import { thisMachine } from '../../src/core/machine-name.ts';
 import { twoHomes } from '../../src/core/memory/homes.ts';
 import { ago } from '../../src/core/recap.ts';
 import type { Run } from './command.ts';
-import { sessionsInWork } from './in-work.ts';
+import { workHere } from './in-work.ts';
 import { heardWords, type Machines, machinesOf, oldKalfaOn, twinHelp, twinLine, workWords, type WorkSession } from './machines.ts';
 import { readOwnRef, readState } from './sync-folder.ts';
 
@@ -55,7 +55,7 @@ export const machines: Run = async (args, io, { hostOf = agentHostOf }) => {
 		return 0;
 	}
 	const home = twoHomes(io.env)!.shared;
-	const own: Here = { synced: readState(home).synced, sessions: sessionsInWork(io.env, hostOf), fault: readOwnRef(home)?.fault };
+	const own: Here = { synced: readState(home).synced, sessions: workHere(io.env, hostOf)?.sessions, fault: readOwnRef(home)?.fault };
 	const problems = [...(known.twin ? [`${twinLine(known.twin)} ${twinHelp(known.twin.name)}`] : []), ...(own.fault && !known.twin ? [`what this machine says of itself did not go to the others at the last try: ${own.fault}`] : [])];
 	if (values.json) {
 		printJson(io, { syncs: true, machines: machinesJson(known, own, oldKalfaOn(io.env, home)), problems });

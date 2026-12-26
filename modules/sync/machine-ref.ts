@@ -13,10 +13,10 @@ import { twoHomes } from '../../src/core/memory/homes.ts';
 import { hasTurns } from './checkout-store.ts';
 import type { Git } from './git-run.ts';
 import { commitOf, homeGit } from './home-git.ts';
-import { sessionsInWork } from './in-work.ts';
+import { type WorkHere, workHere } from './in-work.ts';
 import { type Deadline, timeLeft } from './limited-git.ts';
 import { lookAtCheckouts, PUSH_MS } from './look.ts';
-import { KNOWN_MACHINES, knownMachines, lastPrompt, type MachineState, openPromptNote, type OtherMachine, readMachine, twinHelp, twinLine } from './machines.ts';
+import { KNOWN_MACHINES, knownMachines, lastPrompt, type MachineState, openPromptNote, type OtherMachine, readMachine, type SessionsDoing, twinHelp, twinLine } from './machines.ts';
 import { type AskWithoutLogin, provePrivate } from './private-remote.ts';
 import { Late, type RefChange, RemoteHome } from './remote-home.ts';
 import { type Refs, SentRefs } from './sent-refs.ts';
@@ -146,24 +146,25 @@ class MachineRun {
 		if (fetch) await this.remote.fetchMachines();
 		try {
 			const checkouts = await lookAtCheckouts(this.home, this.env, knownMachines(this.git).filter(({ name }) => name !== this.name), { all, until: this.deadline });
-			const state: MachineState = { schema: 1, machine: this.name, id: this.own.id, ...optional({ synced: readState(this.home).synced, prompt: lastPrompt(this.home), sessions: sessionsInWork(this.env, hostOf) }) };
+			const { sessions, doing = {} }: Partial<WorkHere> = workHere(this.env, hostOf) ?? {};
+			const state: MachineState = { schema: 1, machine: this.name, id: this.own.id, ...optional({ synced: readState(this.home).synced, prompt: lastPrompt(this.home), sessions }) };
 			const bundles = this.refs.bundlesTree(checkouts);
 			const code = this.refs.codeCommits(checkouts);
-			const isStateNew = this.isStateNew(state);
+			const isStateNew = this.isStateNew(state, doing);
 			if (!isStateNew && !this.isCodeNew(bundles, code)) return { outcome: 'same' };
 			const open = await provePrivate(this.home, this.target.remote, { ask, deadline: this.deadline });
 			if (open) return { outcome: 'held', reason: open.reason, trouble: open.trouble };
-			return await this.sendBoth(state, bundles, code, isStateNew);
+			return await this.sendBoth({ state, doing }, bundles, code, isStateNew);
 		} finally {
 			this.refs.clean();
 		}
 	}
 
 	/** Whether the others do not have this state yet, or something was wrong with the last send. */
-	private isStateNew(state: MachineState): boolean {
+	private isStateNew(state: MachineState, doing: SessionsDoing): boolean {
 		const before = this.known.get(this.refs.machineRef);
-		const said = before && this.refs.read(before).state;
-		return !said || !isSame(said, state) || !this.isOwnThere() || !!this.options.branchSent || !!this.own.fault;
+		const { state: said, doing: did = {} }: Partial<OtherMachine> = before ? this.refs.read(before) : {};
+		return !said || !isSame(said, state) || !isDeepStrictEqual(did, doing) || !this.isOwnThere() || !!this.options.branchSent || !!this.own.fault;
 	}
 
 	/** What the last fetch found under this name; none when there was nothing. */
@@ -186,16 +187,16 @@ class MachineRun {
 		return new Map([...refs].filter(([ref]) => ref !== this.refs.machineRef));
 	}
 
-	private async sendBoth(state: MachineState, bundles: string | undefined, code: Refs, isStateNew: boolean): Promise<MachineSent> {
+	private async sendBoth({ state, doing }: { state: MachineState; doing: SessionsDoing }, bundles: string | undefined, code: Refs, isStateNew: boolean): Promise<MachineSent> {
 		const { machineRef } = this.refs;
 		const isLarge = this.refs.sizeOf(changesTo(code, this.known).flatMap(({ ref }) => code.get(ref) ?? [])) > LARGE;
 		if (isLarge && isStateNew) {
 			const before = this.known.get(machineRef);
-			const alone = this.refs.stateCommit(state, before && this.refs.bundlesOf(before));
+			const alone = this.refs.stateCommit(state, doing, before && this.refs.bundlesOf(before));
 			const first = await this.send((known) => new Map([...known, [machineRef, alone]]), this.deadline);
 			if (first.outcome !== 'sent') return first;
 		}
-		const wanted = new Map([...code, [machineRef, this.refs.stateCommit(state, bundles)]]);
+		const wanted = new Map([...code, [machineRef, this.refs.stateCommit(state, doing, bundles)]]);
 		return this.send(() => wanted, isLarge ? Math.max(this.deadline, Date.now() + (this.options.codeMs ?? CODE_MS)) : this.deadline);
 	}
 
