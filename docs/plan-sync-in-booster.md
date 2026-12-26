@@ -64,9 +64,13 @@ Operator has to act.
 9. With `--code` a run also looks for unfinished code in every checkout of the Shared projects here, so code that was edited by hand goes too. The memory goes first and the code after it, so a short limit loses the code and not the memory.
 10. Continue here goes on with an open Task whose session or code is on another machine. `kalfa agents continue --json` lists these Tasks. `kalfa agents continue <task> --project <key> --json` goes on with one in a single step: the code comes, the Task moves to this machine, and a session here works on it. The project's key is needed only where two projects have a Task of that name. The click is the Operator's yes, and the Task's result goes to the Agent's main session here. For an orchestrator's Task the click is the yes for its parts too: the orchestrator brings each one with the same command.
 11. A Task comes back to the session that held it here before, when that one is still open and idle in its worktree: it gets the newer code and a prompt to read the new Sections. While it is at work the step is refused, and so it is while it still asks the Operator something, with a reason of its own (`asks`). Without such a session a new one starts.
-12. The list says what the Operator should know before the click: the machine, when it was last heard of, whether a session was in work there then, the branch, the commits and changed files that come, how many files git does not track stay behind, and why code did not go out when it did not.
+12. The list says what the Operator should know before the click: the machine, when it was last heard of, whether a session was in work there then and what that session did (idle, working or asking), the branch, the commits and changed files that come, how many files git does not track stay behind, and why code did not go out when it did not. Where that machine has the same code as this one, it says so (`same`). What an older kalfa does not say is absent.
 13. A refusal is a document too, `{refused: {reason, message}}`, with its reason from a closed list. Nothing is left half done: the same command finishes a step that was stopped.
 14. The session that lost its Task is marked as moved. Its machine learns it with the next sync, and `kalfa planner task list --json` says which session here it was, on which machine the Task is now and since when.
+15. When both machines went on with the branch of a Task, kalfa changes neither side and refuses with a reason of its own (`both-went-on`).
+   - The list says it before the click, as far as this machine can know it without the remote.
+   - The refusal names at once all that stands in the way, commits and edits. It keeps the code of the other machine under a ref here, for 30 days or until it is joined, and its last line is the git command that joins the two.
+   - A branch that has all of the other machine's code is joined, however that came about. The Task then leaves the list here, and the other machine takes the joined work with one click.
 
 ## The steps
 
@@ -79,14 +83,15 @@ below does not need becomes a Note or a new Plan, not a new step.
 
 - [x] **1. kalfa: a run of the sync for a program.** `kalfa sync run` and `kalfa sync state` give the document of statements 3 to 8; `kalfa sync machines` names an old kalfa. Tests reach each state and kind of block.
 - [x] **2. kalfa: a Task that is not here starts one sync.** A command that names it takes in what the others sent, in 4 s at most, and looks again. When nothing came in, its error says why.
-- [ ] **3. booster: the syncs start by themselves.** At the core's start, wake, window focus, network return and card changes, and every 2 minutes while the window is open. A failed one runs again after a short wait.
-- [ ] **4. booster: the state on the screen.** The island shows in step, syncing, offline or blocked with its reason. A notification comes once per block; "Update kalfa" is one click. The Operator picks from pictures first.
-- [ ] **5. Continue here.** One click in booster brings the code and the Task of the other machine, and a session here goes on with it. The Operator picks from pictures first.
+- [x] **3. booster: the syncs start by themselves.** At the core's start, wake, window focus, network return and card changes, and every 2 minutes while the window is open. A failed one runs again after a short wait.
+- [x] **4. booster: the state on the screen.** The island shows in step, syncing, offline or blocked with its reason. A notification comes once per block; "Update kalfa" is one click. The Operator picks from pictures first.
+- [x] **5. Continue here.** One click in booster brings the code and the Task of the other machine, and a session here goes on with it. The Operator picks from pictures first.
   - [x] kalfa: `kalfa agents continue`, proved in both directions with two simulated machines.
-  - [ ] booster: the list, the click, and the mark on a session whose Task moved.
+  - [x] booster: the list, the click, and the mark on a session whose Task moved.
 - [ ] **6. Nothing stays behind at sleep.** What waits goes out before the machine sleeps, and so does code that was edited by hand, with no turn of an agent.
   - [x] kalfa: `--code` and `--limit`, which holds also with a remote that hangs.
-  - [ ] booster: the signal before sleep on Linux and macOS, and a run that holds the sleep until it ends.
+  - [x] booster: the signal before sleep on Linux and macOS, and a run that holds the sleep until it ends, tested with a stand-in for the system's own signal.
+  - [ ] A real closed lid on each of the two.
 - [ ] **7. The proof on two real machines.** First two simulated machines, then an install on each real one and the Done when line above. Each install and each step on a machine in use has the Operator's yes.
 
 ## The Operator's decisions
