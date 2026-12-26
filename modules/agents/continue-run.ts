@@ -21,6 +21,7 @@ import { twoHomes } from '../../src/core/memory/homes.ts';
 import { notPushed } from '../../src/core/task-record.ts';
 import { changeRecord } from '../../src/core/task-store.ts';
 import { KEPT_DAYS } from '../sync/apply-bundle.ts';
+import { stopBlock } from '../sync/block-here.ts';
 import { askOrigin, bringCode, type Brought, commitsAhead, plainWorktree } from '../sync/bring-code.ts';
 import { CodeStop, type StopKind } from '../sync/code-stop.ts';
 import { machinesOf, workWords } from '../sync/machines.ts';
@@ -28,7 +29,7 @@ import { clearUnfinished } from '../sync/new-worktree.ts';
 import { goingOnPath, pickupLockPath, readJson, writeJson } from '../sync/sync-folder.ts';
 import { OTHER_SYNC_MS } from '../sync/sync.ts';
 import { receiveHome } from '../sync/view.ts';
-import { agentSessions, awayOf, type AwayWork, checkOthers, checkOwn, type Ground, groundOf, readyFor, sessionsIn, type View, viewOf, type Work } from './continue-look.ts';
+import { agentSessions, awayOf, type AwayWork, checkOthers, checkOwn, type Ground, groundOf, readyFor, sessionsIn, syncRefusal, type View, viewOf, type Work } from './continue-look.ts';
 import { type CodeHere, continuePrompt } from './continue-prompts.ts';
 import { moveSide, sideHeldBy } from './elsewhere.ts';
 import { setStarter } from './start.ts';
@@ -88,19 +89,12 @@ async function alone<T>(home: string, waitMs: number, work: () => Promise<T>): P
  */
 async function receive(env: NodeJS.ProcessEnv, { adapters, waitMs = OTHER_SYNC_MS }: ContinueDeps): Promise<string | undefined> {
 	const result = await receiveHome(env, adapters.values(), { limitMs: SYNC_MS, waitMs });
-	if (!result) return 'the sync ended with a fault of kalfa itself (kalfa setup doctor)';
-	switch (result.outcome) {
-		case 'refused':
-			throw new Refusal('sync-blocked', `the sync here needs something first: ${result.reason}${result.wayOut ? `\n${result.wayOut}` : ''}`);
-		case 'stopped':
-			throw new Refusal('sync-blocked', `a merge of the sync waits for a person since ${result.stop!.at}: kalfa sync now shows it`);
-		case 'busy':
-			throw new Refusal('busy', 'another sync is at work here; try again when it is done');
-		case 'failed':
-			return result.reason;
-		default:
-			return undefined;
-	}
+	if (!result) throw syncRefusal({ kind: 'other', reason: 'the sync ended with a fault of kalfa itself', wayOut: 'kalfa setup doctor shows more' });
+	const { outcome, trouble, reason = '', wayOut, stop } = result;
+	if (outcome === 'busy' || trouble?.kind === 'moment') throw new Refusal('busy', 'another sync is at work here; try again when it is done');
+	if (trouble?.kind === 'offline') return reason;
+	if (trouble) throw syncRefusal(stop ? stopBlock(stop) : { ...trouble, reason, wayOut });
+	return undefined;
 }
 
 /** The Task that the command names. */

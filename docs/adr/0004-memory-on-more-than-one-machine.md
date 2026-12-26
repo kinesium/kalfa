@@ -538,7 +538,10 @@ that session no longer counts as one in work.
 A Section can arrive before the code that belongs to it. The step then refuses,
 because the work would go on from older code and nobody would see it. A branch
 that has other commits on `origin` does not stop it: the code comes as the other
-machine had it, and the session is told to join the two.
+machine had it, and the session is told to join the two. A remote of the memory
+that does not answer stops the step only when something is missing here without it.
+A sync that waits for a person stops it always, since what is here can then be old
+for weeks.
 
 Two more things travel beside a bundle since then, the number of files with edits
 and the reason why code did not go out, in a file of their own. An older kalfa

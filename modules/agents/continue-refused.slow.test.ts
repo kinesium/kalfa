@@ -2,7 +2,7 @@
 // the same words in the list where they are known there, nothing changed, and
 // the same step that goes on when what stood in the way is gone.
 import assert from 'node:assert/strict';
-import { renameSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import type { ContinueJson, ContinueReason } from '../../src/cli/json.ts';
@@ -171,7 +171,7 @@ test('what a newer kalfa says of its code, or of itself, and the count of files 
 	assert.match((await two.continues()).json.problems![0]!, /^Machine one: what it says of itself cannot be read here: /);
 });
 
-test('a sync that waits for a person, one that is at work, a remote that does not answer, and code that needs it', async () => {
+test('a sync that is at work, a remote that does not answer, and code that needs it', async () => {
 	const { one, two, bare, origin } = await twoPlaces();
 	const tree = await started(one);
 	task(one, 'plain', { branch: 'plain', starter: named('one-main') });
@@ -183,24 +183,48 @@ test('a sync that waits for a person, one that is at work, a remote that does no
 		await refuses(two, 'busy', words, { more: { waitMs: 300 }, listed: false }).finally(() => lock.release());
 	}
 
-	renameSync(bare, `${bare}.gone`);
-	await refuses(two, 'offline', /./, { listed: false });
+	const config = join(two.env.HOME!, '.config', 'kalfa', 'config.yaml');
+	const settings = readFileSync(config, 'utf8');
+	const ssh = join(bin, 'ssh');
+	writeFileSync(ssh, "#!/bin/sh\necho 'ssh: connect to host git.test port 22: Network is unreachable' >&2\nexit 255\n", { mode: 0o755 });
+	writeFileSync(config, settings.replace(bare, 'git@git.test:remote.git').replace(/^( *)remote: .*$/m, '$&\n$1key: /keys/memory'));
+	await refuses(two, 'offline', /Network is unreachable/, { listed: false });
 	// What is known here is enough for a Task whose code is all on origin.
 	const plain = await two.continues(['plain']);
 	assert.equal(plain.err, '');
-	assert.match(plain.json.notes![0]!, /^the remote did not answer, so this goes on with what was known at the last sync: /);
-	renameSync(`${bare}.gone`, bare);
+	assert.match(plain.json.notes![0]!, /^the remote did not answer, so this goes on with what was known at the last sync: .*Network is unreachable/);
+	writeFileSync(config, settings);
+	rmSync(ssh);
 	await two.synced();
-
-	git(two.home, 'worktree', 'add', '-q', '--detach', mergeDir(two.home));
-	writeStop(two.home, { at: '2026-12-26T10:00:00.000Z', ours: 'a', theirs: 'b', files: [{ path: 'x.md', kind: 'conflict', why: 'both changed it' }] });
-	const { json } = await two.continues(['feat-x']);
-	assert.equal(json.refused!.reason, 'sync-blocked');
-	assert.match(json.refused!.message, /^a merge of the sync waits for a person since /);
-	git(two.home, 'worktree', 'remove', '--force', mergeDir(two.home));
-	rmSync(mergeDir(two.home), { recursive: true, force: true });
 
 	renameSync(origin, `${origin}.gone`);
 	assert.equal((await two.continues(['feat-x'])).err, '', 'origin has nothing that is missing here');
 	renameSync(`${origin}.gone`, origin);
+});
+
+test('a sync here that waits for a person: a remote that is not there, a merge, and a Shared home that is too new for this kalfa', async () => {
+	const { one, two, bare } = await twoPlaces();
+	await started(one);
+	await one.leaves(one.treeOf());
+	await two.lists();
+
+	renameSync(bare, `${bare}.gone`);
+	await two.continues(['feat-x']);
+	await refuses(two, 'sync-blocked', /^this machine does not take in what the others sent: .*does not appear to be a git repository/);
+	renameSync(`${bare}.gone`, bare);
+	assert.equal((await two.lists())[0]!.refused, undefined, 'over with the next sync');
+
+	git(two.home, 'worktree', 'add', '-q', '--detach', mergeDir(two.home));
+	writeStop(two.home, { at: '2026-12-26T10:00:00.000Z', ours: 'a', theirs: 'b', files: [{ path: 'x.md', kind: 'conflict', why: 'both changed it' }] });
+	await two.continues(['feat-x']);
+	await refuses(two, 'sync-blocked', /^this machine does not take in what the others sent: a merge waits for a person: x\.md \(both changed it\)\nkalfa sync now shows both texts/);
+	git(two.home, 'worktree', 'remove', '--force', mergeDir(two.home));
+	rmSync(mergeDir(two.home), { recursive: true, force: true });
+	assert.equal((await two.lists())[0]!.refused, undefined);
+
+	writeFileSync(join(one.home, 'format.yaml'), `format: ${HOME_FORMAT + 1}\n`);
+	git(one.home, 'commit', '-qam', 'a newer format');
+	git(one.home, 'push', '-q', bare, 'HEAD:memory');
+	await two.continues(['feat-x']);
+	await refuses(two, 'old-kalfa', /^this machine does not take in what the others sent: .*upgrade kalfa/);
 });

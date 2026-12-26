@@ -23,10 +23,12 @@ import { loadSettings } from '../../src/core/settings.ts';
 import { knownCheckouts, MOVE_RECORDS, outsideLayer } from '../../src/core/task-checkouts.ts';
 import type { TaskRecord } from '../../src/core/task-record.ts';
 import { lastWrite, scanRecordsOf } from '../../src/core/task-store.ts';
+import { reasonLine, stateHere, stopBlock } from '../sync/block-here.ts';
 import { newestOf, type Offer, offersOf } from '../sync/bring-code.ts';
 import { type CodeThere, codeThere } from '../sync/code-words.ts';
 import { type Machines, machinesOf, type OtherMachine } from '../sync/machines.ts';
 import { readStop } from '../sync/sync-folder.ts';
+import type { Block, Trouble } from '../sync/trouble.ts';
 import { reportingCheckout } from './start.ts';
 import { scanThreads, type Thread } from './threads.ts';
 
@@ -290,10 +292,22 @@ function checkCode({ record: { id }, codeOn, code, offers }: AwayWork): void {
 	if (code?.state === 'unknown') throw new Refusal('old-kalfa', `what ${codeOn} says of its code cannot be read here, so the work could go on without it: ${code.why}`);
 }
 
+/** The refusal where a person has to act before the sync here takes in what the others sent. */
+export function syncRefusal({ kind, reason, wayOut }: Pick<Block, 'reason' | 'wayOut'> & Trouble): Refusal {
+	return new Refusal(kind === 'old-kalfa' ? 'old-kalfa' : 'sync-blocked', [`this machine does not take in what the others sent: ${reasonLine(reason)}`, ...(wayOut ? [wayOut] : [])].join('\n'));
+}
+
+/** Refuses what is here while it can be old for as long as nobody acts. What keeps only the send back does not matter to work that comes here. */
+function checkSync(home: string): void {
+	const stop = readStop(home);
+	const { blocks } = stateHere(home);
+	const block = stop ? stopBlock(stop) : (blocks?.home ?? blocks?.take);
+	if (block) throw syncRefusal(block);
+}
+
 /** What goes on with the work here; refused, with nothing changed, where something stands in the way. */
 export function readyFor(work: AwayWork, view: View): Ground {
-	const stop = readStop(view.home);
-	if (stop) throw new Refusal('sync-blocked', `a merge of the sync waits for a person since ${stop.at}, so what is here is not up to date (kalfa sync now)`);
+	checkSync(view.home);
 	const ground = groundOf(work, view);
 	checkCode(work);
 	if (ground.own) checkOwn(work, ground.own, ground.host, work.from.machine);

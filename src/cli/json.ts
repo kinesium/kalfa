@@ -607,7 +607,7 @@ export interface ContinuedJson {
 export type ContinueReason =
 	/** This machine does not sync. */
 	| 'no-sync'
-	/** The sync here waits for a person. */
+	/** The sync here waits for a person; `block` in `kalfa sync state --json` has the kind of it. */
 	| 'sync-blocked'
 	/** A remote did not give what is needed. */
 	| 'offline'
@@ -635,7 +635,7 @@ export type ContinueReason =
 	| 'changes-here'
 	/** The code did not go out from the other machine. */
 	| 'code-held'
-	/** What the other machine says needs a newer kalfa here. */
+	/** The memory, or what the other machine says, needs a newer kalfa here. */
 	| 'old-kalfa'
 	/** More than one checkout has unfinished code of it. */
 	| 'code-on-two'
