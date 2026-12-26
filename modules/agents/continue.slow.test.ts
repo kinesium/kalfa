@@ -11,7 +11,7 @@ import { readLine } from '../../src/core/line-of-work.ts';
 import { tempDir } from '../../test/helpers.ts';
 import { named, promptsOf } from '../../test/request-fixtures.ts';
 import { commit, git, statusOf, write } from '../sync/bundle-fixtures.ts';
-import { APP, doing, opens, section, started, task, twoPlaces } from './continue-fixtures.ts';
+import { APP, doing, opens, type Place, section, started, task, twoPlaces } from './continue-fixtures.ts';
 import { openThread, readThread, writeThread } from './threads.ts';
 
 // The session host of the machine that runs the tests is not asked.
@@ -20,6 +20,9 @@ writeFileSync(join(bin, 'booster'), "#!/bin/sh\necho '[]'\n", { mode: 0o755 });
 process.env.PATH = `${bin}${delimiter}${process.env.PATH}`;
 
 const read = (root: string, path: string) => readFileSync(join(root, path), 'utf8');
+
+/** When the step on `machine` took the Task, as the history that came here says it. */
+const movedAt = ({ home }: Place, id: string, machine: string): string => new Date(git(home, 'log', '-1', '--format=%cI', '-F', `--grep=task ${id}: goes on on ${machine}`)).toISOString();
 
 test('a Task with a commit and edits goes to the other machine in one step, and comes back to the session that stayed open and idle', async () => {
 	const { one, two } = await twoPlaces();
@@ -67,7 +70,7 @@ test('a Task with a commit and edits goes to the other machine in one step, and 
 	section(two, 'feat-x', dir, 'More', 'the end of X');
 	await two.leaves(dir);
 	const [back] = await one.lists();
-	assert.deepEqual((await one.taskJson('feat-x')).moved, { to: 'two', session: named('one-worker') });
+	assert.deepEqual((await one.taskJson('feat-x')).moved, { to: 'two', since: movedAt(one, 'feat-x', 'two'), session: named('one-worker') });
 	assert.equal((await two.taskJson('feat-x')).moved, undefined);
 	assert.deepEqual([back!.from.machine, back!.session, back!.refused, back!.next], ['two', { ...named('one-worker'), state: 'idle' }, undefined, 'the end of X']);
 
@@ -81,7 +84,7 @@ test('a Task with a commit and edits goes to the other machine in one step, and 
 	assert.deepEqual(one.record('feat-x').header.starter, named('one-main'));
 	await one.leaves(tree);
 	await two.lists();
-	assert.deepEqual((await two.taskJson('feat-x')).moved, { to: 'one', session: named('new0', 'two') });
+	assert.deepEqual((await two.taskJson('feat-x')).moved, { to: 'one', since: movedAt(two, 'feat-x', 'one'), session: named('new0', 'two') });
 	assert.equal((await one.taskJson('feat-x')).moved, undefined);
 });
 
@@ -200,7 +203,7 @@ test("an orchestrator's Task goes on with its parts: each comes with the same co
 	// Back to the sessions that had them.
 	await two.leaves();
 	assert.deepEqual((await one.lists()).find(({ id }) => id === 'whole')!.session, { ...named('o1'), state: 'idle' });
-	assert.deepEqual((await one.taskJson('look')).moved, { to: 'two', session: named('w9') });
+	assert.deepEqual((await one.taskJson('look')).moved, { to: 'two', since: movedAt(one, 'look', 'two'), session: named('w9') });
 	for (const [id, own] of [['whole', 'o1'], ['look', 'w9']] as const) assert.deepEqual([(await one.continues([id])).json.how, one.record(id).header.session], ['went-on', named(own)]);
 });
 

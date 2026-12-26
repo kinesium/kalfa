@@ -535,8 +535,9 @@ that was refused late, or killed, is finished by the same command: code that is
 here already is not brought twice, and a note beside the Shared home names the
 sessions that lived before, which shows whether a session was started. A machine
 learns with its next sync that a Task left it. The lines of work, which stay on
-each machine, say which session had the Task, so nothing about that travels, and
-that session no longer counts as one in work.
+each machine, say which session had the Task, and the history of the Shared home
+says when the other machine got it, so nothing more travels and no older kalfa
+meets a key that it does not know. That session no longer counts as one in work.
 
 A Section can arrive before the code that belongs to it. The step then refuses,
 because the work would go on from older code and nobody would see it. A branch

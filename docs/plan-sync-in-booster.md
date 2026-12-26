@@ -66,7 +66,7 @@ Operator has to act.
 11. A Task comes back to the session that held it here before, when that one is still open and idle in its worktree: it gets the newer code and a prompt to read the new Sections. While it is at work the step is refused, and so it is while it still asks the Operator something, with a reason of its own (`asks`). Without such a session a new one starts.
 12. The list says what the Operator should know before the click: the machine, when it was last heard of, whether a session was in work there then, the branch, the commits and changed files that come, how many files git does not track stay behind, and why code did not go out when it did not.
 13. A refusal is a document too, `{refused: {reason, message}}`, with its reason from a closed list. Nothing is left half done: the same command finishes a step that was stopped.
-14. The session that lost its Task is marked as moved. Its machine learns it with the next sync, and `kalfa planner task list --json` says which session here it was and on which machine the Task is now.
+14. The session that lost its Task is marked as moved. Its machine learns it with the next sync, and `kalfa planner task list --json` says which session here it was, on which machine the Task is now and since when.
 
 ## The steps
 

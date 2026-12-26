@@ -463,6 +463,13 @@ export function homeLog(home: string): HomeCommit[] {
 		});
 }
 
+/** When a line of `path` that matches `pattern`, an extended regular expression, last came or went, as the history of the home says it; none when that has no such change. */
+export function lineChangedAt(home: string, path: string, pattern: string): string | undefined {
+	const { stdout } = spawnSync('git', ['log', '-1', '--format=%cI', `-G${pattern}`, '--', path], { cwd: home, encoding: 'utf8' });
+	const at = stdout?.trim();
+	return at ? new Date(at).toISOString() : undefined;
+}
+
 /**
  * The history of `file` (its path in the home) in these commits: the ones that
  * changed it, or that confirmed the record `id` (a confirm on an unchanged file

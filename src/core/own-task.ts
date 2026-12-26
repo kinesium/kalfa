@@ -14,11 +14,12 @@ import { type TaskRole, taskRoleOf } from './agents.ts';
 import { currentBranch } from './git.ts';
 import { type HostSession, hostSessionOf, isElsewhere, sameSession, sessionOfTag, sessionWords } from './host-session.ts';
 import { type LineOfWork, markLine, readLine, recentLines } from './line-of-work.ts';
+import { lineChangedAt } from './memory/home.ts';
 import { twoHomes } from './memory/homes.ts';
 import { mainCheckout } from './private-dir.ts';
 import { samePath } from './same-path.ts';
 import { type TaskRecord, taskIdOf } from './task-record.ts';
-import { changeRecord, readRecord } from './task-store.ts';
+import { changeRecord, readRecord, taskStore } from './task-store.ts';
 
 export const isOrchestrator = (env: NodeJS.ProcessEnv): boolean => taskRoleOf(env) === 'orchestrator';
 
@@ -91,12 +92,27 @@ export function isLineOf({ id, header: { branch } }: TaskRecord, main: string, {
 	return task === id && existsSync(repo) && samePath(mainCheckout(repo), main) && (!branch || currentBranch(repo) === branch);
 }
 
+/** A Task that went on on another machine. */
+export interface Moved {
+	to: string;
+	/** Since when that machine has it, where the history of the home says so. */
+	since?: string;
+	/** The session here that had it before. */
+	session: HostSession;
+}
+
+/** When `machine` came into the header of the record as the one that has the Task; the line is indented there, under a session. */
+function heldSince({ path }: TaskRecord, machine: string, root: string, env: NodeJS.ProcessEnv): string | undefined {
+	const { layer } = taskStore(root, env);
+	return layer && lineChangedAt(layer.home, path, `^  machine: "?${machine}"?$`);
+}
+
 /** For a Task of the repository at `root` that a session on another machine has: that machine, and the session here that had it before. None for a Task that never was in work here. */
-export function movedFrom(record: TaskRecord, root: string, env: NodeJS.ProcessEnv): { to: string; session: HostSession } | undefined {
+export function movedFrom(record: TaskRecord, root: string, env: NodeJS.ProcessEnv): Moved | undefined {
 	const held = heldElsewhere(record, env);
 	const [line] = held ? recentLines(env, 1, (each) => isLineOf(record, mainCheckout(root), each)) : [];
 	const session = line && sessionOfTag(line.session, env);
-	return held && session ? { to: held.machine, session } : undefined;
+	return held && session ? { to: held.machine, since: heldSince(record, held.machine, root, env), session } : undefined;
 }
 
 /** Names `session` in the record of the named Task `task` as the one that has it. */
