@@ -1,0 +1,302 @@
+// What `kalfa agents continue` knows before it changes anything (ADR 0004): the
+// open Tasks whose session or code is on another machine, and for each one what
+// would go on with it here, or why that cannot be now. All of it comes from
+// this machine: the Shared home as of the last sync, the checkouts here and the
+// session host. The list and the click ask the same questions, so the list says
+// what the click would do. continue-run.ts does it.
+import { existsSync } from 'node:fs';
+import type { CodeThereJson } from '../../src/cli/json.ts';
+import { Refusal } from '../../src/cli/refusal.ts';
+import type { AgentHost, HostAgentSession, HostOf } from '../../src/core/agent-host.ts';
+import { type Agent, ownersOf, readRegistry, type TaskRole } from '../../src/core/agents.ts';
+import { KalfaError } from '../../src/core/errors.ts';
+import { checkoutsOf } from '../../src/core/git.ts';
+import { type HostSession, isElsewhere, sessionHere } from '../../src/core/host-session.ts';
+import { readLine } from '../../src/core/line-of-work.ts';
+import { allLayers, projectKey } from '../../src/core/memory/home.ts';
+import { isShared, placeOf, twoHomes } from '../../src/core/memory/homes.ts';
+import { isLineOf } from '../../src/core/own-task.ts';
+import { mainCheckout } from '../../src/core/private-dir.ts';
+import { repoRootOf } from '../../src/core/project.ts';
+import { samePath } from '../../src/core/same-path.ts';
+import { loadSettings } from '../../src/core/settings.ts';
+import { knownCheckouts, MOVE_RECORDS, outsideLayer } from '../../src/core/task-checkouts.ts';
+import type { TaskRecord } from '../../src/core/task-record.ts';
+import { lastWrite, scanRecordsOf } from '../../src/core/task-store.ts';
+import { newestOf, type Offer, offersOf } from '../sync/bring-code.ts';
+import { type CodeThere, codeThere } from '../sync/code-words.ts';
+import { type Machines, machinesOf, type OtherMachine } from '../sync/machines.ts';
+import { readStop } from '../sync/sync-folder.ts';
+import { reportingCheckout } from './start.ts';
+import { scanThreads, type Thread } from './threads.ts';
+
+/** A Task of a Shared project. */
+export interface Work {
+	record: TaskRecord;
+	project: string;
+	role: TaskRole;
+	/** The orchestrator's Task that lists it as a part. */
+	partOf?: Work;
+}
+
+/** Open work whose session or code is on another machine. */
+export interface AwayWork extends Work {
+	/** That machine, and the session in work on it there as it last said. */
+	from: { machine: string; said?: OtherMachine; inWork?: HostSession };
+	/** Its code there, for a Task with a branch, and the machine that has it. */
+	code?: CodeThereJson;
+	codeOn: string;
+	/** The code that comes; more than one when no machine went on from another. */
+	offers: Offer[];
+}
+
+/** This machine as one run of the command sees it: each question is asked once. */
+export interface View {
+	env: NodeJS.ProcessEnv;
+	/** The Shared home. */
+	home: string;
+	machines: Machines;
+	/** The work of every Shared project, open and closed, the last written first. */
+	work: Work[];
+	/** The records that cannot be read, a line each. */
+	problems: string[];
+	agentOf(project: string): Agent | undefined;
+	threadOf(id: string): Thread | undefined;
+	/** The live sessions with an agent in them; refused where the host does not say them. */
+	host(): { host: AgentHost; sessions: HostAgentSession[] };
+	/** The main checkout that the host has of the project. */
+	folderOf(project: string): string | undefined;
+	offers: Offer[];
+	/** What another machine has of code that is not here. */
+	news: CodeThere[];
+}
+
+function once<T>(make: () => T): () => T {
+	let made: { value: T } | undefined;
+	return () => (made ??= { value: make() }).value;
+}
+
+function perKey<T>(make: (key: string) => T): (key: string) => T {
+	const made = new Map<string, T>();
+	return (key) => {
+		if (!made.has(key)) made.set(key, make(key));
+		return made.get(key)!;
+	};
+}
+
+const roleOf = ({ header }: TaskRecord): TaskRole => (header.parts ? 'orchestrator' : 'worker');
+
+const NO_HOST = 'going on with work here needs a session host with Agents (booster) on this machine';
+
+/** What the host says, as a refusal where it does not answer. */
+function asked<T>(ask: () => T): T {
+	try {
+		return ask();
+	} catch (error) {
+		throw error instanceof KalfaError ? new Refusal('no-host', `${error.message.trim()}, so nothing was changed here`) : error;
+	}
+}
+
+/** The live sessions that a prompt can reach. */
+export const agentSessions = (host: AgentHost): HostAgentSession[] => asked(() => host.sessions()).filter(({ shell, ended }) => !shell && !ended);
+
+/** The Task Records of every Shared project, with the orchestrator's one that has a Task as its part. */
+function sharedWork(env: NodeJS.ProcessEnv, home: string): Pick<View, 'work' | 'problems'> {
+	const problems: string[] = [];
+	const work = allLayers(home)
+		.filter(({ name, label }) => name === 'project' && isShared(env, label))
+		.flatMap((layer): Work[] => {
+			const scan = scanRecordsOf(layer);
+			problems.push(...scan.problems);
+			return scan.records.map((record) => ({ record, project: layer.label, role: roleOf(record) }));
+		})
+		.sort((a, b) => lastWrite(b.record).getTime() - lastWrite(a.record).getTime());
+	for (const whole of work) {
+		if (whole.record.header.status !== 'open') continue;
+		for (const part of whole.record.header.parts ?? []) {
+			if (!('task' in part)) continue;
+			const own = work.find(({ record, project }) => record.id === part.task && project === (part.project ?? (part.repo ? projectKey(part.repo) : whole.project)));
+			if (own) own.partOf = whole;
+		}
+	}
+	return { work, problems };
+}
+
+/** None on a machine that does not sync. */
+export function viewOf(env: NodeJS.ProcessEnv, hostOf: HostOf): View | undefined {
+	const machines = machinesOf(env);
+	if (!machines) return undefined;
+	const home = twoHomes(env)!.shared;
+	const threads = once(() => scanThreads([home]).threads);
+	const agents = once(() => readRegistry(home));
+	const theHost = once(() => hostOf(env));
+	const sessions = once(() => agentSessions(theHost()!));
+	return {
+		env,
+		home,
+		machines,
+		...sharedWork(env, home),
+		agentOf: (project) => ownersOf(agents(), project)[0],
+		threadOf: (id) => threads().find((thread) => thread.id === id),
+		host() {
+			const host = theHost();
+			if (!host) throw new Refusal('no-host', NO_HOST);
+			return { host, sessions: sessions() };
+		},
+		folderOf: perKey((project) => {
+			const folder = asked(() => theHost()?.folderOf(project));
+			return folder && mainCheckout(folder);
+		}),
+		offers: newestOf(offersOf(env, machines)),
+		news: codeThere(env, machines),
+	};
+}
+
+/** The session that the records say has the work: the Task Record, or for a request's Task the thread. */
+function holderOf({ record: { header } }: Work, view: View): HostSession | undefined {
+	const thread = header.thread ? view.threadOf(header.thread) : undefined;
+	return header.session ?? header.starter ?? thread?.taker ?? thread?.sessions?.receiver;
+}
+
+/** The session in work on the Task that each machine last said. */
+const inWorkOn = ({ record, project }: Work, { others }: Machines): Map<string, HostSession> =>
+	new Map(
+		others.flatMap(({ name, state }) => {
+			const session = state?.sessions?.find((each) => each.task === record.id && each.project === project);
+			return session ? [[name, { host: session.host, id: session.id, machine: name }] as const] : [];
+		}),
+	);
+
+const isCodeOf = ({ record, project }: Work, code: { project: string; branch?: string; task?: string } | undefined): boolean =>
+	!!code && code.project === project && (code.branch === record.header.branch || code.task === record.id);
+
+/** The code of the work that is on another machine and not here: what comes, or why none does. */
+function codeOf(work: Work, holder: string | undefined, { offers, news, machines }: View): { offers: Offer[]; code?: CodeThereJson; machine?: string } {
+	if (!work.record.header.branch) return { offers: [] };
+	const own = offers.filter(({ machine, checkout, bundle }) => isCodeOf(work, bundle) && news.some((found) => found.machine === machine && found.checkout === checkout));
+	const [first] = own;
+	if (first) {
+		const { machine, about, bundle: { commits, edits, untracked, 'left-out': leftOut, made } } = first;
+		return { offers: own, machine, code: { state: 'comes', commits, edits: !!edits, files: about?.files, untracked: untracked.names.length + untracked.more, leftOut: leftOut.length, made } };
+	}
+	const held = news.find((found) => isCodeOf(work, found.held));
+	if (held) return { offers: [], machine: held.machine, code: { state: 'held', why: held.about?.why ?? `kalfa sync away on ${held.machine} says why` } };
+	// What cannot be read does not say whose code it is, so it counts for the work that is there.
+	const unread = machines.others.find(({ name }) => name === holder)?.problem ?? news.find(({ machine, problem }) => machine === holder && problem)?.problem;
+	return { offers: [], code: unread ? { state: 'unknown', why: unread } : { state: 'none' } };
+}
+
+/**
+ * The work as what another machine has; none when it is all here. The records
+ * say who has it. Where they name no session, as for a Task that was started by
+ * hand, what the other machines say does: a session that stayed open there after
+ * its Task came here has it no more.
+ */
+export function awayOf(work: Work, view: View): AwayWork | undefined {
+	if (work.record.header.status !== 'open') return undefined;
+	const named = holderOf(work, view);
+	const inWork = inWorkOn(work, view.machines);
+	const holder = named ? (isElsewhere(named, view.env) ? named.machine : undefined) : inWork.keys().next().value;
+	const { offers, code, machine: codeOn = holder } = codeOf(work, holder, view);
+	if (!codeOn) return undefined;
+	const machine = holder ?? codeOn;
+	return { ...work, from: { machine, said: view.machines.others.find(({ name }) => name === machine), inWork: inWork.get(machine) }, code, codeOn, offers };
+}
+
+/** Where the work goes on here, and who does it. */
+export interface Ground {
+	agent: Agent;
+	host: AgentHost;
+	/** The main checkout of the repository. */
+	main: string;
+	/** The checkout that is on the branch of the work, when there is one; the main checkout for work with no branch. */
+	path?: string;
+	/** The session that had the work here before and is still open. */
+	own?: HostAgentSession;
+	/** The sessions in that checkout with other work. */
+	others: HostAgentSession[];
+	/** All the live sessions. */
+	sessions: HostAgentSession[];
+}
+
+function mainFor({ project, role }: Work, agent: Agent, view: View): string {
+	const { env } = view;
+	const { host } = view.host();
+	const main = view.folderOf(project);
+	if (!main) {
+		const clone = knownCheckouts(env, []).find((each) => projectKey(each) === project);
+		throw clone
+			? new Refusal('not-in-booster', `${project} is cloned here, in ${clone}, and it is not in ${host.name}'s Project list; add it there`)
+			: new Refusal('no-checkout', `${project} is not cloned on this machine: clone it, and add it to ${host.name}'s Project list`);
+	}
+	const outside = outsideLayer(env, main);
+	if (outside) throw new KalfaError(`the Task Records of ${main} are ${outside}, so a session there does not see this Task; there: ${MOVE_RECORDS}`);
+	return reportingCheckout(agent, role, { host: { ...host, folderOf: () => main }, settings: loadSettings(env), place: placeOf(env, project), env });
+}
+
+const hostWords = (host: AgentHost, { id, role }: HostAgentSession): string => `${host.name} session ${id}${role ? ` (${role})` : ''}`;
+
+/** Whether the session is on the work: by its line of work, and where it has none by the branch of its checkout `path`, as its own commands take it (own-task.ts). */
+function hasWork({ record }: Work, main: string, path: string, session: HostAgentSession, host: AgentHost, env: NodeJS.ProcessEnv): boolean {
+	const line = readLine(env, sessionHere(host.name, session.id, env));
+	if (line) return isLineOf(record, main, line);
+	if (!record.header.branch || session.role === 'orchestrator' || session.role === 'request') return false;
+	return session.role !== 'worker' || !samePath(path, main);
+}
+
+/** The live sessions in the checkout `path`. */
+export const sessionsIn = (path: string, sessions: readonly HostAgentSession[]): HostAgentSession[] => sessions.filter(({ dir }) => samePath((existsSync(dir) && repoRootOf(dir)) || dir, path));
+
+/** The checkout of the work and the sessions in it. Refused is only what is wrong with this machine. */
+export function groundOf(work: Work, view: View): Ground {
+	const { record, project, role } = work;
+	const agent = view.agentOf(project);
+	if (!agent) throw new Refusal('no-agent', `no Agent owns ${project}, so no session can go on with its work here; kalfa agents add, in its folder, gives it one`);
+	const { host, sessions } = view.host();
+	const main = mainFor(work, agent, view);
+	const { branch } = record.header;
+	if (!branch) return { agent, host, main, path: main, own: sessions.find((session) => session.role === role && hasWork(work, main, main, session, host, view.env)), others: [], sessions };
+	const path = checkoutsOf(main).find((checkout) => checkout.branch === branch && existsSync(checkout.path))?.path;
+	const there = path ? sessionsIn(path, sessions) : [];
+	const own = path ? there.find((session) => hasWork(work, main, path, session, host, view.env)) : undefined;
+	return { agent, host, main, path, own, others: there.filter((session) => session !== own), sessions };
+}
+
+/** Refuses a session that cannot take the work back now: its files would change under it, and its prompt would wait. */
+export function checkOwn({ record: { id } }: Work, own: HostAgentSession, host: AgentHost, from: string): void {
+	const session = `${hostWords(host, own)} here, which had Task ${id} before it went on on ${from},`;
+	if (own.doing === 'working') throw new Refusal('at-work', `${session} is at work. When its turn has ended, the same step goes on with the Task there`);
+	if (own.doing === 'asking') throw new Refusal('asks', `${session} has a question to you open, from before the Task moved. Answer or dismiss it there; then the same step goes on with the Task`);
+	if (!own.doing) throw new Refusal('no-host', `${session} is open, and this ${host.name} does not say whether it is at work; update ${host.name}, or end the session`);
+}
+
+/** Refuses a checkout that sessions with other work are in. */
+export function checkOthers({ record: { id } }: Work, { path, others, host }: Pick<Ground, 'path' | 'others' | 'host'>): void {
+	if (!others.length) return;
+	const [work, are, them] = others.length === 1 ? ['works', 'is', 'it'] : ['work', 'are', 'them'];
+	throw new Refusal('checkout-in-use', `${others.map((session) => hostWords(host, session)).join(' and ')} ${work} in ${path}, where Task ${id} would go on, and ${are} not on this Task; end ${them} first`);
+}
+
+/** Refuses code that is there and cannot come. */
+function checkCode({ record: { id }, codeOn, code, offers }: AwayWork): void {
+	const [first, second] = offers;
+	if (first && second) {
+		const { branch } = first.bundle;
+		const names = [...new Set(offers.map(({ machine }) => machine))];
+		const where = names.length > 1 ? `${names.join(' and ')} each have unfinished code of Task ${id}` : `${names[0]} has unfinished code of Task ${id} in more than one checkout`;
+		throw new Refusal('code-on-two', `${where}, and none went on from the other: join them on one machine and push ${branch}, or take one of them with kalfa sync pickup ${branch}${names.length > 1 ? ' --from <machine>' : ''}`);
+	}
+	if (code?.state === 'held') throw new Refusal('code-held', `the code of Task ${id} did not go out from ${codeOn}, so the work would go on without it: ${code.why}`);
+	if (code?.state === 'unknown') throw new Refusal('old-kalfa', `what ${codeOn} says of its code cannot be read here, so the work could go on without it: ${code.why}`);
+}
+
+/** What goes on with the work here; refused, with nothing changed, where something stands in the way. */
+export function readyFor(work: AwayWork, view: View): Ground {
+	const stop = readStop(view.home);
+	if (stop) throw new Refusal('sync-blocked', `a merge of the sync waits for a person since ${stop.at}, so what is here is not up to date (kalfa sync now)`);
+	const ground = groundOf(work, view);
+	checkCode(work);
+	if (ground.own) checkOwn(work, ground.own, ground.host, work.from.machine);
+	checkOthers(work, ground);
+	return ground;
+}

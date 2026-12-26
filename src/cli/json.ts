@@ -54,10 +54,12 @@ export interface TaskJson {
 	kind?: WorkKind;
 	/** The request thread a worker session's Task does the work of. */
 	thread?: string;
-	/** The session that started the Task's worker or orchestrator for the Operator's own work. */
+	/** The session that started the Task's worker or orchestrator for the Operator's own work. For a Task that went on on another machine (`kalfa agents continue`), a session there: the main one of its Agent, whose `id` is `main` when none lived, or its orchestrator's; one with a `thread` has it only then. */
 	starter?: HostSessionJson;
 	/** The session that has the Task as its own where the Task has no `branch`: an orchestrator (the Task has `parts`) or a worker that was started with a name (it has none). The last one where it started more than once, also after the Task closed. Absent for any other Task, whose session is the one on its branch, and for an orchestrator's Task from before 2026-12-13 that its session has not written since. */
 	session?: HostSessionJson;
+	/** The Task went on on another machine: which one, and the session of this machine that had it, live or not. Absent for every other Task. */
+	moved?: { to: string; session: HostSessionJson };
 	/** The local day; `startedAt` is the exact time. */
 	started: string;
 	/** ISO 8601 in UTC, as every `…At` and `…Times` here; absent for a Task started before 2026-12-12. */
@@ -451,10 +453,146 @@ export interface AgentChangeJson {
 	notes: string[];
 }
 
-/** Why one of the four commands above did not do it. A new reason can come, so a reader shows `message` for one it does not know. */
-export type RefusalReason = 'owned' | 'name-taken' | 'no-name' | 'no-repository' | 'no-key' | 'unknown-agent' | 'two-agents' | 'live-threads' | 'unknown-module' | 'core-module' | 'broken-module' | 'other';
+/** What of the unfinished code of a Task is on another machine, as this machine knows it. */
+export interface CodeThereJson {
+	/**
+	 * `comes`: the click brings it. `none`: nothing unfinished is known there.
+	 * `held`: it did not go out from there. `unknown`: it cannot be read here.
+	 */
+	state: 'comes' | 'none' | 'held' | 'unknown';
+	/** `comes`: how many commits origin does not have; 0 with no `edits` where origin has all of it and the checkout here is behind. */
+	commits?: number;
+	/** `comes`: whether there are edits that are not committed. */
+	edits?: boolean;
+	/** `comes`: how many files these edits change; absent from a machine with an older kalfa. */
+	files?: number;
+	/** `comes`: how many files stay there since git does not track them. */
+	untracked?: number;
+	/** `comes`: how many tracked files stay there with their content, such as a large one. */
+	leftOut?: number;
+	/** `comes`: when that machine looked. */
+	made?: string;
+	/** `held` and `unknown`: why, in one line. */
+	why?: string;
+}
 
-/** With the exit code 1: `{ schema, action, written: false, refused: RefusalJson }`. Nothing was written; stderr has the message too. A command line that is wrong has no document: it exits 2 with the usage on stderr. */
+/**
+ * An open Task whose session or code is on another machine (ADR 0004). `kalfa agents
+ * continue --json`: `{ schema, syncs, machine, tasks: ContinueJson[], problems:
+ * string[] }`, the last written first. It asks no remote: it is as new as the
+ * last sync. A machine that does not sync has `syncs: false`, no `machine` and no tasks.
+ */
+export interface ContinueJson {
+	id: string;
+	/** The project key of its repository, for `--project`. */
+	project: string;
+	/** The Agent that owns the repository; absent when none does. */
+	agent?: string;
+	/** The role of the session that goes on with it. */
+	role: 'worker' | 'orchestrator';
+	goal: string;
+	doneWhen?: string;
+	kind?: WorkKind;
+	branch?: string;
+	/** The first line of its Next. */
+	next?: string;
+	updated: string;
+	/** The absolute path of the main checkout here; absent where the session host has none. */
+	folder?: string;
+	/** The orchestrator's Task that lists it as a part. */
+	partOf?: string;
+	from: {
+		machine: string;
+		/** As in MachineJson. */
+		synced?: string;
+		said?: string;
+		/** Whether a session was in work on it there then; absent when it is not known. */
+		inWork?: boolean;
+		/** That session. */
+		session?: HostSessionJson;
+	};
+	/** Absent for a Task with no branch. */
+	code?: CodeThereJson;
+	/** The session here that had the Task before and goes on with it; absent when a new one starts. */
+	session?: HostSessionJson & { state?: 'idle' | 'working' | 'asking' };
+	/** What would refuse the click now, as far as it is known without the remote. */
+	refused?: RefusalJson;
+}
+
+/** `kalfa agents continue <task> --json`: `{ schema, ...ContinuedJson }`. A refusal has the exit code 1: `{ schema, action, refused: RefusalJson }`; nothing is half done then, and the same command goes on. */
+export interface ContinuedJson {
+	action: 'continue';
+	task: string;
+	project: string;
+	agent: string;
+	role: 'worker' | 'orchestrator';
+	/** The machine it was on; absent with `here`. */
+	from?: string;
+	/** `started`: a new session. `went-on`: the open session of before, which got the code and a prompt. `here`: a session here has it already, so nothing was done. */
+	how: 'started' | 'went-on' | 'here';
+	session: HostSessionJson;
+	/** The absolute path of the checkout it works in. */
+	dir: string;
+	branch?: string;
+	/** Only when code came. */
+	code?: {
+		commits: number;
+		edits: boolean;
+		files?: number;
+		untracked: number;
+		leftOut: number;
+		/** The ref that has what the checkout here had before. */
+		kept?: string;
+	};
+	/** What the Operator should know, each in one line. */
+	notes: string[];
+}
+
+/** Why `kalfa agents continue` did not go on with a Task. */
+export type ContinueReason =
+	/** This machine does not sync. */
+	| 'no-sync'
+	/** The sync here waits for a person. */
+	| 'sync-blocked'
+	/** A remote did not give what is needed. */
+	| 'offline'
+	| 'unknown-task'
+	/** The Task is in more than one project: `--project`. */
+	| 'two-projects'
+	| 'closed'
+	/** Nothing of it is on another machine, and no session here has it. */
+	| 'not-elsewhere'
+	/** No Agent owns the repository. */
+	| 'no-agent'
+	/** The repository is not cloned here. */
+	| 'no-checkout'
+	/** It is cloned, and not in the Project list of booster. */
+	| 'not-in-booster'
+	/** booster does not answer, or does not say what its session does. */
+	| 'no-host'
+	/** The session here that had the Task is at work. */
+	| 'at-work'
+	/** That session has a question to the Operator open, from before the Task moved. */
+	| 'asks'
+	/** Another session works in the checkout that would take the code. */
+	| 'checkout-in-use'
+	/** The checkout or the branch here has work of its own. */
+	| 'changes-here'
+	/** The code did not go out from the other machine. */
+	| 'code-held'
+	/** What the other machine says needs a newer kalfa here. */
+	| 'old-kalfa'
+	/** More than one checkout has unfinished code of it. */
+	| 'code-on-two'
+	/** Another run is at work, or the other machine sent something at this moment. */
+	| 'busy'
+	/** The session host did not start the session, or did not take the prompt. */
+	| 'not-started';
+
+/** Why one of the four commands above, or `kalfa agents continue`, did not do it. A new reason can come, so a reader shows `message` for one it does not know. */
+export type RefusalReason = 'owned' | 'name-taken' | 'no-name' | 'no-repository' | 'no-key' | 'unknown-agent' | 'two-agents' | 'live-threads' | 'unknown-module' | 'core-module' | 'broken-module' | ContinueReason | 'other';
+
+/** Of the four commands above, with the exit code 1: `{ schema, action, written: false, refused: RefusalJson }`. Nothing was written; stderr has the message too. A command line that is wrong has no document: it exits 2 with the usage on stderr. */
 export interface RefusalJson {
 	reason: RefusalReason;
 	/** For a person: the cause, and in further lines what to do. */
@@ -478,7 +616,7 @@ export interface HarnessJson {
 
 const partsJson = (parts: Parts): PartJson[] => [...parts].map(([name, text]) => ({ name, text }));
 
-export function taskJson(record: TaskRecord): TaskJson {
+export function taskJson(record: TaskRecord, moved?: TaskJson['moved']): TaskJson {
 	const { id, path, header, sections } = record;
 	return {
 		id,
@@ -491,6 +629,7 @@ export function taskJson(record: TaskRecord): TaskJson {
 		thread: header.thread,
 		starter: header.starter,
 		session: header.session,
+		moved,
 		started: header.started,
 		startedAt: header['started-at'],
 		closed: header.closed,
@@ -506,9 +645,9 @@ export function taskJson(record: TaskRecord): TaskJson {
 
 const workPartJson = ({ kind, id, status, title, verdict, next, to, waits, problem }: PartState): WorkPartJson => ({ kind, id, status, title, verdict, next, to, waits, problem });
 
-export function taskDetailJson(record: TaskRecord, parts?: readonly PartState[]): TaskDetailJson {
+export function taskDetailJson(record: TaskRecord, parts?: readonly PartState[], moved?: TaskJson['moved']): TaskDetailJson {
 	return {
-		...taskJson(record),
+		...taskJson(record, moved),
 		parts: parts?.map(workPartJson),
 		sections: record.sections.map(({ title, parts, machine, commit, unpushed }) => ({ title, parts: partsJson(parts), machine, commit, unpushed })),
 		close: record.close && partsJson(record.close),

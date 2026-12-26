@@ -9,10 +9,11 @@
 // Reset do not change, and it stays on the session's own Task whatever other Task
 // the session writes to. The Task Record names that session too, for a program
 // that has the record and looks for its session, as booster's view does.
+import { existsSync } from 'node:fs';
 import { type TaskRole, taskRoleOf } from './agents.ts';
 import { currentBranch } from './git.ts';
-import { type HostSession, hostSessionOf, isElsewhere, sameSession, sessionWords } from './host-session.ts';
-import { type LineOfWork, markLine, readLine } from './line-of-work.ts';
+import { type HostSession, hostSessionOf, isElsewhere, sameSession, sessionOfTag, sessionWords } from './host-session.ts';
+import { type LineOfWork, markLine, readLine, recentLines } from './line-of-work.ts';
 import { twoHomes } from './memory/homes.ts';
 import { mainCheckout } from './private-dir.ts';
 import { samePath } from './same-path.ts';
@@ -83,6 +84,19 @@ export function ownOpenTask(root: string, env: NodeJS.ProcessEnv): TaskRecord | 
 export function heldElsewhere({ header }: TaskRecord, env: NodeJS.ProcessEnv): (HostSession & { machine: string }) | undefined {
 	const session = header.session ?? header.starter;
 	return isElsewhere(session, env) && twoHomes(env) ? session : undefined;
+}
+
+/** Whether a line of work is of the Task in the repository at `main`: for one with a branch, only a line in a checkout on it, since any session can write to the Task from another one. */
+export function isLineOf({ id, header: { branch } }: TaskRecord, main: string, { task, repo }: Pick<LineOfWork, 'task' | 'repo'>): boolean {
+	return task === id && existsSync(repo) && samePath(mainCheckout(repo), main) && (!branch || currentBranch(repo) === branch);
+}
+
+/** For a Task of the repository at `root` that a session on another machine has: that machine, and the session here that had it before. None for a Task that never was in work here. */
+export function movedFrom(record: TaskRecord, root: string, env: NodeJS.ProcessEnv): { to: string; session: HostSession } | undefined {
+	const held = heldElsewhere(record, env);
+	const [line] = held ? recentLines(env, 1, (each) => isLineOf(record, mainCheckout(root), each)) : [];
+	const session = line && sessionOfTag(line.session, env);
+	return held && session ? { to: held.machine, session } : undefined;
 }
 
 /** Names `session` in the record of the named Task `task` as the one that has it. */

@@ -14,7 +14,7 @@ import type { HostSession } from '../../core/host-session.ts';
 import { thisMachine } from '../../core/machine-name.ts';
 import type { ModuleDefinition } from '../../core/modules.ts';
 import { ROLE_ENV } from '../../core/agents.ts';
-import { markWork, ownTaskId } from '../../core/own-task.ts';
+import { markWork, movedFrom, ownTaskId } from '../../core/own-task.ts';
 import type { Project } from '../../core/project.ts';
 import { checkDoneWhen, closeParts, LISTED_MAX, type Section, sectionParts, type TaskRecord, taskIdOf, type WorkPart } from '../../core/task-record.ts';
 import type { NameThreadSessions } from '../../core/task-migration.ts';
@@ -148,7 +148,7 @@ export function taskCommand(adapters: ReadonlyMap<string, Adapter>, registry: Re
 			const record = readRecord(project.root, id, io.env);
 			if (!record) throw new KalfaError(`no Task Record '${id}'`);
 			if (values.json) {
-				printJson(io, { task: taskDetailJson(record, partsOf(record, project.root, io.env)) });
+				printJson(io, { task: taskDetailJson(record, partsOf(record, project.root, io.env), movedFrom(record, project.root, io.env)) });
 				return 0;
 			}
 			io.out(values.handoff ? handoffOf(record, project.root, io.env) : `${record.path}\n\n${readFileSync(record.path, 'utf8').trimEnd()}`);
@@ -160,7 +160,7 @@ export function taskCommand(adapters: ReadonlyMap<string, Adapter>, registry: Re
 			const { records, problems } = scanRecords(project.root, io.env);
 			for (const problem of problems) io.err(`kalfa: left out: ${problem}`);
 			if (values.json) {
-				printJson(io, { tasks: records.map(taskJson) });
+				printJson(io, { tasks: records.map((record) => taskJson(record, movedFrom(record, project.root, io.env))) });
 				return 0;
 			}
 			if (!records.length) io.out('no Task Records');
