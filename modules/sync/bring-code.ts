@@ -14,7 +14,8 @@ import { KalfaError } from '../../src/core/errors.ts';
 import { isShared } from '../../src/core/memory/homes.ts';
 import { type GitRun, prepareWorktree } from '../../src/core/worktree.ts';
 import { type AppliedCode, applyCodeBundle, checkBranch, goesOnFrom, missingBase, takeObjects } from './apply-bundle.ts';
-import { checkoutDir, noteCheckout } from './checkout-store.ts';
+import { branchHere, type Source } from './both-went-on.ts';
+import { checkoutDir, noteCheckout, noteTurn } from './checkout-store.ts';
 import { type CodeBundle, gitBundlePath, hasCode, isSameCode } from './code-bundle.ts';
 import { CodeStop } from './code-stop.ts';
 import { gitIn } from './git-run.ts';
@@ -124,12 +125,12 @@ const worktreeGit: GitRun = (cwd, args) => {
  * where origin's branch has commits that the code does not: whoever works in the
  * worktree joins the two.
  */
-function newWorktree(dir: string, bundle: CodeBundle, { home, main }: BringOptions): { path: string; made: string } {
+function newWorktree(dir: string, bundle: CodeBundle, source: Source, { home, main }: BringOptions): { path: string; made: string } {
 	const { branch, base, head } = bundle;
 	takeObjects(main, dir, bundle);
 	const git = gitIn(main);
-	const own = commitOf(git, `refs/heads/${branch}`);
-	if (own) checkBranch(main, own, bundle);
+	const own = branchHere(main, branch);
+	if (own) checkBranch(own, bundle, source);
 	const start = base[0] ?? head;
 	const onOrigin = own ? undefined : commitOf(git, `refs/remotes/origin/${branch}`);
 	if (onOrigin && !goesOnFrom(main, onOrigin, bundle)) git.run(['branch', '--no-track', branch, start]);
@@ -143,11 +144,11 @@ export function plainWorktree(main: string, branch: string, { env, home, adapter
 	return { path, made: note, built: buildNote(path, { adapters, env }) };
 }
 
-/** The commits of the branch that origin has beyond `head`, or beyond the branch here. */
-export function commitsAhead(main: string, branch: string, head = `refs/heads/${branch}`): number {
+/** The commits of the branch that origin has beyond the branch here. */
+export function commitsAhead(main: string, branch: string): number {
 	const git = gitIn(main);
 	const onOrigin = commitOf(git, `refs/remotes/origin/${branch}`);
-	return onOrigin ? commitsBeyond(git, onOrigin, head) : 0;
+	return onOrigin ? commitsBeyond(git, onOrigin, `refs/heads/${branch}`) : 0;
 }
 
 export async function bringCode(offer: Offer, options: BringOptions): Promise<Brought> {
@@ -163,16 +164,17 @@ export async function bringCode(offer: Offer, options: BringOptions): Promise<Br
 		const bundle = await takeCode(offer, dir, options);
 		await fetchBase(offer, bundle, options, asked);
 		options.beforeChange?.();
-		const { path, made } = options.path ? { path: options.path, made: undefined } : newWorktree(dir, bundle, options);
 		const source = { machine, checkout };
+		const { path, made } = options.path ? { path: options.path, made: undefined } : newWorktree(dir, bundle, source, options);
 		const applied = applyCodeBundle(path, dir, bundle, source, now);
 		const { project, task, head, edits } = bundle;
 		const has = { head, ...(edits && { edits }) };
-		// The next look at the checkout finds the same; until then no line offers again what is here.
-		noteCheckout(checkoutDir(home, path), { path, project, branch, ...(task && { task }), code: 'picked', picked: { ...source, ...has }, has });
+		// The next look at the checkout finds the same; until then no line offers again what is here. What is more here than what came only that look can tell.
+		if (applied.isJoined) noteTurn(home, path);
+		else noteCheckout(checkoutDir(home, path), { path, project, branch, ...(task && { task }), code: 'picked', picked: { ...source, ...has }, has });
 		// After the code, since its rules and skills can be others than the ones of the commit that the worktree began at.
 		const built = made ? buildNote(path, { adapters, env }) : undefined;
-		return { bundle, path, applied, ahead: commitsAhead(main, branch, head), ...(made && { made }), ...(built && { built }) };
+		return { bundle, path, applied, ahead: commitsAhead(main, branch), ...(made && { made }), ...(built && { built }) };
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}

@@ -16,7 +16,7 @@ import { listShares } from '../../src/core/sync-list.ts';
 import { taskIdOf } from '../../src/core/task-record.ts';
 import { readRecord } from '../../src/core/task-store.ts';
 import { isLive, isOn, scanThreads, type Thread } from '../agents/threads.ts';
-import type { WorkSession } from './machines.ts';
+import type { SessionsDoing, WorkSession } from './machines.ts';
 
 /** The project of the repository around `dir`, when it is a Shared one. */
 function sharedProject({ list }: TwoHomes, dir: string): { root: string; project: string } | undefined {
@@ -48,11 +48,17 @@ function workOf(env: NodeJS.ProcessEnv, homes: TwoHomes, host: HostSession['host
 	return place ? [{ role: 'request', host, id, project: place.project, threads: on.map((thread) => thread.id).sort() }] : [];
 }
 
+/** The sessions in work, and what each one does as far as the host says it. */
+export interface WorkHere {
+	sessions: WorkSession[];
+	doing: SessionsDoing;
+}
+
 /** They by their ids, so the same work reads the same; none at all, and not an empty list, when the session host does not answer. */
-export function sessionsInWork(env: NodeJS.ProcessEnv, hostOf: HostOf = agentHostOf): WorkSession[] | undefined {
+export function workHere(env: NodeJS.ProcessEnv, hostOf: HostOf = agentHostOf): WorkHere | undefined {
 	const homes = twoHomes(env);
 	const host = hostOf(env);
-	if (!homes || !host) return [];
+	if (!homes || !host) return { sessions: [], doing: {} };
 	let sessions: HostAgentSession[];
 	try {
 		sessions = host.sessions();
@@ -62,5 +68,7 @@ export function sessionsInWork(env: NodeJS.ProcessEnv, hostOf: HostOf = agentHos
 	}
 	// The threads of the Shared home are between two Shared projects; one of the Local home is not looked at.
 	const threads = scanThreads([homes.shared]).threads.filter(isLive);
-	return sessions.flatMap((session) => workOf(env, homes, host.name, threads, session)).sort((a, b) => (a.id < b.id ? -1 : 1));
+	const inWork = sessions.flatMap((session) => workOf(env, homes, host.name, threads, session)).sort((a, b) => (a.id < b.id ? -1 : 1));
+	const doingOf = new Map(sessions.map(({ id, doing }) => [id, doing]));
+	return { sessions: inWork, doing: Object.fromEntries(inWork.flatMap(({ id }) => (doingOf.get(id) ? [[id, doingOf.get(id)!]] : []))) };
 }

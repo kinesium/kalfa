@@ -235,7 +235,7 @@ test('one branch on two machines is chosen with --from, and one that went on fro
 	git(one.app, 'worktree', 'remove', '--force', first);
 	await one.turn();
 	await one.synced();
-	assert.equal((await picks(one, ['feat/x'])).err, `the branch feat/x went on here: it has 1 commit(s) that the Code bundle does not have; join the two by hand`);
+	assert.match((await picks(one, ['feat/x'])).err, /^both machines went on with feat\/x: here it has 1 commit, which three does not have, and three has edits that are not here\./);
 	git(one.app, 'branch', '-D', 'feat/x');
 	const { out } = await picks(one, ['feat/x']);
 	assert.match(out, /from three as of/);
@@ -249,16 +249,18 @@ test('a branch that went on here and a checkout with changes of its own stay as 
 	write(tree, { 'a.txt': 'of this machine\n' });
 	let before = stateOf(tree);
 	const changed = await picks(two, ['feat/x']);
-	assert.equal(changed.err, `${tree} has changes of its own that are not committed: a.txt; commit them, or put them away, first`);
+	const kept = 'What one has is kept in this repository under refs/kalfa/there/feat/x/one, for 30 days or until it is joined.';
+	const merge = `git -C ${tree} merge --no-ff --no-edit refs/kalfa/there/feat/x/one`;
+	assert.equal(changed.err, `${tree} has changes of its own that are not committed: a.txt; and one has 1 commit and edits that are not here.\n${kept} Put your changes away and do the same step again, or join the two with this:\ngit -C ${tree} commit -a -m Edits\\ before\\ the\\ join\\ with\\ one && ${merge}`);
 	assert.deepEqual([stateOf(tree), changed.sends], [before, []]);
 	commit(tree, { 'a.txt': 'of this machine\n' });
 	before = stateOf(tree);
-	const wentOn = 'the branch feat/x went on here: it has 1 commit(s) that the Code bundle does not have; join the two by hand';
-	assert.equal((await picks(two, ['feat/x'])).err, wentOn);
+	const wentOn = `both machines went on with feat/x: here it has 1 commit, which one does not have, and one has 1 commit and edits that are not here.\n${kept} This joins the two:\n`;
+	assert.equal((await picks(two, ['feat/x'])).err, `${wentOn}${merge}`);
 	assert.deepEqual(stateOf(tree), before);
-	// A branch without a checkout: no worktree is made for a bundle that it cannot take.
+	// A branch without a checkout: no worktree is made for a bundle that it cannot take, and the command makes it.
 	git(two.app, 'worktree', 'remove', tree);
-	assert.equal((await picks(two, ['feat/x'])).err, wentOn);
+	assert.equal((await picks(two, ['feat/x'])).err, `${wentOn}git -C ${two.app} worktree add ${tree} feat/x && ${merge}`);
 	assert.ok(!existsSync(tree));
 });
 

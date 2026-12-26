@@ -27,6 +27,9 @@ export type Code = z.infer<typeof codeSchema>;
 
 export const isSameCode = (a: Code, b: Code): boolean => a.head === b.head && a.edits === b.edits;
 
+/** The commit that has all of the code: the one with the edits stands on the last one of the branch. */
+export const tipOf = ({ head, edits }: Code): string => edits ?? head;
+
 /** The code that `kalfa sync pickup` put on a checkout, and the machine it came from. */
 export const fromSchema = z.strictObject({ machine: machineField, ...codeSchema.shape });
 

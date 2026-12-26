@@ -10,7 +10,7 @@ import { manifestText } from './code-bundle.ts';
 import { type Git, gitIn } from './git-run.ts';
 import { homeGit } from './home-git.ts';
 import type { SentCheckout } from './look.ts';
-import { ABOUT_FILE, aboutText, BUNDLES, CODE, CODE_FILE, FORMAT_FILE, HELD_FILE, heldText, MACHINES, machineText, type MachineState, MANIFEST_FILE, type OtherMachine, readMachine, STATE_FILE } from './machines.ts';
+import { ABOUT_FILE, aboutText, BUNDLES, CODE, CODE_FILE, DOING_FILE, doingText, FORMAT_FILE, HELD_FILE, heldText, MACHINES, machineText, type MachineState, MANIFEST_FILE, type OtherMachine, readMachine, SAME_FILE, sameText, type SessionsDoing, STATE_FILE } from './machines.ts';
 import { sentDir } from './sync-folder.ts';
 
 /** The refs of one machine with the commit of each. */
@@ -75,9 +75,9 @@ export class SentRefs {
 
 	/** The folder with what the others get of each checkout beside its code; none when there is nothing. */
 	bundlesTree(checkouts: readonly SentCheckout[]): string | undefined {
-		const folders = checkouts.map(({ id, manifest, held, about }): TreeEntry => {
-			const file = manifest ? { path: MANIFEST_FILE, object: this.blob(manifestText(manifest)) } : { path: HELD_FILE, object: this.blob(heldText(held!)) };
-			const files = [file, ...(about ? [{ path: ABOUT_FILE, object: this.blob(aboutText(about)) }] : [])];
+		const folders = checkouts.map(({ id, manifest, held, same, about }): TreeEntry => {
+			const texts = { [MANIFEST_FILE]: manifest && manifestText(manifest), [HELD_FILE]: held && heldText(held), [SAME_FILE]: same && sameText(same), [ABOUT_FILE]: about && aboutText(about) };
+			const files = Object.entries(texts).flatMap(([path, text]) => (text ? [{ path, object: this.blob(text) }] : []));
 			return { path: id, object: this.tree(files), isTree: true };
 		});
 		return folders.length ? this.tree(folders) : undefined;
@@ -89,10 +89,11 @@ export class SentRefs {
 	}
 
 	/** A commit without a parent that holds the state and the folder, with its format file. */
-	stateCommit(state: MachineState, bundles: string | undefined): string {
+	stateCommit(state: MachineState, doing: SessionsDoing, bundles: string | undefined): string {
 		const files = [
 			{ path: FORMAT_FILE, object: this.blob(refFormatText) },
 			{ path: STATE_FILE, object: this.blob(machineText(state)) },
+			...(Object.keys(doing).length ? [{ path: DOING_FILE, object: this.blob(doingText(doing)) }] : []),
 		];
 		return this.git.run(['commit-tree', '-m', state.machine, this.tree([...files, ...(bundles ? [{ path: BUNDLES, object: bundles, isTree: true }] : [])])]).trim();
 	}

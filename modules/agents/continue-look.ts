@@ -5,9 +5,9 @@
 // session host. The list and the click ask the same questions, so the list says
 // what the click would do. continue-run.ts does it.
 import { existsSync } from 'node:fs';
-import type { CodeThereJson } from '../../src/cli/json.ts';
+import type { CodeThereJson, ContinueReason } from '../../src/cli/json.ts';
 import { Refusal } from '../../src/cli/refusal.ts';
-import type { AgentHost, HostAgentSession, HostOf } from '../../src/core/agent-host.ts';
+import type { AgentHost, Doing, HostAgentSession, HostOf } from '../../src/core/agent-host.ts';
 import { type Agent, ownersOf, readRegistry, type TaskRole } from '../../src/core/agents.ts';
 import { KalfaError } from '../../src/core/errors.ts';
 import { checkoutsOf } from '../../src/core/git.ts';
@@ -24,8 +24,10 @@ import { knownCheckouts, MOVE_RECORDS, outsideLayer } from '../../src/core/task-
 import type { TaskRecord } from '../../src/core/task-record.ts';
 import { lastWrite, scanRecordsOf } from '../../src/core/task-store.ts';
 import { reasonLine, stateHere, stopBlock } from '../sync/block-here.ts';
+import { bothWentOn, isJoinedIn } from '../sync/both-went-on.ts';
 import { newestOf, type Offer, offersOf } from '../sync/bring-code.ts';
-import { type CodeThere, codeThere } from '../sync/code-words.ts';
+import type { CodeStop, StopKind } from '../sync/code-stop.ts';
+import { type CodeThere, codeThere, isSameThere } from '../sync/code-words.ts';
 import { type Machines, machinesOf, type OtherMachine } from '../sync/machines.ts';
 import { readStop } from '../sync/sync-folder.ts';
 import type { Block, Trouble } from '../sync/trouble.ts';
@@ -41,10 +43,13 @@ export interface Work {
 	partOf?: Work;
 }
 
+/** A session in work on another machine, and what it did when that one last said so. */
+export type SessionThere = HostSession & { state?: Doing };
+
 /** Open work whose session or code is on another machine. */
 export interface AwayWork extends Work {
 	/** That machine, and the session in work on it there as it last said. */
-	from: { machine: string; said?: OtherMachine; inWork?: HostSession };
+	from: { machine: string; said?: OtherMachine; inWork?: SessionThere };
 	/** Its code there, for a Task with a branch, and the machine that has it. */
 	code?: CodeThereJson;
 	codeOn: string;
@@ -71,6 +76,8 @@ export interface View {
 	offers: Offer[];
 	/** What another machine has of code that is not here. */
 	news: CodeThere[];
+	/** Whether the branch here has all of an offer's code, as right after a join that no look at the checkout has seen yet. */
+	isJoined(offer: Offer): boolean;
 }
 
 function once<T>(make: () => T): () => T {
@@ -133,6 +140,10 @@ export function viewOf(env: NodeJS.ProcessEnv, hostOf: HostOf): View | undefined
 	const agents = once(() => readRegistry(home));
 	const theHost = once(() => hostOf(env));
 	const sessions = once(() => agentSessions(theHost()!));
+	const folderOf = perKey((project) => {
+		const folder = asked(() => theHost()?.folderOf(project));
+		return folder && mainCheckout(folder);
+	});
 	return {
 		env,
 		home,
@@ -145,12 +156,19 @@ export function viewOf(env: NodeJS.ProcessEnv, hostOf: HostOf): View | undefined
 			if (!host) throw new Refusal('no-host', NO_HOST);
 			return { host, sessions: sessions() };
 		},
-		folderOf: perKey((project) => {
-			const folder = asked(() => theHost()?.folderOf(project));
-			return folder && mainCheckout(folder);
-		}),
+		folderOf,
 		offers: newestOf(offersOf(env, machines)),
 		news: codeThere(env, machines),
+		isJoined({ bundle, machine, checkout }) {
+			try {
+				const main = folderOf(bundle.project);
+				return !!main && isJoinedIn(main, bundle, { machine, checkout });
+			} catch (error) {
+				// A host that does not answer is what refuses the work, and no reason to lose it from the list.
+				if (error instanceof Refusal) return false;
+				throw error;
+			}
+		},
 	};
 }
 
@@ -161,11 +179,11 @@ function holderOf({ record: { header } }: Work, view: View): HostSession | undef
 }
 
 /** The session in work on the Task that each machine last said. */
-const inWorkOn = ({ record, project }: Work, { others }: Machines): Map<string, HostSession> =>
+const inWorkOn = ({ record, project }: Work, { others }: Machines): Map<string, SessionThere> =>
 	new Map(
-		others.flatMap(({ name, state }) => {
+		others.flatMap(({ name, state, doing }) => {
 			const session = state?.sessions?.find((each) => each.task === record.id && each.project === project);
-			return session ? [[name, { host: session.host, id: session.id, machine: name }] as const] : [];
+			return session ? [[name, { host: session.host, id: session.id, machine: name, state: doing?.[session.id] }] as const] : [];
 		}),
 	);
 
@@ -173,9 +191,9 @@ const isCodeOf = ({ record, project }: Work, code: { project: string; branch?: s
 	!!code && code.project === project && (code.branch === record.header.branch || code.task === record.id);
 
 /** The code of the work that is on another machine and not here: what comes, or why none does. */
-function codeOf(work: Work, holder: string | undefined, { offers, news, machines }: View): { offers: Offer[]; code?: CodeThereJson; machine?: string } {
+function codeOf(work: Work, holder: string | undefined, { env, offers, news, machines, isJoined }: View): { offers: Offer[]; code?: CodeThereJson; machine?: string } {
 	if (!work.record.header.branch) return { offers: [] };
-	const own = offers.filter(({ machine, checkout, bundle }) => isCodeOf(work, bundle) && news.some((found) => found.machine === machine && found.checkout === checkout));
+	const own = offers.filter(({ machine, checkout, bundle }) => isCodeOf(work, bundle) && news.some((found) => found.machine === machine && found.checkout === checkout)).filter((offer) => !isJoined(offer));
 	const [first] = own;
 	if (first) {
 		const { machine, about, bundle: { commits, edits, untracked, 'left-out': leftOut, made } } = first;
@@ -184,8 +202,10 @@ function codeOf(work: Work, holder: string | undefined, { offers, news, machines
 	const held = news.find((found) => isCodeOf(work, found.held));
 	if (held) return { offers: [], machine: held.machine, code: { state: 'held', why: held.about?.why ?? `kalfa sync away on ${held.machine} says why` } };
 	// What cannot be read does not say whose code it is, so it counts for the work that is there.
-	const unread = machines.others.find(({ name }) => name === holder)?.problem ?? news.find(({ machine, problem }) => machine === holder && problem)?.problem;
-	return { offers: [], code: unread ? { state: 'unknown', why: unread } : { state: 'none' } };
+	const there = machines.others.find(({ name }) => name === holder);
+	const unread = there?.problem ?? news.find(({ machine, problem }) => machine === holder && problem)?.problem;
+	if (unread) return { offers: [], code: { state: 'unknown', why: unread } };
+	return { offers: [], code: { state: 'none', ...(there && isSameThere(env, there, (code) => isCodeOf(work, code)) && { same: true }) } };
 }
 
 /**
@@ -303,6 +323,18 @@ function checkSync(home: string): void {
 	const { blocks } = stateHere(home);
 	const block = stop ? stopBlock(stop) : (blocks?.home ?? blocks?.take);
 	if (block) throw syncRefusal(block);
+}
+
+const REASONS: Record<StopKind, ContinueReason> = { here: 'changes-here', both: 'both-went-on', gone: 'code-held', moved: 'busy', offline: 'offline' };
+
+/** What stops the code, as the refusal of the step. */
+export const refusalOf = ({ kind, message }: CodeStop): Refusal => new Refusal(REASONS[kind], message);
+
+/** Refuses work whose branch went on here too, for the list: as far as that is known without the remote. The step itself finds it out with the code of the other machine here. */
+export function checkBranch({ record: { id }, project, offers: [offer] }: AwayWork, { main }: Ground, { work }: View): void {
+	const isAlone = work.every((each) => each.record.id !== id || each.project === project);
+	const stop = offer && bothWentOn(main, offer.bundle, offer, `kalfa agents continue ${id}${isAlone ? '' : ` --project ${project}`}`);
+	if (stop) throw refusalOf(stop);
 }
 
 /** What goes on with the work here; refused, with nothing changed, where something stands in the way. */

@@ -19,6 +19,7 @@ import { fakeHost } from '../../test/request-fixtures.ts';
 import { putRecord } from '../../test/task-fixtures.ts';
 import { commit, git, stateOf, statusOf, write } from '../sync/bundle-fixtures.ts';
 import { type Place as CodePlace, twoPlaces as twoClones } from '../sync/code-fixtures.ts';
+import { THERE } from '../sync/kept-code.ts';
 import { refusedRead } from '../sync/sync-fixtures.ts';
 import type { ContinueDeps } from './continue-run.ts';
 import { runContinue } from './continue.ts';
@@ -144,12 +145,12 @@ export async function started(place: Place, header: Partial<TaskHeader> = {}): P
 
 export const doing = (place: Place, id: string, now: Doing | undefined): void => void (place.sessions.find((session) => session.id === id)!.doing = now);
 
-/** Everything that a refused step has to leave alone: the Task Records, the branches, the files of the checkouts, and the sessions. A fetch may move what git knows of origin. */
+/** Everything that a refused step has to leave alone: the Task Records, the branches, the files of the checkouts, and the sessions. A fetch may move what git knows of origin, and a ref can keep what the other machine has. */
 export function stand({ home, app, calls }: Place): unknown {
 	const checkouts = git(app, 'worktree', 'list', '--porcelain').split('\n').filter((line) => line.startsWith('worktree ')).map((line) => line.slice('worktree '.length));
 	return {
 		records: git(home, 'ls-tree', '-r', 'HEAD', join('projects', APP, 'tasks')).split('\n'),
-		branches: git(app, 'for-each-ref', '--format=%(refname) %(objectname)', 'refs/heads', 'refs/kalfa'),
+		branches: git(app, 'for-each-ref', '--format=%(refname) %(objectname)', 'refs/heads', 'refs/kalfa').split('\n').filter((line) => !line.startsWith(THERE)),
 		checkouts: checkouts.map((path) => [path, statusOf(path), Object.entries(stateOf(path)).filter(([file]) => !/^\.git(?:\/|$)/.test(file))]),
 		calls: structuredClone(calls),
 	};

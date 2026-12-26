@@ -13,7 +13,7 @@ import { missingBranches } from '../../src/core/task-branches.ts';
 import type { TaskRecord } from '../../src/core/task-record.ts';
 import { originLines } from '../../src/modules/parts.ts';
 import { codeElsewhere, codeThere } from '../sync/code-words.ts';
-import { heardWords, inUseWords, type Machines, machinesOf, type WorkSession } from '../sync/machines.ts';
+import { didWords, heardWords, inUseWords, type Machines, machinesOf, type WorkSession } from '../sync/machines.ts';
 import type { NudgeSide } from './nudge.ts';
 import { readThread, type Thread, writeThread } from './threads.ts';
 
@@ -41,7 +41,7 @@ function knownLine({ by, isOn }: HeldWork, machines: Machines | undefined, now: 
 	if (!machine) return `Nothing is known here of machine ${by.machine}: it has said nothing of itself.`;
 	if (!machine.state) return `What machine ${by.machine} says of itself cannot be read here: ${machine.problem}`;
 	const at = machine.state.sessions?.find(isOn);
-	const work = machine.state.sessions ? (at ? `${at.host} session ${at.id} was in work on it then` : 'no session was in work on it then') : 'whether a session was in work on it is not known';
+	const work = machine.state.sessions ? (at ? `${at.host} session ${at.id} ${didWords(machine.doing?.[at.id])}` : 'no session was in work on it then') : 'whether a session was in work on it is not known';
 	return `Machine ${by.machine}: ${heardWords(machine, now)}; ${work}.`;
 }
 

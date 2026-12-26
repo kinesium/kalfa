@@ -14,16 +14,18 @@ import { oneLine } from '../../src/core/one-line.ts';
 import { mainCheckout } from '../../src/core/private-dir.ts';
 import type { TaskRecord } from '../../src/core/task-record.ts';
 import { lastWrite, scanRecords } from '../../src/core/task-store.ts';
-import { dropOldKept } from './apply-bundle.ts';
+import { isJoined, isOf } from './both-went-on.ts';
 import { checkoutId, type CheckoutState, dropCheckout, hasTurnIn, noteCheckout, noteTurn, type StoredCheckout, storedCheckouts, takeTurn } from './checkout-store.ts';
-import { type CodeBundle, type From, gitBundlePath, hasCode, isSameCode, readCodeBundle } from './code-bundle.ts';
-import { gitIn } from './git-run.ts';
+import { type CodeBundle, type From, gitBundlePath, hasCode, isSameCode, readCodeBundle, tipOf } from './code-bundle.ts';
+import { type Git, gitIn } from './git-run.ts';
 import { type Glance, glanceAt } from './glance.ts';
+import { commitOf } from './home-git.ts';
+import { dropOldKept } from './kept-code.ts';
 import { type Deadline, timeLeft } from './limited-git.ts';
-import { type CodeAbout, type HeldCode, type OtherMachine, WHY_MAX } from './machines.ts';
+import { type CodeAbout, type HeldCode, type OtherMachine, type SameCode, WHY_MAX } from './machines.ts';
 import { makeCodeBundle } from './make-bundle.ts';
 import { gitDirOf } from './move-worktree.ts';
-import { forgetPicked, isAsPicked, type Picked, pickedOn } from './pickup-note.ts';
+import { forgetPicked, isAsPicked, noteJoined, type Picked, pickedOn } from './pickup-note.ts';
 
 /** What the other machines get of a checkout: the manifest of its bundle and the file of its code, or that its code did not go out. */
 export interface SentCheckout {
@@ -32,6 +34,8 @@ export interface SentCheckout {
 	/** None when origin has all of the work. */
 	code?: string;
 	held?: HeldCode;
+	/** Nothing goes out of a checkout that still has what came from another machine; the others hear that it has. */
+	same?: SameCode;
 	/** What only a newer kalfa reads. */
 	about?: CodeAbout;
 }
@@ -40,6 +44,25 @@ const fromOf = ({ machine, head, edits }: Picked): From => ({ machine, head, ...
 
 /** Whether the machine that the code came from still has it, so it can move on to what the work became here. */
 const isStillThere = (picked: Picked, others: readonly OtherMachine[]): boolean => !!others.find(({ name }) => name === picked.machine)?.code?.some(({ checkout, bundle }) => checkout === picked.checkout && !!bundle && isSameCode(bundle, picked));
+
+/**
+ * The code of another machine that a merge brought to the branch: all of it is in
+ * the commits here, with something of this machine on it. The checkout went on
+ * from it then, as from code that a pickup put there, so that machine can take
+ * the joined work back. What a pickup put there stays while its own machine has it.
+ */
+function joinedCode(git: Git, project: string, branch: string, picked: Picked | undefined, others: readonly OtherMachine[]): Picked | undefined {
+	const head = commitOf(git, 'HEAD');
+	if (!head || picked?.head === head) return undefined;
+	const joined = others.flatMap(({ name: machine, code = [] }) =>
+		code.flatMap(({ checkout, bundle }) => {
+			if (!bundle || !hasCode(bundle) || bundle.project !== project || bundle.branch !== branch || tipOf(bundle) === head) return [];
+			return isJoined(git, head, bundle, { machine, checkout }, picked) ? [{ machine, checkout, head: bundle.head, ...(bundle.edits && { edits: bundle.edits }) }] : [];
+		}),
+	);
+	const isFree = !picked || !isStillThere(picked, others);
+	return joined.find((code) => isFree || isOf(picked, code));
+}
 
 /** Why the code stays, as the other machines hear it. Of a secret only that there is one: where it lies stays on this machine, and so does a fault, whose words are not kalfa's own. */
 const toldOf = ({ reason, findings }: { reason: string; findings: readonly unknown[] }): string => (findings.length ? 'the secret scan stopped it, and kalfa sync away there says where' : oneLine(reason, WHY_MAX));
@@ -86,8 +109,12 @@ async function stateOf(dir: string, root: string, project: string, machine: Mach
 	const marked = { ...at, ...(mark && { mark }) };
 	try {
 		const task = machine.taskOn(root, branch);
-		const gitDir = gitDirOf(gitIn(root));
-		const picked = branch ? pickedOn(gitDir, branch) : undefined;
+		const git = gitIn(root);
+		const gitDir = gitDirOf(git);
+		const before = branch ? pickedOn(gitDir, branch) : undefined;
+		const joined = branch ? joinedCode(git, project, branch, before, others) : undefined;
+		if (joined) noteJoined(gitDir, branch!, joined);
+		const picked = joined ?? before;
 		const known = { ...marked, ...(task && { task }), ...(picked && { picked }) };
 		const evenPushed = !!picked && isStillThere(picked, others);
 		dropOldKept(root);
@@ -151,7 +178,8 @@ async function look(checkout: StoredCheckout, project: string, machine: Machine,
 	return state;
 }
 
-function sentOf({ id, dir }: StoredCheckout, { project, branch, task, code, told, files }: CheckoutState): SentCheckout[] {
+function sentOf({ id, dir }: StoredCheckout, { project, branch, task, code, has, told, files }: CheckoutState): SentCheckout[] {
+	if (code === 'picked' && branch && has) return [{ id, same: { schema: 1, project, branch, ...(task && { task }), ...has } }];
 	if (code === 'stopped') return [{ id, held: { schema: 1, project, ...(branch && { branch }), ...(task && { task }) }, ...(told && { about: { schema: 1, why: told } }) }];
 	if (code !== 'bundle') return [];
 	const manifest = readCodeBundle(dir)!;

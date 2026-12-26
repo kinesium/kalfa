@@ -32,6 +32,7 @@ async function refuses(place: Place, reason: ContinueReason | 'other', words: Re
 	assert.deepEqual([code, Object.keys(json), json.action], [1, ['schema', 'action', 'refused'], 'continue'], err);
 	assert.equal(json.refused!.reason, reason, json.refused!.message);
 	assert.match(json.refused!.message, words);
+	assert.doesNotMatch(json.refused!.message, /Code bundle|\(s\)/, 'words of the design');
 	assert.equal(err, json.refused!.message);
 	assert.deepEqual([stand(place), sends], [before, []], reason);
 	if (!listed) return;
@@ -106,7 +107,7 @@ test('a checkout here that another session works in, or that has work of its own
 	git(tree, 'checkout', '-q', '--', 'b.txt');
 	git(tree, 'stash', '-q');
 	commit(tree, { 'late.txt': 'a commit since\n' }, 'a commit since');
-	await refuses(one, 'changes-here', /the branch feat\/x went on here/, { listed: false });
+	await refuses(one, 'both-went-on', /^both machines went on with feat\/x: here it has 1 commit, which two does not have, and two has 1 commit and edits that are not here\./);
 	git(tree, 'reset', '-q', '--hard', 'HEAD^');
 	git(tree, 'stash', 'pop', '-q', '--index');
 	assert.equal((await one.continues(['feat-x'])).err, '');

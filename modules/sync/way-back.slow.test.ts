@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { type AppliedCode, applyCodeBundle, dropOldKept, KEPT } from './apply-bundle.ts';
+import { type AppliedCode, applyCodeBundle } from './apply-bundle.ts';
+import { dropOldKept, KEPT } from './kept-code.ts';
 import { commit, git, type Machines, machines, stateOf, statusOf, write } from './bundle-fixtures.ts';
 import { type CodeBundle, gitBundlePath, hasCode, readCodeBundle } from './code-bundle.ts';
 import { makeCodeBundle, type MakeOptions } from './make-bundle.ts';
@@ -27,7 +28,8 @@ async function bundleOf(m: Machines, name: Name, options: MakeOptions = {}): Pro
 /** Puts what the machine `from` has on the checkout of `to`. */
 const pickup = (m: Machines, from: Name, to: Name): AppliedCode => applyCodeBundle(m[to], join(m.bundle, from), readCodeBundle(join(m.bundle, from))!, { machine: from, checkout: `app-${from}` });
 
-const contentOf = (root: string) => Object.entries(stateOf(root)).filter(([path]) => !path.startsWith('.git/') || path.startsWith('.git/refs/') || path === '.git/index');
+/** The files, the index and the refs, but for those of kalfa's own: a refusal keeps what the other machine has under one. */
+const contentOf = (root: string) => Object.entries(stateOf(root)).filter(([path]) => !path.startsWith('.git/') || (path.startsWith('.git/refs/') && !path.startsWith('.git/refs/kalfa')) || path === '.git/index');
 
 /** One machine starts the work, and the other one has it as it was there. */
 async function wentOver(files?: Record<string, string>): Promise<Machines> {
@@ -87,14 +89,14 @@ test('the work goes there and back more than once, and a machine that changed no
 
 test('a checkout that changed since is refused, and stays as it is', async (t) => {
 	const cases: Record<string, { reason: RegExp; change: (one: string) => void }> = {
-		'an edit in a file of the bundle': { reason: /changes of its own that are not committed: new\.txt, sub\/b\.txt; commit them/, change: (one) => write(one, { 'new.txt': 'mine\n' }) },
+		'an edit in a file of the bundle': { reason: /changes of its own that are not committed: new\.txt, sub\/b\.txt; and two has 1 commit and edits that are not here/, change: (one) => write(one, { 'new.txt': 'mine\n' }) },
 		'an edit in another file': { reason: /changes of its own that are not committed: \.gitignore, new\.txt/, change: (one) => write(one, { '.gitignore': 'mine\n' }) },
 		'a commit': {
-			reason: /the branch feat\/x went on here: it has 1 commit\(s\)/,
+			reason: /both machines went on with feat\/x: here it has 1 commit, which two does not have/,
 			change: (one) => git(one, 'commit', '-qam', 'mine'),
 		},
-		'a file that git does not know, where the bundle has one': { reason: /files that git does not know and the Code bundle brings: later\.txt; move them away/, change: (one) => write(one, { 'later.txt': 'mine\n' }) },
-		'one that git ignores': { reason: /files that git does not know and the Code bundle brings: later\.txt; move them away/, change: (one) => write(one, { 'later.txt': 'mine\n', '.git/info/exclude': 'later.txt\n' }) },
+		'a file that git does not know, where the bundle has one': { reason: /files that git does not know, and the code of two brings files of the same names: later\.txt; move them away/, change: (one) => write(one, { 'later.txt': 'mine\n' }) },
+		'one that git ignores': { reason: /files that git does not know, and the code of two brings files of the same names: later\.txt; move them away/, change: (one) => write(one, { 'later.txt': 'mine\n', '.git/info/exclude': 'later.txt\n' }) },
 		'a stopped merge': { reason: /has an unfinished merge/, change: (one) => writeFileSync(join(one, '.git/MERGE_HEAD'), `${git(one, 'rev-parse', 'HEAD')}\n`) },
 	};
 	for (const [name, { reason, change }] of Object.entries(cases)) {
@@ -132,7 +134,7 @@ test('an edit that no bundle can hold stays in its file, and stops the way back 
 
 	write(m.two, { 'large.dat': 'changed on two\n' });
 	await bundleOf(m, 'two');
-	assert.throws(() => pickup(m, 'two', 'one'), /has changes that are in no Code bundle, in files that the Code bundle changes: large\.dat/);
+	assert.throws(() => pickup(m, 'two', 'one'), /has changes that kalfa sends to no other machine, in files that the code of two changes too: large\.dat/);
 	assert.equal(read(m.one, 'large.dat'), large);
 });
 

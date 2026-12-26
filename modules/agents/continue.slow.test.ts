@@ -35,7 +35,7 @@ test('a Task with a commit and edits goes to the other machine in one step, and 
 	assert.deepEqual(rest, { id: 'feat-x', project: APP, agent: 'work', role: 'worker', goal: 'The goal of feat-x', doneWhen: 'it works', kind: 'small', branch: 'feat/x', next: 'the rest of X', folder: two.app });
 	const { synced, said, ...machine } = from;
 	assert.ok(Date.parse(synced!) && Date.parse(said!));
-	assert.deepEqual(machine, { machine: 'one', inWork: true, session: named('one-worker') });
+	assert.deepEqual(machine, { machine: 'one', inWork: true, session: { ...named('one-worker'), state: 'idle' } });
 	const { made, ...comes } = code!;
 	assert.ok(Date.parse(made!));
 	assert.deepEqual(comes, { state: 'comes', commits: 1, edits: true, files: 2, untracked: 1, leftOut: 0 });
@@ -48,7 +48,7 @@ test('a Task with a commit and edits goes to the other machine in one step, and 
 		schema: 2, action: 'continue', task: 'feat-x', project: APP, agent: 'work', role: 'worker', from: 'one', how: 'started', session: named('new0', 'two'), dir, branch: 'feat/x',
 		code: { commits: 1, edits: true, files: 2, untracked: 1, leftOut: 0 },
 	});
-	assert.deepEqual(notes, ['one said last that a worker on Task feat-x (app) is in work there; what it does from now on does not come here by itself', 'mine.txt stayed on one, since git does not know it there']);
+	assert.deepEqual(notes, ['one said last that a worker on Task feat-x (app) is open and idle there; what it does from now on does not come here by itself', 'mine.txt stayed on one, since git does not know it there']);
 	assert.deepEqual([read(dir, 'made.txt'), read(dir, 'a.txt')], ['made there\n', 'one\ntwo, edited\nthree\n']);
 	assert.deepEqual(statusOf(dir).map((line) => line.slice(3)), ['a.txt', 'staged.txt']);
 	assert.deepEqual(two.calls.map((call) => call.slice(0, 4)), [['start', dir, 'work', 'worker']]);
@@ -122,7 +122,7 @@ test('back on a machine whose session is at work, asks, or has text that is not 
 	assert.equal((await one.continues(['feat-x'])).json.refused!.reason, 'at-work', 'its own turn is no sign that it got the prompt');
 	doing(one, 'one-worker', 'idle');
 	const [listed] = (await one.continues()).json.tasks!;
-	assert.deepEqual([listed!.code, listed!.refused], [{ state: 'none' }, undefined]);
+	assert.deepEqual([listed!.code, listed!.refused], [{ state: 'none', same: true }, undefined]);
 	const done = await one.continues(['feat-x']);
 	assert.deepEqual([done.json.how, done.json.session!.id, done.json.code], ['went-on', 'one-worker', undefined]);
 	assert.equal(one.calls.length, 1);

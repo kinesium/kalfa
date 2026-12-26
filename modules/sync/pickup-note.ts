@@ -1,6 +1,6 @@
 // What `kalfa sync pickup` keeps in the git folder of a checkout: for each branch the
-// code of another machine that it put on there last, and the move that it is in
-// the middle of. A worktree has a git folder of its own, so its note goes with
+// code of another machine that it put on there last, or that a merge joined there
+// since, and the move that it is in the middle of. A worktree has a git folder of its own, so its note goes with
 // it. The note of a move is written before the first file changes and goes with
 // the last step, so a pickup that was killed is known by it.
 import { readFileSync } from 'node:fs';
@@ -65,6 +65,12 @@ export const noteMove = (gitDir: string, move: Move): void => writeNote(gitDir, 
 export function notePicked(gitDir: string, branch: string, picked: Picked): void {
 	const { branches } = readNote(gitDir);
 	writeNote(gitDir, { branches: { ...branches, [branch]: picked } });
+}
+
+/** The branch goes on from the code of `joined`, which a merge brought there. A move that is under way stays noted. */
+export function noteJoined(gitDir: string, branch: string, joined: Picked): void {
+	const note = readNote(gitDir);
+	writeNote(gitDir, { ...note, branches: { ...note.branches, [branch]: joined } });
 }
 
 /** The branch has nothing more to do with the code of another machine. */

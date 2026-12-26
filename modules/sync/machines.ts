@@ -18,6 +18,7 @@ import { existsSync, mkdirSync, renameSync, statSync, utimesSync, writeFileSync 
 import { dirname, join } from 'node:path';
 import { stringify } from 'yaml';
 import { z } from 'zod';
+import type { Doing } from '../../src/core/agent-host.ts';
 import { KalfaError } from '../../src/core/errors.ts';
 import { hostSessionSchema } from '../../src/core/host-session.ts';
 import { machineName, thisMachine } from '../../src/core/machine-name.ts';
@@ -31,7 +32,7 @@ import { ago } from '../../src/core/recap.ts';
 import { loadSettings, machineField } from '../../src/core/settings.ts';
 import { parseVersioned, type VersionedFormat } from '../../src/core/versioned-file.ts';
 import { CHECKOUT_ID } from './checkout-store.ts';
-import { type CodeBundle, codeBundleFormat } from './code-bundle.ts';
+import { type CodeBundle, codeBundleFormat, codeSchema } from './code-bundle.ts';
 import type { Git } from './git-run.ts';
 import { homeGit, readBlobs } from './home-git.ts';
 import { isSyncOn } from './settings.ts';
@@ -51,8 +52,16 @@ export const STATE_FILE = 'machine.yaml';
 export const BUNDLES = 'bundles';
 export const MANIFEST_FILE = 'bundle.yaml';
 export const HELD_FILE = 'held.yaml';
-/** Beside either of the two: what a kalfa from before 2026-12-26 did not say of a checkout. That one passes over a file with a name that it does not know, so this is no change of the format number, and nothing may depend on it. */
+/**
+ * What an older kalfa did not say. That one passes over a file with a name that
+ * it does not know, so none of these changes the format number, and nothing may
+ * depend on one. ABOUT_FILE, beside either of the two: more on the checkout.
+ * SAME_FILE, in their place: the code of a checkout that still has what came from
+ * another machine. DOING_FILE, beside the state: what each of its sessions does.
+ */
 export const ABOUT_FILE = 'about.yaml';
+export const SAME_FILE = 'same.yaml';
+export const DOING_FILE = 'doing.yaml';
 
 const time = z.iso.datetime({ offset: true });
 
@@ -117,6 +126,21 @@ export type CodeAbout = z.infer<typeof aboutSchema>;
 export const aboutFormat: VersionedFormat<CodeAbout> = { name: 'more on the code of a checkout', current: 1, schema: aboutSchema };
 export const aboutText = (about: CodeAbout): string => stringify(about);
 
+const sameSchema = z.object({ schema: z.literal(1), project: z.string().refine(isProjectKey, 'a project key'), branch: z.string().min(1), task: z.string().min(1).optional(), ...codeSchema.shape });
+/** The code of a checkout that has just what came from another machine, so it is not sent again. */
+export type SameCode = z.infer<typeof sameSchema>;
+
+export const sameFormat: VersionedFormat<SameCode> = { name: 'code that came from another machine', current: 1, schema: sameSchema };
+export const sameText = (same: SameCode): string => stringify(same);
+
+const DOINGS = ['idle', 'asking', 'working'] as const satisfies readonly Doing[];
+const doingSchema = z.object({ schema: z.literal(1), sessions: z.record(z.string(), z.enum(DOINGS)) });
+/** What each session in work did, by its id; one that is not in it did not say so. */
+export type SessionsDoing = z.infer<typeof doingSchema>['sessions'];
+
+export const doingFormat: VersionedFormat<z.infer<typeof doingSchema>> = { name: 'what the sessions do', current: 1, schema: doingSchema };
+export const doingText = (sessions: SessionsDoing): string => stringify({ schema: 1, sessions });
+
 /** The unfinished code of one checkout of another machine. */
 export interface OtherCode {
 	/** The name of the checkout there. */
@@ -140,6 +164,10 @@ export interface OtherMachine {
 	problem?: string;
 	/** Its unfinished code, the newest first; none when there is none. */
 	code?: OtherCode[];
+	/** The code there that came from another machine and is still as it came. */
+	same?: SameCode[];
+	/** What its sessions in work did. */
+	doing?: SessionsDoing;
 }
 
 export interface Machines {
@@ -168,8 +196,14 @@ function orProblem<T extends object>(read: () => T): T | { problem: string } {
 	}
 }
 
-/** The unfinished code that a machine names in `commit`. One entry that cannot be read takes no other with it. */
-function codeIn(git: Git, commit: string): OtherCode[] {
+/** What a file says that nothing depends on; nothing where it cannot be read. */
+function extra<T>(text: string, file: string, format: VersionedFormat<T>): T | undefined {
+	const read = orProblem(() => ({ said: parseVersioned(text, file, format) }));
+	return 'said' in read ? read.said : undefined;
+}
+
+/** The unfinished code that a machine names in `commit`, and the code that it only took. One entry that cannot be read takes no other with it. */
+function codeIn(git: Git, commit: string): Required<Pick<OtherMachine, 'code' | 'same'>> {
 	const files = git.run(['ls-tree', '-r', commit, `${BUNDLES}/`]).split('\n').flatMap((line) => {
 		const [, blob, checkout, file] = /^\d+ blob (\w+)\t[^/]+\/([^/]+)\/([^/]+)$/.exec(line) ?? [];
 		return blob && CHECKOUT_ID.test(checkout!) ? [{ blob, checkout: checkout!, file: file! }] : [];
@@ -177,16 +211,17 @@ function codeIn(git: Git, commit: string): OtherCode[] {
 	const texts = readBlobs(git, files.map(({ blob }) => blob));
 	const aboutOf = (checkout: string): Pick<OtherCode, 'about'> => {
 		const found = files.find((other) => other.checkout === checkout && other.file === ABOUT_FILE);
-		const read = found && orProblem(() => ({ about: parseVersioned(texts.get(found.blob)!.toString('utf8'), ABOUT_FILE, aboutFormat) }));
-		return read && 'about' in read ? read : {};
+		const about = found && extra(texts.get(found.blob)!.toString('utf8'), ABOUT_FILE, aboutFormat);
+		return about ? { about } : {};
 	};
 	const read = files.flatMap(({ blob, checkout, file }): OtherCode[] => {
 		const text = texts.get(blob)!.toString('utf8');
-		if (file === MANIFEST_FILE) return [{ checkout, ...orProblem(() => ({ bundle: parseVersioned(text, MANIFEST_FILE, codeBundleFormat) })), ...aboutOf(checkout) }];
+		if (file === MANIFEST_FILE) return [{ checkout, ...orProblem(() => ({ bundle: parseVersioned(text, MANIFEST_FILE, { ...codeBundleFormat, name: 'unfinished code' }) })), ...aboutOf(checkout) }];
 		if (file === HELD_FILE) return [{ checkout, ...orProblem(() => ({ held: parseVersioned(text, HELD_FILE, heldFormat) })), ...aboutOf(checkout) }];
 		return [];
 	});
-	return read.sort((a, b) => (b.bundle?.made ?? '').localeCompare(a.bundle?.made ?? ''));
+	const same = files.filter(({ file }) => file === SAME_FILE).flatMap(({ blob }) => extra(texts.get(blob)!.toString('utf8'), SAME_FILE, sameFormat) ?? []);
+	return { code: read.sort((a, b) => (b.bundle?.made ?? '').localeCompare(a.bundle?.made ?? '')), same };
 }
 
 /** What the machine `name` says of itself in `commit`, which is of the time `at`. */
@@ -196,8 +231,9 @@ export function readMachine(git: Git, name: string, commit: string, at: string):
 		const newer = newerFormat(parseFormat(file(FORMAT_FILE), FORMAT_FILE));
 		if (newer) return { problem: newer };
 		const state = parseVersioned(file(STATE_FILE), STATE_FILE, machineFormat);
-		const code = codeIn(git, commit);
-		return { state, ...(code.length && { code }) };
+		const { code, same } = codeIn(git, commit);
+		const doing = git.run(['ls-tree', '--name-only', commit, DOING_FILE]) ? extra(file(DOING_FILE), DOING_FILE, doingFormat)?.sessions : undefined;
+		return { state, ...(code.length && { code }), ...(same.length && { same }), ...(doing && { doing }) };
 	});
 	return { name, at, ...said };
 }
@@ -254,6 +290,13 @@ export function oldKalfaOn(env: NodeJS.ProcessEnv, home: string): string[] {
 // In words.
 
 const ROLES: Record<WorkSession['role'], string> = { worker: 'a worker', orchestrator: 'an orchestrator', request: 'a request session' };
+
+/** What a session did when its machine last said so: `booster session s1 was at work on it then`. */
+export const didWords = (doing: Doing | undefined): string => (doing ? { idle: 'was open and idle then', asking: 'had a question to you open then', working: 'was at work on it then' }[doing] : 'was in work on it then');
+
+/** The same for a machine that goes on with the work: `a worker on Task feat-x (app) is open and idle there`. */
+export const thereWords = (session: WorkSession, doing: Doing | undefined): string =>
+	`${workWords(session)} ${doing ? { idle: 'is open and idle there', asking: 'has a question to you open there', working: 'is at work there' }[doing] : 'is in work there'}`;
 
 /** A session in work, with what it works on. */
 export function workWords({ role, project, task, threads }: WorkSession): string {

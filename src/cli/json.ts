@@ -533,6 +533,8 @@ export interface CodeThereJson {
 	 * `held`: it did not go out from there. `unknown`: it cannot be read here.
 	 */
 	state: 'comes' | 'none' | 'held' | 'unknown';
+	/** `none`: that machine has the same code as this one, so nothing has to come; absent where that is not known, as from an older kalfa. */
+	same?: true;
 	/** `comes`: how many commits origin does not have; 0 with no `edits` where origin has all of it and the checkout here is behind. */
 	commits?: number;
 	/** `comes`: whether there are edits that are not committed. */
@@ -581,8 +583,8 @@ export interface ContinueJson {
 		said?: string;
 		/** Whether a session was in work on it there then; absent when it is not known. */
 		inWork?: boolean;
-		/** That session. */
-		session?: HostSessionJson;
+		/** That session, and what it did then; no `state` where that is not known, as from an older kalfa. */
+		session?: HostSessionJson & { state?: 'idle' | 'working' | 'asking' };
 	};
 	/** Absent for a Task with no branch. */
 	code?: CodeThereJson;
@@ -649,8 +651,10 @@ export type ContinueReason =
 	| 'asks'
 	/** Another session works in the checkout that would take the code. */
 	| 'checkout-in-use'
-	/** The checkout or the branch here has work of its own. */
+	/** The checkout here has changes that are not committed, or files in the way. */
 	| 'changes-here'
+	/** The branch here has commits that the other machine does not have, and that one went on too. `message` ends with the command for it on a line of its own: git's, which joins the two, or before a first click kalfa's, which brings what git needs. */
+	| 'both-went-on'
 	/** The code did not go out from the other machine. */
 	| 'code-held'
 	/** The memory, or what the other machine says, needs a newer kalfa here. */

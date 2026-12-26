@@ -98,7 +98,7 @@ function packBundle(pack: Git, file: string, refs: Record<string, string | undef
 	for (const { ref, commit } of made) pack.run(['update-ref', ref, commit]);
 	pack.run(['bundle', 'create', '--quiet', file, ...made.map(({ ref }) => ref), ...base.map((commit) => `^${commit}`)]);
 	const { size } = statSync(file);
-	if (size > limit) throw new NoBundle(`it would have ${inMb(size)}, and a Code bundle can have ${inMb(limit)}`);
+	if (size > limit) throw new NoBundle(`it has ${inMb(size)}, and at most ${inMb(limit)} of a checkout go to the other machines`);
 }
 
 /** The bundle in `dir`; one that cannot be read is made again. */
