@@ -91,7 +91,7 @@ test("nothing starts here for the Task or the thread that another machine's sess
 	setup.sessions.splice(3);
 	const two = fromTwo(setup.main);
 	const again = await orchestrator(setup.infra, two, ['--name', 'both', 'Both', '--done-when', 'it works'], setup.host);
-	assert.match(again.error ?? '', /^Task 'both' is held by booster session new3 on one, another machine, so nothing starts for it here\.\nNothing is known here of machine one: it has said nothing of itself\.\nTell the Operator\. To go on with it on this machine, after their yes: kalfa agents orchestrator --name both --here$/);
+	assert.match(again.error ?? '', /^Task 'both' is held by booster session new3 on one, another machine, so nothing starts for it here\.\nNothing is known here of machine one: it has said nothing of itself\.\nTell the Operator\. To go on with it on this machine, after their yes: kalfa agents continue both; or kalfa agents orchestrator --name both --here$/);
 	assert.match((await worker(setup.infra, two, ownArgs(), setup.host)).error ?? '', /^Task 'feat-own' is held by booster session i1 on one, another machine[^]*kalfa agents worker --branch feat\/own --here$/);
 
 	const { base, two: there, infra } = await takenThere();

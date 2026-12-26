@@ -70,7 +70,8 @@ export function taskHeldBy(id: string, root: string, named: HostSession | undefi
 export function heldTask(record: TaskRecord, root: string, by: Away, command: string, env: NodeJS.ProcessEnv): HeldWork {
 	const missing = missingBranches([record], root, env, codeElsewhere(codeThere(env))).get(record.id);
 	const code = [...(missing ? [`Its code: ${missing}.`] : []), ...originLines(record, root, env)];
-	return { what: `Task '${record.id}'`, by, isOn: isTask(record.id, projectKey(root)), code, command: `kalfa agents continue ${record.id}, which brings its code too; or without that code: ${command}` };
+	const step = `kalfa agents continue ${record.id}`;
+	return { what: `Task '${record.id}'`, by, isOn: isTask(record.id, projectKey(root)), code, command: record.header.branch ? `${step}, which brings its code too; or without that code: ${command}` : `${step}; or ${command}` };
 }
 
 /** The sessions of one side of a thread, the one that has it first. */
