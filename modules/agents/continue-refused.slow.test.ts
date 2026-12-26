@@ -135,8 +135,8 @@ test('code that did not go out, or that two machines have', async () => {
 	await one.leaves(tree);
 	const [held] = await two.lists();
 	assert.equal(held!.code!.state, 'held');
-	assert.match(held!.code!.why!, /key\.txt/);
-	await refuses(two, 'code-held', /^the code of Task feat-x did not go out from one, so the work would go on without it: .*key\.txt/);
+	assert.equal(held!.code!.why, 'the secret scan stopped it, and kalfa sync away there says where');
+	await refuses(two, 'code-held', /^the code of Task feat-x did not go out from one, so the work would go on without it: the secret scan stopped it, and kalfa sync away there says where$/);
 	git(tree, 'rm', '-q', '-f', 'key.txt');
 	await one.leaves(tree);
 	await two.lists();

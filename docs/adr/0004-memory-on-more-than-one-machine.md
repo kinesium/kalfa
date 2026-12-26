@@ -548,7 +548,9 @@ A sync that waits for a person stops it always, since what is here can then be o
 for weeks.
 
 Two more things travel beside a bundle since then, the number of files with edits
-and the reason why code did not go out, in a file of their own. An older kalfa
+and the reason why code did not go out, in a file of their own. Of a secret the
+reason says only that the scan found one. Its file, line and rule stay on the
+machine that has it, since the remote would keep a map to it. An older kalfa
 passes over it, so the format number stays.
 
 **Arriving is visible.** The session start says when each other machine synced

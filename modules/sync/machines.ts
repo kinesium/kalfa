@@ -96,7 +96,7 @@ const heldSchema = z.strictObject({
 	branch: z.string().min(1).optional(),
 	task: z.string().min(1).optional(),
 });
-/** Unfinished code that did not go out. Why is in the file beside it. */
+/** Unfinished code that did not go out. The file beside it can say why. */
 export type HeldCode = z.infer<typeof heldSchema>;
 
 export const heldFormat: VersionedFormat<HeldCode> = { name: 'code that did not go out', current: 1, schema: heldSchema };
@@ -109,7 +109,7 @@ const aboutSchema = z.object({
 	schema: z.literal(1),
 	/** How many files have edits that are not committed. */
 	files: z.int().min(0).optional(),
-	/** Why the code did not go out: the names of files and rules, never a text that the secret scan found. */
+	/** Why the code did not go out, in kalfa's own words; of a secret neither its text nor its place. */
 	why: z.string().min(1).optional(),
 });
 export type CodeAbout = z.infer<typeof aboutSchema>;

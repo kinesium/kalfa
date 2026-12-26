@@ -29,6 +29,8 @@ const stateSchema = z.object({
 	 */
 	code: z.enum(['bundle', 'stopped', 'picked', 'done']),
 	why: z.string().optional(),
+	/** Of `why`, what the other machines may hear; none where they hear only that code stayed. */
+	told: z.string().optional(),
 	/** The code it had; none when nothing was unfinished or no bundle could be made. */
 	has: codeSchema.optional(),
 	/** How many files had edits that were not committed. */

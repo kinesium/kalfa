@@ -542,7 +542,7 @@ test('kalfa sync away syncs at once, sends the unfinished code of every checkout
 	git(there, 'fetch', '-q', repo, 'feat/pushed:refs/remotes/origin/feat/pushed');
 	const report = await start(two, there);
 	assert.match(report.context, /- feat-edits: The goal of feat\/edits\n {2}Not here: the branch feat\/edits is not on this machine, nor on origin as of the last fetch; its unfinished code is on one: kalfa sync pickup feat\/edits$/m);
-	assert.match(report.context, /^Unfinished code on one that did not go out: app, branch feat\/stopped\. kalfa sync away on one says why\.$/m);
+	assert.match(report.context, /^Unfinished code on one that did not go out: app, branch feat\/stopped: the secret scan stopped it, and kalfa sync away there says where\.$/m);
 	const { out: list } = await kalfa(two, there, ['planner', 'task', 'list']);
 	assert.match(list, /^feat-edits {2}open .*; its unfinished code is on one: kalfa sync pickup feat\/edits\]/m);
 	assert.match(list, /^feat-pushed {2}open {2}0 Section\(s\) {2}\[the branch feat\/pushed is on origin and not on this machine\] {2}The goal/m);

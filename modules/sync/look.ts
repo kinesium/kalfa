@@ -41,6 +41,9 @@ const fromOf = ({ machine, head, edits }: Picked): From => ({ machine, head, ...
 /** Whether the machine that the code came from still has it, so it can move on to what the work became here. */
 const isStillThere = (picked: Picked, others: readonly OtherMachine[]): boolean => !!others.find(({ name }) => name === picked.machine)?.code?.some(({ checkout, bundle }) => checkout === picked.checkout && !!bundle && isSameCode(bundle, picked));
 
+/** Why the code stays, as the other machines hear it. Of a secret only that there is one: where it lies stays on this machine, and so does a fault, whose words are not kalfa's own. */
+const toldOf = ({ reason, findings }: { reason: string; findings: readonly unknown[] }): string => (findings.length ? 'the secret scan stopped it, and kalfa sync away there says where' : oneLine(reason, WHY_MAX));
+
 /** What of the machine a look asks for, once for all the checkouts of a repository. */
 class Machine {
 	readonly home: string;
@@ -89,7 +92,7 @@ async function stateOf(dir: string, root: string, project: string, machine: Mach
 		const evenPushed = !!picked && isStillThere(picked, others);
 		dropOldKept(root);
 		const result = await makeCodeBundle(root, dir, { task, ...(picked && { from: fromOf(picked) }), evenPushed });
-		if (result.state === 'stopped') return { ...known, code: 'stopped', why: result.reason };
+		if (result.state === 'stopped') return { ...known, code: 'stopped', why: result.reason, told: toldOf(result) };
 		if (result.state === 'nothing') {
 			if (picked) forgetPicked(gitDir, branch!);
 			return { ...marked, code: 'done' };
@@ -148,8 +151,8 @@ async function look(checkout: StoredCheckout, project: string, machine: Machine,
 	return state;
 }
 
-function sentOf({ id, dir }: StoredCheckout, { project, branch, task, code, why, files }: CheckoutState): SentCheckout[] {
-	if (code === 'stopped') return [{ id, held: { schema: 1, project, ...(branch && { branch }), ...(task && { task }) }, ...(why && { about: { schema: 1, why: oneLine(why, WHY_MAX) } }) }];
+function sentOf({ id, dir }: StoredCheckout, { project, branch, task, code, told, files }: CheckoutState): SentCheckout[] {
+	if (code === 'stopped') return [{ id, held: { schema: 1, project, ...(branch && { branch }), ...(task && { task }) }, ...(told && { about: { schema: 1, why: told } }) }];
 	if (code !== 'bundle') return [];
 	const manifest = readCodeBundle(dir)!;
 	return [{ id, manifest, ...(hasCode(manifest) && { code: gitBundlePath(dir) }), ...(files !== undefined && { about: { schema: 1, files } }) }];
