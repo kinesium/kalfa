@@ -75,7 +75,7 @@ export async function twoPlaces(files: Record<string, string> = {}) {
 					return { code, json: JSON.parse(io.stdout[0] ?? '{}'), err, sends };
 				};
 				try {
-					const code = await runContinue([...args, '--json'], io, adapters, () => other ?? undefined, { writeRules: () => [], startSend: (checkout) => void sends.push(checkout), ask: refusedRead, ...more });
+					const code = await runContinue([...args, '--json'], io, adapters, () => other ?? undefined, { startSend: (checkout) => void sends.push(checkout), ...more });
 					return done(code, io.stderr.join('\n'));
 				} catch (error) {
 					if (!(error instanceof KalfaError)) throw error;

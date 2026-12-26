@@ -13,7 +13,6 @@ import type { HostOf } from '../../src/core/agent-host.ts';
 import { sessionHere } from '../../src/core/host-session.ts';
 import { oneLine } from '../../src/core/one-line.ts';
 import { ago } from '../../src/core/recap.ts';
-import { refreshEachHarness } from '../../src/core/rules/session.ts';
 import { LISTED_MAX, nextLine, taskIdOf } from '../../src/core/task-record.ts';
 import { lastWrite } from '../../src/core/task-store.ts';
 import { startApart } from '../sync/apart.ts';
@@ -111,7 +110,6 @@ function sayDone(io: Io, { task, from, how, session, dir, branch, notes }: Conti
 const depsOf = (io: Io, adapters: ReadonlyMap<string, Adapter>, hostOf: HostOf): ContinueDeps => ({
 	hostOf,
 	adapters,
-	writeRules: () => refreshEachHarness(io.env, adapters.values()).problems,
 	startSend: (checkout) => startApart(io.env, 'now', checkout),
 });
 
@@ -124,7 +122,7 @@ export async function runContinue(args: string[], io: Io, adapters: ReadonlyMap<
 		return list(io, values.json, hostOf);
 	}
 	try {
-		const done = await goOn(io, taskIdOf(task), values.project, { ...depsOf(io, adapters, hostOf), ...more });
+		const done = await goOn(io.env, taskIdOf(task), values.project, { ...depsOf(io, adapters, hostOf), ...more });
 		if (values.json) printJson(io, { ...done });
 		else sayDone(io, done);
 		return 0;

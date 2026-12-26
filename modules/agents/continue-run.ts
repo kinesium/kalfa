@@ -8,7 +8,6 @@
 import { rmSync } from 'node:fs';
 import { z } from 'zod';
 import type { Adapter } from '../../src/adapters/adapter.ts';
-import type { Io } from '../../src/cli/io.ts';
 import type { ContinuedJson, ContinueReason } from '../../src/cli/json.ts';
 import { plural } from '../../src/cli/output.ts';
 import { Refusal } from '../../src/cli/refusal.ts';
@@ -24,12 +23,11 @@ import { changeRecord } from '../../src/core/task-store.ts';
 import { KEPT_DAYS } from '../sync/apply-bundle.ts';
 import { askOrigin, bringCode, type Brought, commitsAhead, plainWorktree } from '../sync/bring-code.ts';
 import { CodeStop, type StopKind } from '../sync/code-stop.ts';
-import { followRules } from '../sync/command.ts';
 import { machinesOf, workWords } from '../sync/machines.ts';
 import { clearUnfinished } from '../sync/new-worktree.ts';
-import type { AskWithoutLogin } from '../sync/private-remote.ts';
 import { goingOnPath, pickupLockPath, readJson, writeJson } from '../sync/sync-folder.ts';
-import { OTHER_SYNC_MS, syncHome } from '../sync/sync.ts';
+import { OTHER_SYNC_MS } from '../sync/sync.ts';
+import { receiveHome } from '../sync/view.ts';
 import { agentSessions, awayOf, type AwayWork, checkOthers, checkOwn, type Ground, groundOf, readyFor, sessionsIn, type View, viewOf, type Work } from './continue-look.ts';
 import { type CodeHere, continuePrompt } from './continue-prompts.ts';
 import { moveSide, sideHeldBy } from './elsewhere.ts';
@@ -40,11 +38,8 @@ export interface ContinueDeps {
 	hostOf: HostOf;
 	/** The harnesses, whose files a new worktree gets. */
 	adapters: ReadonlyMap<string, Adapter>;
-	/** Brings the harnesses' rule files to the Personal layer as it is now; gives what went wrong. */
-	writeRules: () => string[];
 	/** Sends what waits, with the code of this checkout, in a process of its own. */
 	startSend: (checkout: string) => void;
-	ask?: AskWithoutLogin;
 	/** How long to wait for another run and for another sync here, when not as long as a person waits for a click. */
 	waitMs?: number;
 }
@@ -86,10 +81,14 @@ async function alone<T>(home: string, waitMs: number, work: () => Promise<T>): P
 	}
 }
 
-/** Takes in what the machines sent. Without the remote what is known here has to do, and why it did not answer is given back. */
-async function receive(io: Io, { ask, writeRules, waitMs = OTHER_SYNC_MS }: ContinueDeps): Promise<string | undefined> {
-	const result = await syncHome(io.env, { send: false, limitMs: SYNC_MS, waitMs, ask });
-	followRules(result, io, writeRules);
+/**
+ * Takes in what the machines sent, also when the Task is here, since a newer
+ * Section or newer code of it counts. Without the remote what is known here has
+ * to do, and why it did not answer is given back.
+ */
+async function receive(env: NodeJS.ProcessEnv, { adapters, waitMs = OTHER_SYNC_MS }: ContinueDeps): Promise<string | undefined> {
+	const result = await receiveHome(env, adapters.values(), { limitMs: SYNC_MS, waitMs });
+	if (!result) return 'the sync ended with a fault of kalfa itself (kalfa setup doctor)';
 	switch (result.outcome) {
 		case 'refused':
 			throw new Refusal('sync-blocked', `the sync here needs something first: ${result.reason}${result.wayOut ? `\n${result.wayOut}` : ''}`);
@@ -274,9 +273,8 @@ function thereNotes({ record, project, from }: AwayWork, { news }: View, offline
 	];
 }
 
-async function continueWork(io: Io, id: string, project: string | undefined, deps: ContinueDeps): Promise<ContinuedJson> {
-	const { env } = io;
-	const offline = await receive(io, deps);
+async function continueWork(env: NodeJS.ProcessEnv, id: string, project: string | undefined, deps: ContinueDeps): Promise<ContinuedJson> {
+	const offline = await receive(env, deps);
 	const view = viewOf(env, deps.hostOf)!;
 	clearUnfinished(view.home);
 	const work = workNamed(id, project, view);
@@ -305,11 +303,11 @@ async function continueWork(io: Io, id: string, project: string | undefined, dep
 }
 
 /** Goes on here with the open Task `id`; a Refusal says why not, and the same call goes on from where this one ended. */
-export async function goOn(io: Io, id: string, project: string | undefined, deps: ContinueDeps): Promise<ContinuedJson> {
-	const home = twoHomes(io.env)?.shared;
-	if (!home || !machinesOf(io.env)) throw new Refusal('no-sync', 'this machine does not sync, so it knows no other one: kalfa sync init shows how it starts');
+export async function goOn(env: NodeJS.ProcessEnv, id: string, project: string | undefined, deps: ContinueDeps): Promise<ContinuedJson> {
+	const home = twoHomes(env)?.shared;
+	if (!home || !machinesOf(env)) throw new Refusal('no-sync', 'this machine does not sync, so it knows no other one: kalfa sync init shows how it starts');
 	try {
-		return await alone(home, deps.waitMs ?? OTHER_RUN_MS, () => continueWork(io, id, project, deps));
+		return await alone(home, deps.waitMs ?? OTHER_RUN_MS, () => continueWork(env, id, project, deps));
 	} catch (error) {
 		throw error instanceof CodeStop ? new Refusal(REASONS[error.kind], error.message) : error;
 	}
