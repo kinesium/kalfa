@@ -3,7 +3,8 @@
 // never happens by itself, since the session there can still be at it, and its
 // code can be there alone. Without `--here` a command changes nothing and says
 // what is known; with it, it says the same, starts the work here, and the Task
-// Record or the thread names the session here from then on.
+// Record or the thread names the session here from then on. `kalfa agents
+// continue` (continue.ts) does the same for a Task and brings its code first.
 import { KalfaError } from '../../src/core/errors.ts';
 import { type HostSession, isElsewhere, sessionWords } from '../../src/core/host-session.ts';
 import { projectKey } from '../../src/core/memory/home.ts';
@@ -69,7 +70,7 @@ export function taskHeldBy(id: string, root: string, named: HostSession | undefi
 export function heldTask(record: TaskRecord, root: string, by: Away, command: string, env: NodeJS.ProcessEnv): HeldWork {
 	const missing = missingBranches([record], root, env, codeElsewhere(codeThere(env))).get(record.id);
 	const code = [...(missing ? [`Its code: ${missing}.`] : []), ...originLines(record, root, env)];
-	return { what: `Task '${record.id}'`, by, isOn: isTask(record.id, projectKey(root)), code, command };
+	return { what: `Task '${record.id}'`, by, isOn: isTask(record.id, projectKey(root)), code, command: `kalfa agents continue ${record.id}, which brings its code too; or without that code: ${command}` };
 }
 
 /** The sessions of one side of a thread, the one that has it first. */

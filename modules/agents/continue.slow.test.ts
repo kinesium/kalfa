@@ -242,8 +242,13 @@ test('a branch that moved on on origin comes as the other machine has it, and th
 	// Without code of its own there, the work goes on from what origin has.
 	git(one.app, 'push', '-q', 'origin', 'main:feat/z');
 	task(one, 'feat-z', { branch: 'feat/z', starter: named('one-main') });
-	await one.leaves();
+	const loose = one.worktree('loose');
+	git(loose, 'checkout', '-q', '--detach');
+	write(loose, { 'b.txt': 'whose is it\n' });
+	await one.leaves(loose);
 	await two.lists();
-	assert.equal((await two.continues(['feat-z'])).err, '');
+	const plain = await two.continues(['feat-z']);
+	assert.equal(plain.err, '');
+	assert.ok(plain.json.notes!.includes(`one has unfinished code of ${APP} on no branch, which did not go out and can be of this Task: it is on no branch`), plain.json.notes!.join('\n'));
 	assert.equal(git(two.treeOf('feat-z'), 'rev-parse', '--abbrev-ref', '@{upstream}'), 'origin/feat/z');
 });

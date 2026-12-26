@@ -126,7 +126,7 @@ export function heldWords(record: TaskRecord, env: NodeJS.ProcessEnv): string | 
 }
 
 /** How a Task that is held on another machine goes on here. */
-export const GO_ON_HERE = 'A Task that is held on another machine goes on here only when the Operator says so (kalfa agents worker or kalfa agents orchestrator, with --here)';
+export const GO_ON_HERE = 'A Task that is held on another machine goes on here only when the Operator says so (kalfa agents continue <task>)';
 
 /** What the record of a Task does not say itself, where it is of another machine: who has it there, and where its last Section was made. */
 function awayLines(record: TaskRecord, root: string, env: NodeJS.ProcessEnv): string[] {

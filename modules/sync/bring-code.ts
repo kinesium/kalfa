@@ -98,10 +98,10 @@ export async function askOrigin(main: string, deadline: Deadline = Infinity): Pr
 	return code === 0 ? undefined : `git fetch origin failed in ${main}: ${late ? 'origin did not answer in time' : err.trim()}`;
 }
 
-/** Brings the commits that the bundle stands on, when they are not here. */
-async function fetchBase({ machine }: Offer, bundle: CodeBundle, { main, deadline, asksOrigin }: BringOptions): Promise<void> {
-	if (!asksOrigin && !missingBase(main, bundle).length) return;
-	const fault = await askOrigin(main, deadline);
+/** Brings the commits that the bundle stands on, when they are not here. `asked`: origin is asked already, and this is its answer. */
+async function fetchBase({ machine }: Offer, bundle: CodeBundle, { main, deadline }: BringOptions, asked: Promise<string | undefined> | undefined): Promise<void> {
+	if (!asked && !missingBase(main, bundle).length) return;
+	const fault = await (asked ?? askOrigin(main, deadline));
 	const missing = missingBase(main, bundle).map((commit) => commit.slice(0, 10));
 	if (!missing.length) return;
 	const stands = `the code stands on commits that are not here (${named(missing)}), and`;
@@ -158,8 +158,10 @@ export async function bringCode(offer: Offer, options: BringOptions): Promise<Br
 	rmSync(dir, { recursive: true, force: true });
 	mkdirSync(dir, { recursive: true });
 	try {
+		// Beside the question for the code, since each of the two takes its time on the network.
+		const asked = options.asksOrigin ? askOrigin(main, options.deadline) : undefined;
 		const bundle = await takeCode(offer, dir, options);
-		await fetchBase(offer, bundle, options);
+		await fetchBase(offer, bundle, options, asked);
 		options.beforeChange?.();
 		const { path, made } = options.path ? { path: options.path, made: undefined } : newWorktree(dir, bundle, options);
 		const source = { machine, checkout };

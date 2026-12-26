@@ -261,6 +261,10 @@ _Avoid_: active machine, primary machine, owner, lock
 The unfinished code of one checkout of a Shared project (ADR 0004), its commits that are not pushed and its changed tracked files, that kalfa sends to the Shared home's remote so another machine can go on with the work. It names the untracked files and does not hold them, and a secret in it stops it. The end of a turn sends it, the session start of another machine names it, and `kalfa sync pickup` puts it on a worktree there, or on the checkout that the work once left.
 _Avoid_: snapshot (a Checkpoint is not code), WIP branch, stash
 
+**Continue here**:
+The one step that goes on with an open Task of another machine on this one (ADR 0004), `kalfa agents continue` and a click in booster: the Code bundle comes, the open and idle session that had the Task here before or a new one goes on with it, and the records name this machine. The machine that lost the Task shows its session as moved. It is the Operator's, and nothing does it by itself.
+_Avoid_: handover, transfer, pickup (which brings the code alone)
+
 **Memory record**:
 One piece of Long-term memory in one file, of one type: a fact (how something is), a decision (what was chosen and why), an open item (left open on purpose) or a Hub. It links to related records, has a status and the date it was last confirmed; a newer record can supersede it, and a closed one stays searchable. Its layer is its scope. One that holds on one machine only names it (`machine:`, ADR 0004): no session on another machine recalls it, and search there shows it last.
 _Avoid_: memory entry, note, memory file

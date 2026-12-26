@@ -264,11 +264,13 @@ function moveHere(work: Work, session: HostSession, dir: string, starter: HostSe
 }
 
 /** What the Operator should know of the other machine. */
-function thereNotes({ record, project, from }: AwayWork, offline: string | undefined): string[] {
+function thereNotes({ record, project, from }: AwayWork, { news }: View, offline: string | undefined): string[] {
 	const session = from.said?.state?.sessions?.find((each) => each.task === record.id && each.project === project);
+	const loose = news.find(({ machine, held }) => machine === from.machine && held?.project === project && !held.branch && !held.task);
 	return [
 		...(offline ? [`the remote did not answer, so this goes on with what was known at the last sync: ${offline}`] : []),
 		...(session ? [`${from.machine} said last that ${workWords(session)} is in work there; what it does from now on does not come here by itself`] : []),
+		...(loose ? [`${from.machine} has unfinished code of ${project} on no branch, which did not go out and can be of this Task: ${loose.about?.why ?? `kalfa sync away there says why`}`] : []),
 	];
 }
 
@@ -285,7 +287,7 @@ async function continueWork(io: Io, id: string, project: string | undefined, dep
 		const session = sessionHere(ground.host.name, sessionId, env);
 		moveHere(work, session, dir, starterOf(work, ground, env), ground.main, view);
 		deps.startSend(dir);
-		return { action: 'continue', task: id, project: work.project, agent: ground.agent.name, role, from, how, session, dir, branch, code, notes: [...thereNotes(away, offline), ...notes] };
+		return { action: 'continue', task: id, project: work.project, agent: ground.agent.name, role, from, how, session, dir, branch, code, notes: [...thereNotes(away, view, offline), ...notes] };
 	};
 
 	const stopped = sessionOfStoppedRun(away, view);

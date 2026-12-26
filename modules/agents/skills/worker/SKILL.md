@@ -89,14 +89,19 @@ when is "not met", and its Next names the worker's Task.
 ## Work that a session on another machine holds
 
 On machines that share their memory, an open Task can be in work on another one;
-the session start says "Held on …". `kalfa agents worker` and `kalfa agents orchestrator` then
-start nothing and say what is known of the other side: when that machine synced
-last, whether a session was in work on it, and whether its code is here. Tell the
-Operator these lines and ask. Only after their yes run the command again with
-`--here`; the goal and the Done when line can be left out, since the Task has
-them. Code that is not here has to come first, or the work goes on without it:
-where a line names `kalfa sync pickup <branch>`, that command brings the unfinished
-code of the other machine into a worktree here.
+the session start says "Held on …". `kalfa agents continue` lists these Tasks:
+the machine, when it was last heard of, whether a session was in work on it then,
+what code comes, and what stands in the way. Tell the Operator these lines and
+ask. Only after their yes run `kalfa agents continue <task>`: it brings the code,
+moves the Task here, and has the session that had it here before, or a new one,
+go on with it. The result goes to the Agent's main session. When it refuses, tell
+the Operator the reason; the same command goes on once that is out of the way.
+The Operator can also do all of this with a click in booster.
+
+`kalfa agents worker` and `kalfa agents orchestrator` start nothing for such a
+Task and say the same of the other side. With `--here`, after the Operator's yes,
+they start it here without its code, so take that only when the code is lost or
+of no use.
 
 ## Work with several parts: an orchestrator
 

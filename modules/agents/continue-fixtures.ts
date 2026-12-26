@@ -54,8 +54,9 @@ export interface Place extends CodePlace {
 	treeOf(name?: string): string;
 }
 
-export async function twoPlaces() {
-	const world = await twoClones();
+/** `files`: what origin has beside the few files of every test. */
+export async function twoPlaces(files: Record<string, string> = {}) {
+	const world = await twoClones(files);
 	const placeOf = (base: CodePlace): Place => {
 		const { env, app } = base;
 		const config = join(env.HOME!, '.config', 'kalfa', 'config.yaml');

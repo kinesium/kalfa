@@ -198,6 +198,8 @@ const CARRIES: Record<string, string[][]> = {
 	'sync pickup': [['sync', 'pickup']],
 	// What a machine says of itself with the sessions of both sides is in modules/sync/machines.slow.test.ts.
 	'sync machines': [['sync', 'machines'], ['sync', 'machines', '--json']],
+	// With a Task of another machine: modules/agents/continue.slow.test.ts.
+	'agents continue': [['agents', 'continue'], ['agents', 'continue', '--json']],
 	'sync forget': [['sync', 'forget', 'gone']],
 };
 
