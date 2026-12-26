@@ -59,7 +59,10 @@ const sourceWords = (agent: string, source: WorkSource): { work: string; report:
 		? { work: `Agent ${agent} gives this session the work of request thread ${source.thread} (kalfa agents request show ${source.thread})`, report: "The close reports to the thread's own session, which answers the thread." }
 		: { work: `Agent ${agent} gives this session work the Operator asked for in session ${source.starter.id}`, report: 'The close reports to that session.' };
 
-const readTask = (task: string): string => `Read the Task: kalfa planner task show --handoff --task ${task}.`;
+export const readTask = (task: string): string => `Read the Task: kalfa planner task show --handoff --task ${task}.`;
+
+/** How a worker on a branch works. */
+export const WORKER_LINE = "Do it under this repository's rules; record each logical Section with kalfa planner section close, and close the Task with kalfa planner task close when its Done when holds or cannot hold.";
 
 /** The first prompt of a worker on a branch: one line, since the host types it into the session. */
 export function workerPrompt(agent: string, source: WorkSource, task: string, branch: string, kind?: WorkKind): string {
@@ -68,7 +71,7 @@ export function workerPrompt(agent: string, source: WorkSource, task: string, br
 		`kalfa worker: ${work} as Task ${task}, in this worktree on branch ${branch}.`,
 		readTask(task),
 		...kindLine(kind),
-		'Do it under this repository\'s rules; record each logical Section with kalfa planner section close, and close the Task with kalfa planner task close when its Done when holds or cannot hold.',
+		WORKER_LINE,
 		report,
 	].join(' ');
 }
@@ -77,10 +80,12 @@ export function workerPrompt(agent: string, source: WorkSource, task: string, br
 export const NAMED_WORKER_LINE =
 	"This worker has no branch: it works in the repository's main checkout, which other sessions use too, so change no file of a repository there and commit nothing. Keep your files in your scratch folder. The result is the answer in the Task Record: write it in the Sections (kalfa planner section close) and in the Task close.";
 
+export const NAMED_CLOSE_LINE = "Do the work under this repository's rules, and close the Task with kalfa planner task close when its Done when holds or cannot hold.";
+
 /** The first prompt of a worker with a name. */
 export function namedWorkerPrompt(agent: string, source: WorkSource, task: string, kind?: WorkKind): string {
 	const { work, report } = sourceWords(agent, source);
-	return [`kalfa worker: ${work} as Task ${task}.`, readTask(task), ...kindLine(kind), NAMED_WORKER_LINE, 'Do the work under this repository\'s rules, and close the Task with kalfa planner task close when its Done when holds or cannot hold.', report].join(' ');
+	return [`kalfa worker: ${work} as Task ${task}.`, readTask(task), ...kindLine(kind), NAMED_WORKER_LINE, NAMED_CLOSE_LINE, report].join(' ');
 }
 
 /** The command that gives work of this source to a worker, up to the branch or the name. */

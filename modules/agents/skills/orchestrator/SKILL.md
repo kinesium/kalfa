@@ -24,6 +24,11 @@ lookups stay here.
 4. Write the parts, their order and the reason under **Decisions** in a Section.
    A part that is not started yet stands only there, so name it in **Next**.
 
+When the Task came from another machine, the first prompt names the parts that
+are still there. The Operator's yes for the Task holds for them too: bring each
+one here with `kalfa agents continue <part>`, which starts its worker or has the
+one of before go on. A part that it refuses waits; tell the Operator the reason.
+
 What only the Operator can decide is asked here, in this session: booster shows
 it as waiting. Ask before the part that needs the answer starts, and let the
 other parts go on.

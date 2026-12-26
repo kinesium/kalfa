@@ -47,3 +47,9 @@ export const sessionWords = ({ host, id, machine }: HostSession): string => `${h
 
 /** The host session as one file name part; the shim makes the same change (kalfa-hook.sh). */
 export const hostTag = (session: HostSession): string => `${session.host}-${session.id.replace(/[^\w-]/g, '_')}`;
+
+/** The session of this machine that a tag names; an id with other characters than a tag has does not come back. */
+export function sessionOfTag(tag: string, env: NodeJS.ProcessEnv): HostSession | undefined {
+	const [, host, id] = /^(booster|herdr)-(.+)$/.exec(tag) ?? [];
+	return host && id ? sessionHere(host as HostName, id, env) : undefined;
+}

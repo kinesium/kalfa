@@ -14,6 +14,9 @@ import { projectKey } from './memory/home.ts';
 import { onPath } from './path-lookup.ts';
 import { resultOfPrompt } from './waiting-results.ts';
 
+/** What the agent of a session does: its turn has ended and nothing that it started runs on, it asks the Operator something, or anything else. */
+export type Doing = 'idle' | 'asking' | 'working';
+
 /** One live session of the host. */
 export interface HostAgentSession {
 	/** The host's id of the session. */
@@ -24,6 +27,10 @@ export interface HostAgentSession {
 	role?: Role;
 	/** A shell of the Operator's, where a prompt would be typed as a command. */
 	shell?: boolean;
+	/** None where the host does not say it. */
+	doing?: Doing;
+	/** Its agent's program ended, and the host only keeps its place for the Operator. */
+	ended?: boolean;
 }
 
 /** The host is older than the role: it starts no session with it, and nothing was started. */
@@ -39,6 +46,8 @@ export interface AgentHost {
 	start(dir: string, agent: string, role: Role, prompt: string): string;
 	/** Sends `text` to the session `id` as its agent's next turn: booster keeps it while the agent works or asks, and while the Operator's unsent text stands in the input. Throws why, in a few words, when the host did not take it. */
 	prompt(id: string, text: string): void;
+	/** Sends `text` only when the agent of the session `id` takes it at once: else nothing is sent, and it returns why, in a few words. Throws as `prompt` does. */
+	promptIfReady(id: string, text: string): string | undefined;
 	/** Ends the session `id` once its agent's turn has ended, after the prompts that wait in it; so a session may close itself. */
 	closeWhenIdle(id: string): void;
 	/** Ends the session `id` as closeWhenIdle does, as one that did its Task: the host keeps showing it, with `text`, until the Operator has seen the result. A host older than this only ends it. `text` is one line with words in it. Throws why, in a few words, when the host does not end it. */
@@ -56,8 +65,35 @@ export const isAgentPrompt = (prompt: string): boolean => /^kalfa (request \S+|w
 
 const isRole = (value: unknown): value is Role => ROLES.some((role) => role === value);
 
+/** A session as `booster list -json` prints it, as far as kalfa reads it. */
+interface BoosterSession {
+	id?: unknown;
+	dir?: unknown;
+	kind?: unknown;
+	kalfaAgent?: unknown;
+	kalfaRole?: unknown;
+	status?: { state?: unknown; background?: unknown };
+	stopped?: unknown;
+}
+
+/** booster's states are starting, working, waiting and idle; an idle agent with background tasks wakes by itself when they end. */
+function doingOf({ status }: BoosterSession): Doing | undefined {
+	if (typeof status?.state !== 'string') return undefined;
+	if (status.state === 'waiting') return 'asking';
+	return status.state === 'idle' && !status.background ? 'idle' : 'working';
+}
+
+function sessionOf(session: BoosterSession): HostAgentSession[] {
+	const { id, dir, kind, kalfaAgent: agent, kalfaRole: role, stopped } = session;
+	if (typeof id !== 'string' || typeof dir !== 'string') return [];
+	const doing = doingOf(session);
+	return [{ id, dir, agent: typeof agent === 'string' && agent ? agent : undefined, role: isRole(role) ? role : undefined, shell: kind === 'shell', ...(doing && { doing }), ...(stopped ? { ended: true } : {}) }];
+}
+
 /** booster's status for a wrong command line, also for a command it does not know; its whole usage text is on stderr then. */
 const BOOSTER_USAGE = 2;
+/** Its status for a prompt that the agent could not take at once, so nothing was typed; the reason is on stderr. */
+const BOOSTER_NOT_READY = 3;
 
 /** Why a run of booster's `command` failed, on one line: the first one on its stderr, without the time its log writes before it. */
 function boosterFailure(command: string, error: unknown): string {
@@ -73,6 +109,13 @@ const REFUSED_ROLE = /\bis not a role\b/;
 /** booster through its command line: `list -json`, `project list -json`, `new`, `prompt`, `close -idle` and `result`. */
 export function boosterAgentHost(exec: BoosterExec = boosterCli): AgentHost {
 	const closeWhenIdle = (id: string): void => void exec(['close', '-idle', id]);
+	const prompt = (id: string, text: string): void => {
+		try {
+			exec(['prompt', id, text]);
+		} catch (error) {
+			throw new KalfaError(boosterFailure('prompt', error));
+		}
+	};
 	return {
 		name: 'booster',
 		sessions() {
@@ -83,11 +126,7 @@ export function boosterAgentHost(exec: BoosterExec = boosterCli): AgentHost {
 				throw new KalfaError(boosterFailure('list -json', error));
 			}
 			if (!Array.isArray(data)) throw new KalfaError('booster list -json printed no list');
-			return data.flatMap((s: { id?: unknown; dir?: unknown; kind?: unknown; kalfaAgent?: unknown; kalfaRole?: unknown }) =>
-				typeof s.id === 'string' && typeof s.dir === 'string'
-					? [{ id: s.id, dir: s.dir, agent: typeof s.kalfaAgent === 'string' && s.kalfaAgent ? s.kalfaAgent : undefined, role: isRole(s.kalfaRole) ? s.kalfaRole : undefined, shell: s.kind === 'shell' }]
-					: [],
-			);
+			return data.flatMap(sessionOf);
 		},
 		folderOf: (key) => boosterProjects(exec)?.find((project) => projectKey(project.dir) === key)?.dir,
 		start(dir, agent, role, prompt) {
@@ -98,12 +137,18 @@ export function boosterAgentHost(exec: BoosterExec = boosterCli): AgentHost {
 				throw REFUSED_ROLE.test(reason) ? new UnknownRole(reason) : new KalfaError(reason);
 			}
 		},
-		prompt(id, text) {
+		prompt,
+		promptIfReady(id, text) {
 			try {
-				exec(['prompt', id, text]);
+				exec(['prompt', '-if-ready', id, text]);
 			} catch (error) {
-				throw new KalfaError(boosterFailure('prompt', error));
+				const { status } = error as { status?: number };
+				if (status === BOOSTER_NOT_READY) return boosterFailure('prompt', error).replace(/^booster prompt: (?:not ready: )?/, '');
+				// A booster older than -if-ready typed nothing, and keeps the prompt for the next turn where it has to.
+				if (status !== BOOSTER_USAGE) throw new KalfaError(boosterFailure('prompt', error));
+				prompt(id, text);
 			}
+			return undefined;
 		},
 		closeWhenIdle,
 		closeFinished(id, task, text) {

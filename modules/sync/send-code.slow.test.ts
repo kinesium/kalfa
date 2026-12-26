@@ -94,7 +94,7 @@ test('each checkout has a bundle of its own: a turn in one keeps that of the oth
 	assert.deepEqual(storedCheckouts(one.home), []);
 });
 
-test('a bundle that is stopped holds up no other one; the other machine hears that there is work and not why', async () => {
+test('a bundle that is stopped holds up no other one; the other machine hears that there is work, and of a secret not where it is', async () => {
 	const { one, two, bare, origin } = await twoPlaces();
 	const [secret, detached, good] = [one.worktree('feat/secret'), one.worktree('feat/detached'), one.worktree('feat/good')];
 	const token = githubToken();
@@ -110,8 +110,9 @@ test('a bundle that is stopped holds up no other one; the other machine hears th
 	const states = new Map(storedCheckouts(one.home).map(({ path, state }) => [path, state!]));
 	assert.match(states.get(secret)!.why!, /^the secret scan stopped it: a\.txt:1 \(/);
 	assert.equal(states.get(detached)!.why, 'it is on no branch');
+	assert.deepEqual(code.flatMap(({ about }) => about?.why ?? []).sort(), ['it is on no branch', 'the secret scan stopped it, and kalfa sync away there says where']);
 	const sent = everyObject(bare, origin);
-	assert.ok(!sent.includes(token) && !sent.includes('secret scan') && !sent.includes('a.txt:1'));
+	assert.ok(!sent.includes(token) && !sent.includes('a.txt:1') && !sent.includes('(github)'));
 
 	// A bundle that was out goes when a secret comes in, and comes again when it is gone.
 	write(good, { 'b.txt': `token = ${token}\n` });

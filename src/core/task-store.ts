@@ -214,8 +214,12 @@ export interface RecordScan {
 }
 
 /** Every Task Record of the repository at `root` that has not left for the archive, by id. */
-export function scanRecords(root: string, env: NodeJS.ProcessEnv): RecordScan {
-	const { tasks, layer } = taskStore(root, env);
+export const scanRecords = (root: string, env: NodeJS.ProcessEnv): RecordScan => scanStore(taskStore(root, env));
+
+/** The same in a layer that is known by its project alone. */
+export const scanRecordsOf = (layer: Layer): RecordScan => scanStore(layerStore('', layer));
+
+function scanStore({ tasks, layer }: TaskStore): RecordScan {
 	const scan: RecordScan = { records: [], problems: [] };
 	for (const id of markdownIn(tasks).map(idOf)) {
 		try {

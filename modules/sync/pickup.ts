@@ -4,50 +4,36 @@
 // the start of a worker makes one. Nothing here is written over: what stands in
 // the way is named, and what the work went on from stays under a ref. A run that
 // was stopped at any point is finished by the same command.
-import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync } from 'node:fs';
 import { parseCommandArgs, UsageError } from '../../src/cli/command.ts';
 import type { Io } from '../../src/cli/io.ts';
-import { say } from '../../src/cli/output.ts';
-import { buildNote } from '../../src/cli/task-worktree.ts';
+import { plural, say } from '../../src/cli/output.ts';
 import { agentHostOf, type HostAgentSession, type HostOf } from '../../src/core/agent-host.ts';
 import { KalfaError } from '../../src/core/errors.ts';
 import { checkoutsOf } from '../../src/core/git.ts';
 import { hostSessionOf } from '../../src/core/host-session.ts';
 import { tryFileLock } from '../../src/core/memory/home-lock.ts';
 import { projectKey } from '../../src/core/memory/home.ts';
-import { isShared, twoHomes } from '../../src/core/memory/homes.ts';
+import { twoHomes } from '../../src/core/memory/homes.ts';
 import { ago } from '../../src/core/recap.ts';
 import { repoRootOf } from '../../src/core/project.ts';
 import { samePath } from '../../src/core/same-path.ts';
 import { taskIdOf } from '../../src/core/task-record.ts';
 import { readRecord } from '../../src/core/task-store.ts';
-import { type GitRun, prepareWorktree } from '../../src/core/worktree.ts';
 import { startApart } from './apart.ts';
-import { type AppliedCode, applyCodeBundle, checkBranch, KEPT_DAYS, missingBase, takeObjects } from './apply-bundle.ts';
-import { checkoutDir, noteCheckout } from './checkout-store.ts';
-import { type CodeBundle, gitBundlePath, hasCode, isSameCode } from './code-bundle.ts';
+import { KEPT_DAYS } from './apply-bundle.ts';
+import { type Brought, bringCode, newestOf, type Offer, offersOf } from './bring-code.ts';
+import type { CodeBundle } from './code-bundle.ts';
 import { codeLine, codeThere, codeWords, placeWords } from './code-words.ts';
 import type { Run, SyncDeps } from './command.ts';
-import { gitIn } from './git-run.ts';
-import { commitOf, homeGit } from './home-git.ts';
-import { CODE, CODE_FILE, type HeldCode, machineLine, MACHINES, machinesOf, readMachine, workWords } from './machines.ts';
-import { named } from './move-worktree.ts';
-import { clearUnfinished, makeWorktree, PLAIN } from './new-worktree.ts';
+import { type HeldCode, machineLine, machinesOf, workWords } from './machines.ts';
+import { clearUnfinished } from './new-worktree.ts';
 import { RemoteHome } from './remote-home.ts';
 import { syncTarget } from './settings.ts';
-import { knownHostsPath, pickupDir, pickupLockPath } from './sync-folder.ts';
+import { knownHostsPath, pickupLockPath } from './sync-folder.ts';
 
 /** How long the question to the remote for what is new may take; what is known here already does without an answer. */
 const ASK_MS = 15_000;
-
-/** A bundle of another machine. */
-interface Offer {
-	machine: string;
-	checkout: string;
-	bundle: CodeBundle;
-}
 
 const offerWords = ({ machine, bundle }: Offer, now: Date): string => `${machine} (as of ${ago(new Date(bundle.made), now)})`;
 
@@ -63,10 +49,6 @@ async function askMachines(io: Io, home: string): Promise<void> {
 	}
 }
 
-function offersOf(env: NodeJS.ProcessEnv): Offer[] {
-	return machinesOf(env)!.others.flatMap(({ name, code = [] }) => code.flatMap(({ checkout, bundle }) => (bundle && isShared(env, bundle.project) ? [{ machine: name, checkout, bundle }] : [])));
-}
-
 /** Whether the bundle is of the Task or the branch `name`. */
 const isOf = ({ branch, task }: CodeBundle, name: string): boolean => [branch, task, taskIdOf(branch)].includes(name);
 
@@ -79,7 +61,7 @@ function choose(offers: readonly Offer[], name: string, project: string | undefi
 	const meant = offers.filter(({ bundle }) => isOf(bundle, name));
 	const here = meant.filter(({ bundle }) => bundle.project === project);
 	const among = here.length ? here : meant;
-	const left = among.filter(({ machine, bundle }) => !among.some((other) => other.bundle.from?.machine === machine && isSameCode(other.bundle.from, bundle)));
+	const left = newestOf(among);
 	const [first, second] = left;
 	if (!first) throw new KalfaError(`no other machine sent unfinished code of '${name}', as far as this machine knows; ${untaken.length ? untaken.join('\n') : 'kalfa sync pickup lists what there is'}`);
 	if (!second) return first;
@@ -114,64 +96,11 @@ function checkSessions(env: NodeJS.ProcessEnv, path: string, hostOf: HostOf): vo
 	if (busy.length) throw new KalfaError(`${busy.map(({ id, role }) => `${host.name} session ${id}${role ? ` (${role})` : ''}`).join(' and ')} ${busy.length === 1 ? 'works' : 'work'} in ${path}, so nothing was changed there; ${busy.length === 1 ? 'end it first, or run the command in it' : 'end them first'}`);
 }
 
-/** Takes the code of an offer into the folder `dir`. The machine can have sent something newer since it was listed, and that is what comes. */
-async function takeCode(env: NodeJS.ProcessEnv, home: string, offer: Offer, dir: string): Promise<CodeBundle> {
-	const { machine, checkout, bundle } = offer;
-	if (!hasCode(bundle)) return bundle;
-	const repository = join(dir, 'taken.git');
-	gitIn(dir).run(['init', '--quiet', '--bare', '--template=', repository]);
-	const changed = () => new KalfaError(`${machine} changed what it has of ${bundle.branch} at this moment; run the command again`);
-	if (!(await new RemoteHome(repository, syncTarget(env)!, knownHostsPath(home)).fetchCode(machine, checkout))) throw changed();
-	const git = homeGit(repository);
-	const now = readMachine(git, machine, commitOf(git, `${MACHINES}${machine}`)!, '').code?.find((code) => code.checkout === checkout)?.bundle;
-	if (!now || !hasCode(now) || now.branch !== bundle.branch || now.project !== bundle.project) throw changed();
-	writeFileSync(gitBundlePath(dir), git.bytes(['cat-file', 'blob', `${CODE}${machine}/${checkout}:${CODE_FILE}`]));
-	return now;
-}
-
-/** Brings the commits that the bundle stands on, when they are not here. */
-function fetchBase(main: string, { machine }: Offer, bundle: CodeBundle): void {
-	if (!missingBase(main, bundle).length) return;
-	const { ok, said } = gitIn(main).attempt(['fetch', '--quiet', 'origin']);
-	const missing = missingBase(main, bundle).map((commit) => commit.slice(0, 10));
-	if (missing.length) throw new KalfaError(`the code stands on commits that are not here (${named(missing)}), and ${ok ? `origin has them no more; push ${bundle.branch} on ${machine}` : `git fetch origin failed in ${main}: ${said}`}`);
-}
-
-/** git for a new worktree. What origin has was looked at already, so it asks it nothing. */
-const worktreeGit: GitRun = (cwd, args) => {
-	if (args[0] === 'fetch') return '';
-	try {
-		return execFileSync('git', args, { cwd, env: { ...process.env, ...PLAIN }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-	} catch (error) {
-		throw new KalfaError(`git ${args[0]} failed in ${cwd}: ${((error as { stderr?: string }).stderr || (error as Error).message).trim()}`);
-	}
-};
-
-interface Target {
-	path: string;
-	/** What was done to have it, for a new worktree. */
-	made?: string;
-}
-
 /** The checkout that is on the branch of the code already, which takes it; none when no one is. */
-function checkoutOn(env: NodeJS.ProcessEnv, main: string, { machine, bundle: { branch } }: Offer, hostOf: HostOf): Target | undefined {
+function checkoutOn(env: NodeJS.ProcessEnv, main: string, { bundle: { branch } }: Offer, hostOf: HostOf): string | undefined {
 	const path = checkoutsOf(main).find((checkout) => checkout.branch === branch && existsSync(checkout.path))?.path;
-	if (!path) return undefined;
-	if (!commitOf(gitIn(main), `refs/heads/${branch}`)) throw new KalfaError(`${branch} has no commit yet in ${path}; push it on ${machine}, and pull it here first`);
-	checkSessions(env, path, hostOf);
-	return { path };
-}
-
-/** A new worktree for the bundle in `dir`: on the branch when that is here or on origin, else on a new one at the commit that the code stands on. */
-function newWorktree(home: string, main: string, dir: string, bundle: CodeBundle): Target {
-	const { branch, base, head } = bundle;
-	takeObjects(main, dir, bundle);
-	const git = gitIn(main);
-	const tip = commitOf(git, `refs/heads/${branch}`) ?? commitOf(git, `refs/remotes/origin/${branch}`);
-	if (tip) checkBranch(main, tip, bundle);
-	const start = tip ? undefined : (base[0] ?? head);
-	const { path, note } = makeWorktree(home, main, branch, () => prepareWorktree(main, branch, worktreeGit, start));
-	return { path, made: note };
+	if (path) checkSessions(env, path, hostOf);
+	return path;
 }
 
 /** How the work goes on: the Task of a worker in a session that starts for it, every other one in the worktree. */
@@ -193,14 +122,14 @@ function atWorkLines(env: NodeJS.ProcessEnv, machine: string, { project, task }:
 }
 
 /** What arrived, what stayed where it was, and what comes next. */
-function resultLines(env: NodeJS.ProcessEnv, offer: Offer, bundle: CodeBundle, { path, made }: Target, applied: AppliedCode, built: string | undefined, now: Date): string[] {
-	const { machine } = offer;
-	const { untracked, 'left-out': leftOut } = bundle;
+function resultLines(env: NodeJS.ProcessEnv, { machine }: Offer, { bundle, path, made, applied, ahead, built }: Brought, now: Date): string[] {
+	const { branch, untracked, 'left-out': leftOut } = bundle;
 	const what = codeWords(bundle) || 'the commits that origin has';
 	return [
 		...(made ? [made] : []),
 		`${placeWords(bundle)}, from ${machine} as of ${ago(new Date(bundle.made), now)}: ${what}, in ${path}`,
 		...(applied.kept ? [`What was here before is kept for ${KEPT_DAYS} days under ${applied.kept}; git stash apply ${applied.kept} puts its edits on a checkout, and git log ${applied.kept}^1 shows its commits`] : []),
+		...(ahead ? [`origin has ${plural(ahead, 'commit')} on ${branch} that this code does not have; join the two there: git merge origin/${branch}`] : []),
 		...(untracked.names.length ? [`These files stayed on ${machine}, since git does not know them there: ${[...untracked.names, ...(untracked.more ? [`and ${untracked.more} more`] : [])].join(', ')}`] : []),
 		...(leftOut.length ? [`The content of these files stayed on ${machine}: ${leftOut.map(({ path: file, why }) => `${file} (${why})`).join(', ')}`] : []),
 		...atWorkLines(env, machine, bundle),
@@ -227,31 +156,15 @@ function untakenLines(env: NodeJS.ProcessEnv, name: string, from: string | undef
 
 async function pickUp(io: Io, home: string, name: string, from: string | undefined, deps: SyncDeps): Promise<string[]> {
 	const now = new Date();
-	const offers = offersOf(io.env).filter(({ machine }) => !from || machine === from);
-	const offer = choose(offers, name, deps.project, untakenLines(io.env, name, from, now), now);
+	const { env } = io;
+	const offers = offersOf(env, machinesOf(env)!).filter(({ machine }) => !from || machine === from);
+	const offer = choose(offers, name, deps.project, untakenLines(env, name, from, now), now);
 	const main = mainFor(offer, deps.sharedCheckouts());
 	clearUnfinished(home);
-	const there = checkoutOn(io.env, main, offer, deps.hostOf ?? agentHostOf);
-	const dir = pickupDir(home);
-	rmSync(dir, { recursive: true, force: true });
-	mkdirSync(dir, { recursive: true });
-	try {
-		const bundle = await takeCode(io.env, home, offer, dir);
-		fetchBase(main, offer, bundle);
-		const target = there ?? newWorktree(home, main, dir, bundle);
-		const source = { machine: offer.machine, checkout: offer.checkout };
-		const applied = applyCodeBundle(target.path, dir, bundle, source, now);
-		const { project, branch, task, head, edits } = bundle;
-		const has = { head, ...(edits && { edits }) };
-		// The next look at the checkout finds the same; until then no line offers again what is here.
-		noteCheckout(checkoutDir(home, target.path), { path: target.path, project, branch, ...(task && { task }), code: 'picked', picked: { ...source, ...has }, has });
-		// After the code, since its rules and skills can be others than the ones of the commit that the worktree began at.
-		const built = target.made ? buildNote(target.path, { adapters: deps.adapters ?? new Map(), env: io.env }) : undefined;
-		(deps.startSend ?? ((checkout) => startApart(io.env, 'now', checkout)))(target.path);
-		return resultLines(io.env, offer, bundle, target, applied, built, now);
-	} finally {
-		rmSync(dir, { recursive: true, force: true });
-	}
+	const path = checkoutOn(env, main, offer, deps.hostOf ?? agentHostOf);
+	const brought = await bringCode(offer, { env, home, main, ...(path && { path }), adapters: deps.adapters ?? new Map(), now });
+	(deps.startSend ?? ((checkout) => startApart(env, 'now', checkout)))(brought.path);
+	return resultLines(env, offer, brought, now);
 }
 
 export const pickup: Run = async (args, io, deps) => {

@@ -234,7 +234,7 @@ test("a worker's Task goes on here with --here, after what is known of the other
 
 	const m2 = inSession(two.env, 'm2');
 	const refused = await worker(two.app, m2, START, two.host);
-	assert.match(refused.error!, /^Task 'feat-own' is held by booster session m1 on one, another machine, so nothing starts for it here\.\nMachine one: last synced this minute; booster session new0 was in work on it then\.\nIts code: the branch feat\/own is not on this machine, nor on origin as of the last fetch\.\nThe last Section closed on one, another machine, at commit [0-9a-f]{12} with 1 commit not pushed\. That commit is NOT in this repository: push it on one.*\nTell the Operator\. To go on with it on this machine, after their yes: kalfa agents worker --branch feat\/own --here$/);
+	assert.match(refused.error!, /^Task 'feat-own' is held by booster session m1 on one, another machine, so nothing starts for it here\.\nMachine one: last synced this minute; booster session new0 was in work on it then\.\nIts code: the branch feat\/own is not on this machine, nor on origin as of the last fetch\.\nThe last Section closed on one, another machine, at commit [0-9a-f]{12} with 1 commit not pushed\. That commit is NOT in this repository: push it on one.*\nTell the Operator\. To go on with it on this machine, after their yes: kalfa agents continue feat-own, which brings its code too; or without that code: kalfa agents worker --branch feat\/own --here$/);
 	assert.equal(two.calls.length, 0);
 	assert.match((await worker(two.app, m2, ['--branch', 'feat/other', '--here'], two.host)).error!, /there is no open Task 'feat-other' to go on with/);
 

@@ -32,8 +32,8 @@ const MB = 1024 * 1024;
 export const BUNDLE_LIMITS: BundleLimits = { file: FILE_MAX, change: 64 * MB, bundle: 25 * MB };
 
 export type CodeBundleResult =
-	/** The folder holds the bundle; without `isNew` the code in it is the same as before. */
-	| { state: 'made'; bundle: CodeBundle; isNew: boolean }
+	/** The folder holds the bundle; without `isNew` the code in it is the same as before. `files`: how many files its edits change. */
+	| { state: 'made'; bundle: CodeBundle; isNew: boolean; files: number }
 	/** Nothing is unfinished but for untracked files. */
 	| { state: 'nothing'; untracked: Untracked }
 	/** There is unfinished code and no bundle of it: the reason as a line for the Operator, and the secrets that were found. */
@@ -130,6 +130,7 @@ async function makeIn(work: string, checkout: string, dir: string, options: Make
 	if (isPushed && leftOut.length) throw new NoBundle(`only files changed that cannot go with it: ${leftOut.map(({ path, why }) => `${path} (${why})`).join(', ')}`);
 	if (isPushed && !options.evenPushed) return { state: 'nothing', untracked };
 
+	const files = edits ? pack.paths(['diff-tree', '-r', '-z', '--name-only', '--no-renames', at.head, edits]).length : 0;
 	const project = projectKey(mainCheckout(checkout));
 	const last = bundleBefore(dir);
 	const isSame = last?.project === project && last.branch === at.branch && isSameCode(last, { head: at.head, edits }) && hasCode(last) === !isPushed && isOnOrigin(git, last.base);
@@ -138,7 +139,7 @@ async function makeIn(work: string, checkout: string, dir: string, options: Make
 		const { task: _, from: __, ...code } = before;
 		const bundle = { ...code, ...beside(options), untracked, 'left-out': found };
 		if (!isDeepStrictEqual(bundle, before)) writeManifest(dir, bundle);
-		return { state: 'made', bundle, isNew: false };
+		return { state: 'made', bundle, isNew: false, files };
 	};
 	// The scan and the pack are the long part, and a turn often ends with the code as it was.
 	if (isSame && !leftOut.length && !last['left-out'].length) return keep(last, []);
@@ -163,7 +164,7 @@ async function makeIn(work: string, checkout: string, dir: string, options: Make
 		'left-out': found,
 	};
 	writeCodeBundle(dir, bundle, (path) => copyFileSync(file, path));
-	return { state: 'made', bundle, isNew: true };
+	return { state: 'made', bundle, isNew: true, files };
 }
 
 /**

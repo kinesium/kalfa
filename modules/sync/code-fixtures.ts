@@ -1,14 +1,15 @@
 // Two machines that share a home, each with a clone of one origin: the Shared
 // project's code beside its memory, and a project that stays Local, for the
 // tests of the code that goes from one machine to the other.
+import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { tempDir } from '../../test/helpers.ts';
 import { commit, git } from './bundle-fixtures.ts';
 import { noteTurn } from './checkout-store.ts';
 import { type MachineSend, type MachineSent, sendMachine } from './machine-ref.ts';
-import { CODE, CODE_FILE } from './machines.ts';
+import { CODE, CODE_FILE, MACHINES } from './machines.ts';
 import { type Machine, refusedRead, twoMachines } from './sync-fixtures.ts';
 
 export interface Place extends Machine {
@@ -67,6 +68,19 @@ export async function twoPlaces(files: Record<string, string> = {}) {
 		};
 	};
 	return { ...world, origin, one: place(world.one), two: place(world.two), place: (name: string) => place(world.joins(name)) };
+}
+
+/** Puts another text in the first file of this name in what a machine says of itself on the remote, as a kalfa of another version writes it. */
+export function says(bare: string, machine: string, file: string, from: RegExp, to: string): void {
+	const ref = `${MACHINES}${machine}`;
+	const env = { ...process.env, GIT_INDEX_FILE: join(tempDir(), 'index') };
+	const run = (args: string[], input?: string) => execFileSync('git', ['-C', bare, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { env, input, encoding: 'utf8' }).trim();
+	const path = run(['ls-tree', '-r', '--name-only', ref]).split('\n').find((each) => basename(each) === file)!;
+	const text = run(['cat-file', 'blob', `${ref}:${path}`]);
+	assert.match(text, from);
+	run(['read-tree', ref]);
+	run(['update-index', '--cacheinfo', `100644,${run(['hash-object', '-w', '--stdin'], `${text.replace(from, to)}\n`)},${path}`]);
+	run(['update-ref', ref, run(['commit-tree', '-m', machine, run(['write-tree'])])]);
 }
 
 /** Every object of the remote `bare` as text, with its refs; the objects inside its Code bundles too, which stand on those of the project's `origin`. */

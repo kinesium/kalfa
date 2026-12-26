@@ -11,6 +11,7 @@ import { basename, dirname, join } from 'node:path';
 import { KalfaError } from '../../src/core/errors.ts';
 import { currentBranch } from '../../src/core/git.ts';
 import type { Code } from './code-bundle.ts';
+import { CodeStop } from './code-stop.ts';
 import { fileAt, type Git, gitIn, inCheckout, shownPath } from './git-run.ts';
 import { type Move, moveIn, noteMove, notePicked } from './pickup-note.ts';
 
@@ -124,14 +125,15 @@ class WorktreeMove {
 			!to && files.some((other) => other.path !== path && other.path.toLowerCase() === path.toLowerCase() && fileAt(this.worktree, other.path)?.ino === fileAt(this.worktree, path)?.ino && isNew(other));
 		const changed = files.filter((change) => change.old && !isOld(change) && !isNew(change) && !isRenamed(change)).map(({ path }) => shownPath(path));
 		if (changed.length) {
-			throw new KalfaError(
+			throw new CodeStop(
+				'here',
 				this.isResumed
 					? `${this.worktree} has files that changed since a kalfa sync pickup was stopped half way there: ${named(changed)}; move them away, and the same command finishes it`
 					: `${this.worktree} has changes that are in no Code bundle, in files that the Code bundle changes: ${named(changed)}; commit them, or put them away, first`,
 			);
 		}
 		const blocked = this.inTheWay(files.filter((change) => !change.old && !isNew(change)).map(({ path }) => path), new Set(files.filter(isNew).map(({ path }) => path)));
-		if (blocked.length) throw new KalfaError(`${this.worktree} has files that git does not know and the Code bundle brings: ${named(blocked)}; move them away first`);
+		if (blocked.length) throw new CodeStop('here', `${this.worktree} has files that git does not know and the Code bundle brings: ${named(blocked)}; move them away first`);
 	}
 
 	/** The path itself when something is there, or the file that stands where one of its folders would be. */

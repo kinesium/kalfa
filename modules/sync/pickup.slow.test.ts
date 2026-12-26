@@ -22,8 +22,8 @@ import { fakeHost, inSession, named } from '../../test/request-fixtures.ts';
 import { putRecord } from '../../test/task-fixtures.ts';
 import { commit, git, stateOf, statusOf, write } from './bundle-fixtures.ts';
 import { noteTurn } from './checkout-store.ts';
-import { cloneAs, type Place, twoPlaces } from './code-fixtures.ts';
-import { BUNDLES, CODE, MACHINES } from './machines.ts';
+import { cloneAs, type Place, says, twoPlaces } from './code-fixtures.ts';
+import { ABOUT_FILE, CODE, MANIFEST_FILE } from './machines.ts';
 import { pickup } from './pickup.ts';
 import { KEY } from './sync-fixtures.ts';
 import { noteState, pickupLockPath } from './sync-folder.ts';
@@ -280,14 +280,16 @@ test('the result names the Task, and the command that starts the worker of one',
 });
 
 test('code that did not go out is named with the machine that says why, and one of a project that is not shared here is not', async () => {
-	const { one, two } = await twoPlaces();
+	const { one, two, bare } = await twoPlaces();
 	const tree = one.worktree('feat/x');
 	commit(tree, { 'a.txt': 'x\n' });
 	git(tree, 'checkout', '-q', '--detach');
 	writeFileSync(join(tree, 'a.txt'), 'y\n');
 	await one.turn(tree);
 	assert.deepEqual(syncView(one.env).held, [`Unfinished code here that does not go to the other machines: app, on no branch, in ${tree}: it is on no branch.`]);
-	assert.deepEqual(await linesOf(two), ['Unfinished code on one that did not go out: app, on no branch. kalfa sync away on one says why.']);
+	assert.deepEqual(await linesOf(two), ['Unfinished code on one that did not go out: app, on no branch: it is on no branch.']);
+	says(bare, 'one', ABOUT_FILE, /^schema: 1$/m, 'schema: 2');
+	assert.deepEqual(await linesOf(two), ['Unfinished code on one that did not go out: app, on no branch. kalfa sync away on one says why.'], 'as from a kalfa of another version');
 	git(tree, 'checkout', '-q', '-B', 'feat/x');
 	assert.equal((await one.turn(tree)).outcome, 'sent');
 	assert.match((await linesOf(two))[0]!, /^Unfinished code on one: app, branch feat\/x: /);
@@ -350,19 +352,8 @@ test('kalfa sync pickup of the command line sends what this machine has from now
 test('what a newer kalfa says of its code is named and left alone', async () => {
 	const { one, two, bare } = await twoPlaces();
 	await started(one);
-	const ref = `${MACHINES}one`;
-	/** Puts another text in place of one file of what the machine says. */
-	const change = (path: string, from: RegExp, to: string) => {
-		const index = { ...process.env, GIT_INDEX_FILE: join(tempDir(), 'index') };
-		const run = (args: string[], input?: string) => execFileSync('git', ['-C', bare, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { env: index, input, encoding: 'utf8' }).trim();
-		run(['read-tree', ref]);
-		const text = git(bare, 'cat-file', 'blob', `${ref}:${path}`);
-		assert.match(text, from);
-		run(['update-index', '--cacheinfo', `100644,${run(['hash-object', '-w', '--stdin'], `${text.replace(from, to)}\n`)},${path}`]);
-		run(['update-ref', ref, run(['commit-tree', '-m', 'one', run(['write-tree'])])]);
-	};
-	const manifest = git(bare, 'ls-tree', '-r', '--name-only', ref, `${BUNDLES}/`);
-	change(manifest, /^schema: 1$/m, 'schema: 2');
+	const change = (file: string, from: RegExp, to: string) => says(bare, 'one', file, from, to);
+	change(MANIFEST_FILE, /^schema: 1$/m, 'schema: 2');
 	const [line, ...more] = await linesOf(two);
 	assert.deepEqual(more, []);
 	assert.match(line!, /^Unfinished code on one cannot be read here: bundle\.yaml.*(?:newer|upgrade)/);

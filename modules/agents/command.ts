@@ -408,12 +408,24 @@ async function show(args: string[], io: Io, hostOf: HostOf): Promise<number> {
 	return 0;
 }
 
-/** The branch of the agents Module: the registry, the request threads, the workers and the orchestrators. */
+/** Loaded when it runs, since it needs the sync, which would make every hook start slower. */
+export const continueCommand = (adapters: ReadonlyMap<string, Adapter>, hostOf: HostOf = agentHostOf): Command => ({
+	name: 'continue',
+	audience: 'person',
+	summary: 'Go on here with a Task of another machine',
+	usage: ['[--json]', '<task> [--project <key>] [--json]'],
+	about: "Without a Task it shows those whose session or code is on another machine, as of the last sync. With one it brings the code, moves the Task here and has a session go on with it, without a further question. The result goes to the Agent's main session here.",
+	options: [['--project', 'the project key, where two projects have a Task of that name']],
+	sends: true,
+	run: async (args, io) => (await import('./continue.ts')).runContinue(args, io, adapters, hostOf),
+});
+
+/** The branch of the agents Module: the registry, the request threads, the workers, the orchestrators and the work of other machines. */
 export const agentsCommands = (adapters: ReadonlyMap<string, Adapter>, homeSyncOf?: HomeSyncOf): ModuleCommands =>
 	commandGroup({
 		name: 'agents',
 		summary: 'Who owns which repository, and the requests between them',
-		commands: [listAgents, addAgent, removeAgent, requestCommand(), workerCommand(adapters, agentHostOf, homeSyncOf), orchestratorCommand(agentHostOf, homeSyncOf)],
+		commands: [listAgents, addAgent, removeAgent, requestCommand(), workerCommand(adapters, agentHostOf, homeSyncOf), orchestratorCommand(agentHostOf, homeSyncOf), continueCommand(adapters)],
 	});
 
 export function requestCommand(hostOf: HostOf = agentHostOf): CommandGroup {

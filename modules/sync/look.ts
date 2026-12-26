@@ -10,6 +10,7 @@ import { KalfaError } from '../../src/core/errors.ts';
 import { currentBranch } from '../../src/core/git.ts';
 import { projectKey } from '../../src/core/memory/home.ts';
 import { isShared } from '../../src/core/memory/homes.ts';
+import { oneLine } from '../../src/core/one-line.ts';
 import { mainCheckout } from '../../src/core/private-dir.ts';
 import type { TaskRecord } from '../../src/core/task-record.ts';
 import { lastWrite, scanRecords } from '../../src/core/task-store.ts';
@@ -19,7 +20,7 @@ import { type CodeBundle, type From, gitBundlePath, hasCode, isSameCode, readCod
 import { gitIn } from './git-run.ts';
 import { type Glance, glanceAt } from './glance.ts';
 import { type Deadline, timeLeft } from './limited-git.ts';
-import type { HeldCode, OtherMachine } from './machines.ts';
+import { type CodeAbout, type HeldCode, type OtherMachine, WHY_MAX } from './machines.ts';
 import { makeCodeBundle } from './make-bundle.ts';
 import { gitDirOf } from './move-worktree.ts';
 import { forgetPicked, isAsPicked, type Picked, pickedOn } from './pickup-note.ts';
@@ -31,12 +32,17 @@ export interface SentCheckout {
 	/** None when origin has all of the work. */
 	code?: string;
 	held?: HeldCode;
+	/** What only a newer kalfa reads. */
+	about?: CodeAbout;
 }
 
 const fromOf = ({ machine, head, edits }: Picked): From => ({ machine, head, ...(edits && { edits }) });
 
 /** Whether the machine that the code came from still has it, so it can move on to what the work became here. */
 const isStillThere = (picked: Picked, others: readonly OtherMachine[]): boolean => !!others.find(({ name }) => name === picked.machine)?.code?.some(({ checkout, bundle }) => checkout === picked.checkout && !!bundle && isSameCode(bundle, picked));
+
+/** Why the code stays, as the other machines hear it. Of a secret only that there is one: where it lies stays on this machine, and so does a fault, whose words are not kalfa's own. */
+const toldOf = ({ reason, findings }: { reason: string; findings: readonly unknown[] }): string => (findings.length ? 'the secret scan stopped it, and kalfa sync away there says where' : oneLine(reason, WHY_MAX));
 
 /** What of the machine a look asks for, once for all the checkouts of a repository. */
 class Machine {
@@ -86,7 +92,7 @@ async function stateOf(dir: string, root: string, project: string, machine: Mach
 		const evenPushed = !!picked && isStillThere(picked, others);
 		dropOldKept(root);
 		const result = await makeCodeBundle(root, dir, { task, ...(picked && { from: fromOf(picked) }), evenPushed });
-		if (result.state === 'stopped') return { ...known, code: 'stopped', why: result.reason };
+		if (result.state === 'stopped') return { ...known, code: 'stopped', why: result.reason, told: toldOf(result) };
 		if (result.state === 'nothing') {
 			if (picked) forgetPicked(gitDir, branch!);
 			return { ...marked, code: 'done' };
@@ -95,7 +101,7 @@ async function stateOf(dir: string, root: string, project: string, machine: Mach
 		const { head, edits } = result.bundle;
 		const has = { head, ...(edits && { edits }) };
 		if (isAsPicked(has, picked) && others.some(({ name }) => name === picked.machine)) return { ...known, code: 'picked', has };
-		return { ...known, code: 'bundle', has };
+		return { ...known, code: 'bundle', has, files: result.files };
 	} catch (error) {
 		// One checkout that kalfa cannot read is no reason to keep the others, or the mark of the machine, here. It has no mark, so the next send looks again.
 		return { ...at, code: 'stopped', why: error instanceof KalfaError ? error.message : `a fault of kalfa itself: ${(error as Error).message}` };
@@ -145,11 +151,11 @@ async function look(checkout: StoredCheckout, project: string, machine: Machine,
 	return state;
 }
 
-function sentOf({ id, dir }: StoredCheckout, { project, branch, task, code }: CheckoutState): SentCheckout[] {
-	if (code === 'stopped') return [{ id, held: { schema: 1, project, ...(branch && { branch }), ...(task && { task }) } }];
+function sentOf({ id, dir }: StoredCheckout, { project, branch, task, code, told, files }: CheckoutState): SentCheckout[] {
+	if (code === 'stopped') return [{ id, held: { schema: 1, project, ...(branch && { branch }), ...(task && { task }) }, ...(told && { about: { schema: 1, why: told } }) }];
 	if (code !== 'bundle') return [];
 	const manifest = readCodeBundle(dir)!;
-	return [{ id, manifest, ...(hasCode(manifest) && { code: gitBundlePath(dir) }) }];
+	return [{ id, manifest, ...(hasCode(manifest) && { code: gitBundlePath(dir) }), ...(files !== undefined && { about: { schema: 1, files } }) }];
 }
 
 export interface Looks {

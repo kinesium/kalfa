@@ -14,7 +14,7 @@ import { codeElsewhere, codeLine, codeThere, type CodeThere, heldHere } from './
 import { machinesLines, machinesOf, openPromptNote } from './machines.ts';
 import { closedElsewhere } from './news.ts';
 import { syncTarget } from './settings.ts';
-import { syncHome, type SyncResult, waitingCommits } from './sync.ts';
+import { syncHome, type SyncOptions, type SyncResult, waitingCommits } from './sync.ts';
 import { readOwnRef, readState, readStop, type Stop } from './sync-folder.ts';
 
 /**
@@ -114,12 +114,19 @@ function newsOf(env: NodeJS.ProcessEnv, home: string, project: string): string[]
 }
 
 /** Takes in what the other machines sent, in the time of a session start; none on a fault of kalfa itself, which is in the state of the sync too and must not take the work of the caller with it. */
-async function takeIn(env: NodeJS.ProcessEnv, gapMs: number): Promise<SyncResult | undefined> {
+async function takeIn(env: NodeJS.ProcessEnv, time: Pick<SyncOptions, 'limitMs' | 'waitMs' | 'gapMs'>): Promise<SyncResult | undefined> {
 	try {
-		return await syncHome(env, { limitMs: ARRIVE_MS, waitMs: ARRIVE_MS, gapMs, send: false });
+		return await syncHome(env, { ...time, send: false });
 	} catch {
 		return undefined;
 	}
+}
+
+/** The same for a command, which goes on with what came in. The next session start finds no changed rule any more, so the harnesses' files follow here; one that cannot be written is told there. */
+export async function receiveHome(env: NodeJS.ProcessEnv, harnesses: Iterable<Adapter>, time: Pick<SyncOptions, 'limitMs' | 'waitMs' | 'gapMs'>): Promise<SyncResult | undefined> {
+	const result = await takeIn(env, time);
+	if (result?.changed.length) refreshEachHarness(env, harnesses);
+	return result;
 }
 
 /** Whether the last try, by whichever process, had all of the remote here. */
@@ -134,14 +141,12 @@ export const homeSync = (env: NodeJS.ProcessEnv, harnesses: readonly Adapter[] =
 		const home = twoHomes(env)?.shared;
 		// From the first session on, a prompt that the Operator types here moves the mark.
 		if (home && existsSync(home)) openPromptNote(home);
-		const busy = (await takeIn(env, ARRIVE_GAP_MS))?.outcome === 'busy';
+		const busy = (await takeIn(env, { limitMs: ARRIVE_MS, waitMs: ARRIVE_MS, gapMs: ARRIVE_GAP_MS }))?.outcome === 'busy';
 		const closed = home && project && withOperator ? newsOf(env, home, project) : [];
 		return { ...syncView(env, { busy, project }), ...(closed.length && { closed }) };
 	},
 	async receive() {
-		const result = await takeIn(env, RECEIVE_GAP_MS);
-		// The next session start finds no changed rule any more, so the files follow here. One that cannot be written is told there.
-		if (result?.changed.length) refreshEachHarness(env, harnesses);
+		const result = await receiveHome(env, harnesses, { limitMs: ARRIVE_MS, waitMs: ARRIVE_MS, gapMs: RECEIVE_GAP_MS });
 		const isAllHere = result?.outcome === 'synced' || (result?.outcome === 'recent' && tookAll(env));
 		return isAllHere ? undefined : ownView(env, new Date(), result?.outcome === 'busy').line;
 	},

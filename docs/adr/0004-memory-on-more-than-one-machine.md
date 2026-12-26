@@ -513,6 +513,46 @@ A work-in-progress branch on the project's remote was rejected for the reasons
 above, and a copy of the whole checkout because it carries untracked files and
 secrets.
 
+**One step goes on with the work of another machine** (added 2026-12-26, for [the
+sync in booster](../plan-sync-in-booster.md)). `kalfa agents continue` lists the
+open Tasks whose session or code is on another machine, from this machine's own
+files, and with a Task it takes in what was sent, brings the code, has a session
+go on and moves the Task here. The Operator's click in booster is the yes that
+`--here` stands for elsewhere. For an orchestrator's Task it is the yes for the
+parts as well, which the orchestrator then brings with the same command.
+
+The Task goes back to the session that had it here before when that one is still
+open, because it knows the work. It has to be idle: the files of a session at
+work would change under it, and one with a question open would get its prompt only
+after the answer. Both are refused and nothing changes. Without such a session a
+new one starts, and the result goes to the Agent's main session here, or to the
+orchestrator here whose part the Task is. A Task that somebody started by hand
+goes on in the same way, since a session that nobody told of it would not know
+that it has work.
+
+The records change last. Until then the Task is the other machine's, so a step
+that was refused late, or killed, is finished by the same command: code that is
+here already is not brought twice, and a note beside the Shared home names the
+sessions that lived before, which shows whether a session was started. A machine
+learns with its next sync that a Task left it. The lines of work, which stay on
+each machine, say which session had the Task, and the history of the Shared home
+says when the other machine got it, so nothing more travels and no older kalfa
+meets a key that it does not know. That session no longer counts as one in work.
+
+A Section can arrive before the code that belongs to it. The step then refuses,
+because the work would go on from older code and nobody would see it. A branch
+that has other commits on `origin` does not stop it: the code comes as the other
+machine had it, and the session is told to join the two. A remote of the memory
+that does not answer stops the step only when something is missing here without it.
+A sync that waits for a person stops it always, since what is here can then be old
+for weeks.
+
+Two more things travel beside a bundle since then, the number of files with edits
+and the reason why code did not go out, in a file of their own. Of a secret the
+reason says only that the scan found one. Its file, line and rule stay on the
+machine that has it, since the remote would keep a map to it. An older kalfa
+passes over it, so the format number stays.
+
 **Arriving is visible.** The session start says when each other machine synced
 last and whether a worker, an orchestrator or a request session was still in work
 there, with its Task or thread. `kalfa sync machines` says the same at any time,
