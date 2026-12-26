@@ -51,6 +51,8 @@ export const STATE_FILE = 'machine.yaml';
 export const BUNDLES = 'bundles';
 export const MANIFEST_FILE = 'bundle.yaml';
 export const HELD_FILE = 'held.yaml';
+/** Beside either of the two: what a kalfa from before 2026-12-26 did not say of a checkout. That one passes over a file with a name that it does not know, so this is no change of the format number, and nothing may depend on it. */
+export const ABOUT_FILE = 'about.yaml';
 
 const time = z.iso.datetime({ offset: true });
 
@@ -94,11 +96,26 @@ const heldSchema = z.strictObject({
 	branch: z.string().min(1).optional(),
 	task: z.string().min(1).optional(),
 });
-/** Unfinished code that did not go out. The machine itself knows why, and says it there alone. */
+/** Unfinished code that did not go out. Why is in the file beside it. */
 export type HeldCode = z.infer<typeof heldSchema>;
 
 export const heldFormat: VersionedFormat<HeldCode> = { name: 'code that did not go out', current: 1, schema: heldSchema };
 export const heldText = (held: HeldCode): string => stringify(held);
+
+/** The most characters of the reason why code did not go out. */
+export const WHY_MAX = 300;
+
+const aboutSchema = z.object({
+	schema: z.literal(1),
+	/** How many files have edits that are not committed. */
+	files: z.int().min(0).optional(),
+	/** Why the code did not go out: the names of files and rules, never a text that the secret scan found. */
+	why: z.string().min(1).optional(),
+});
+export type CodeAbout = z.infer<typeof aboutSchema>;
+
+export const aboutFormat: VersionedFormat<CodeAbout> = { name: 'more on the code of a checkout', current: 1, schema: aboutSchema };
+export const aboutText = (about: CodeAbout): string => stringify(about);
 
 /** The unfinished code of one checkout of another machine. */
 export interface OtherCode {
@@ -106,6 +123,8 @@ export interface OtherCode {
 	checkout: string;
 	bundle?: CodeBundle;
 	held?: HeldCode;
+	/** None from an older kalfa. */
+	about?: CodeAbout;
 	/** Why what it says cannot be read here. */
 	problem?: string;
 }
@@ -156,10 +175,15 @@ function codeIn(git: Git, commit: string): OtherCode[] {
 		return blob && CHECKOUT_ID.test(checkout!) ? [{ blob, checkout: checkout!, file: file! }] : [];
 	});
 	const texts = readBlobs(git, files.map(({ blob }) => blob));
+	const aboutOf = (checkout: string): Pick<OtherCode, 'about'> => {
+		const found = files.find((other) => other.checkout === checkout && other.file === ABOUT_FILE);
+		const read = found && orProblem(() => ({ about: parseVersioned(texts.get(found.blob)!.toString('utf8'), ABOUT_FILE, aboutFormat) }));
+		return read && 'about' in read ? read : {};
+	};
 	const read = files.flatMap(({ blob, checkout, file }): OtherCode[] => {
 		const text = texts.get(blob)!.toString('utf8');
-		if (file === MANIFEST_FILE) return [{ checkout, ...orProblem(() => ({ bundle: parseVersioned(text, MANIFEST_FILE, codeBundleFormat) })) }];
-		if (file === HELD_FILE) return [{ checkout, ...orProblem(() => ({ held: parseVersioned(text, HELD_FILE, heldFormat) })) }];
+		if (file === MANIFEST_FILE) return [{ checkout, ...orProblem(() => ({ bundle: parseVersioned(text, MANIFEST_FILE, codeBundleFormat) })), ...aboutOf(checkout) }];
+		if (file === HELD_FILE) return [{ checkout, ...orProblem(() => ({ held: parseVersioned(text, HELD_FILE, heldFormat) })), ...aboutOf(checkout) }];
 		return [];
 	});
 	return read.sort((a, b) => (b.bundle?.made ?? '').localeCompare(a.bundle?.made ?? ''));

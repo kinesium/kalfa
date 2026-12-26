@@ -8,6 +8,7 @@ import { KalfaError } from '../../src/core/errors.ts';
 import { currentBranch } from '../../src/core/git.ts';
 import { type HostSession, sessionHere } from '../../src/core/host-session.ts';
 import { readLine } from '../../src/core/line-of-work.ts';
+import { heldElsewhere } from '../../src/core/own-task.ts';
 import { projectKey } from '../../src/core/memory/home.ts';
 import { type TwoHomes, twoHomes } from '../../src/core/memory/homes.ts';
 import { repoRootOf } from '../../src/core/project.ts';
@@ -31,7 +32,9 @@ function openTask(env: NodeJS.ProcessEnv, homes: TwoHomes, session: HostSession,
 	if (!place) return undefined;
 	const branch = currentBranch(place.root);
 	const task = line?.task ?? (branch ? taskIdOf(branch) : undefined);
-	return task && readRecord(place.root, task, env)?.header.status === 'open' ? { project: place.project, task } : undefined;
+	const record = task ? readRecord(place.root, task, env) : undefined;
+	// A session that stayed open after its Task went on on another machine has no work any more.
+	return record?.header.status === 'open' && !heldElsewhere(record, env) ? { project: place.project, task: record.id } : undefined;
 }
 
 function workOf(env: NodeJS.ProcessEnv, homes: TwoHomes, host: HostSession['host'], threads: readonly Thread[], { id, dir, role }: HostAgentSession): WorkSession[] {

@@ -31,6 +31,8 @@ const stateSchema = z.object({
 	why: z.string().optional(),
 	/** The code it had; none when nothing was unfinished or no bundle could be made. */
 	has: codeSchema.optional(),
+	/** How many files had edits that were not committed. */
+	files: z.int().min(0).optional(),
 	/** What `kalfa sync pickup` last put on that branch. */
 	picked: pickedSchema.optional(),
 });

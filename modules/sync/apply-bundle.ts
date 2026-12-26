@@ -16,6 +16,7 @@ import { projectKey } from '../../src/core/memory/home.ts';
 import { mainCheckout } from '../../src/core/private-dir.ts';
 import { type Code, type CodeBundle, EDITS_REF, gitBundlePath, hasCode, HEAD_REF, isSameCode } from './code-bundle.ts';
 import { codeNow } from './code-state.ts';
+import { CodeStop } from './code-stop.ts';
 import { changedTracked, type Git, gitIn, linesOf } from './git-run.ts';
 import { finishMove, gitDirOf, headOf, moveWorktree, named } from './move-worktree.ts';
 import { isAsPicked, notePicked, type Picked, pickedOn } from './pickup-note.ts';
@@ -44,8 +45,8 @@ function checkWorktree(worktree: string, git: Git, bundle: CodeBundle): void {
 	const branch = currentBranch(worktree);
 	if (branch !== bundle.branch) throw new KalfaError(`the Code bundle is of the branch ${bundle.branch}, and ${worktree} is on ${branch ?? 'no branch'}`);
 	const stopped = stoppedIn(gitDirOf(git));
-	if (stopped) throw new KalfaError(`${worktree} has an unfinished ${stopped}; end it there first`);
-	if (git.run(['config', '--type=bool', '--default=false', '--get', 'core.sparseCheckout']).trim() === 'true') throw new KalfaError(`${worktree} is a sparse checkout, and a Code bundle needs every file of the repository; git sparse-checkout disable brings them`);
+	if (stopped) throw new CodeStop('here', `${worktree} has an unfinished ${stopped}; end it there first`);
+	if (git.run(['config', '--type=bool', '--default=false', '--get', 'core.sparseCheckout']).trim() === 'true') throw new CodeStop('here', `${worktree} is a sparse checkout, and a Code bundle needs every file of the repository; git sparse-checkout disable brings them`);
 	const missing = missingBase(worktree, bundle);
 	if (missing.length) throw new KalfaError(`the Code bundle stands on commits that are not here (${named(missing.map((commit) => commit.slice(0, 10)))}); run git fetch origin, then try again`);
 }
@@ -100,13 +101,15 @@ export function dropOldKept(root: string, now = new Date()): void {
 
 function refuseBranch(git: Git, { branch, head }: CodeBundle, tip: string): never {
 	const own = git.run(['rev-list', '--count', `${head}..${tip}`]).trim();
-	throw new KalfaError(`the branch ${branch} went on here: it has ${own} commit(s) that the Code bundle does not have; join the two by hand`);
+	throw new CodeStop('here', `the branch ${branch} went on here: it has ${own} commit(s) that the Code bundle does not have; join the two by hand`);
 }
+
+/** Whether the bundle holds all that a branch at `tip` has, or went on from just that. */
+export const goesOnFrom = (root: string, tip: string, bundle: CodeBundle): boolean => gitIn(root).ok(['merge-base', '--is-ancestor', tip, bundle.head]) || (!!bundle.from && isSameCode({ head: tip }, bundle.from));
 
 /** Refuses a bundle for a branch that is checked out nowhere, when a worktree of it at `tip` could not take the bundle, so none is made for nothing. */
 export function checkBranch(root: string, tip: string, bundle: CodeBundle): void {
-	const git = gitIn(root);
-	if (!git.ok(['merge-base', '--is-ancestor', tip, bundle.head]) && !(bundle.from && isSameCode({ head: tip }, bundle.from))) refuseBranch(git, bundle, tip);
+	if (!goesOnFrom(root, tip, bundle)) refuseBranch(gitIn(root), bundle, tip);
 }
 
 /** What the worktree has now, when the bundle can take its place, and whether it has to be kept; else the reason why not. */
@@ -122,7 +125,7 @@ function codeBefore(worktree: string, git: Git, bundle: CodeBundle, source: Sour
 		const isOfSource = isAsPicked(state, picked) && picked.machine === source.machine && picked.checkout === source.checkout;
 		if (isOfSource || (bundle.from && isSameCode(state, bundle.from))) return { code: state, isKept: true };
 	}
-	if (changed.length) throw new KalfaError(`${worktree} has changes of its own that are not committed: ${named(changed)}; commit them, or put them away, first`);
+	if (changed.length) throw new CodeStop('here', `${worktree} has changes of its own that are not committed: ${named(changed)}; commit them, or put them away, first`);
 	return refuseBranch(git, bundle, head);
 }
 

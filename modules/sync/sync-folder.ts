@@ -37,6 +37,8 @@ export const sentDir = (home: string): string => join(folder(home), 'sent.git');
 export const pickupLockPath = (home: string): string => join(folder(home), 'pickup.lock');
 export const pickupDir = (home: string): string => join(folder(home), 'pickup');
 export const makingPath = (home: string): string => join(folder(home), 'making.json');
+/** What `kalfa agents continue` was about to do with a session, so the next run knows whether a stopped one did it (modules/agents/continue-run.ts). */
+export const goingOnPath = (home: string): string => join(folder(home), 'going-on.json');
 const proofPath = (home: string): string => join(folder(home), 'private.json');
 const ownPath = (home: string): string => join(folder(home), 'machine.json');
 const statePath = (home: string): string => join(folder(home), 'state.json');
