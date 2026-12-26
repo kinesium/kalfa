@@ -292,11 +292,11 @@ export function oldKalfaOn(env: NodeJS.ProcessEnv, home: string): string[] {
 const ROLES: Record<WorkSession['role'], string> = { worker: 'a worker', orchestrator: 'an orchestrator', request: 'a request session' };
 
 /** What a session did when its machine last said so: `booster session s1 was at work on it then`. */
-export const didWords = (doing: Doing | undefined): string => (doing ? { idle: 'was open and idle then', asking: 'had a question to you open then', working: 'was at work on it then' }[doing] : 'was in work on it then');
+export const didWords = (doing: Doing | undefined): string => (doing ? { idle: 'was open and idle then', asking: 'waited for the answer to a question then', working: 'was at work on it then' }[doing] : 'was in work on it then');
 
 /** The same for a machine that goes on with the work: `a worker on Task feat-x (app) is open and idle there`. */
 export const thereWords = (session: WorkSession, doing: Doing | undefined): string =>
-	`${workWords(session)} ${doing ? { idle: 'is open and idle there', asking: 'has a question to you open there', working: 'is at work there' }[doing] : 'is in work there'}`;
+	`${workWords(session)} ${doing ? { idle: 'is open and idle there', asking: 'waits there for the answer to a question', working: 'is at work there' }[doing] : 'is in work there'}`;
 
 /** A session in work, with what it works on. */
 export function workWords({ role, project, task, threads }: WorkSession): string {

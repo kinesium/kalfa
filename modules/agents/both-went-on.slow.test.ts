@@ -182,7 +182,7 @@ test('a machine says what the session of a Task does, sends nothing while that s
 		assert.deepEqual([from.inWork, from.session], [true, { ...named('one-worker'), state: now }]);
 	}
 	const note = (await two.continues(['feat-x'])).json.notes![0];
-	assert.equal(note, 'one said last that a worker on Task feat-x (app) has a question to you open there; what it does from now on does not come here by itself');
+	assert.equal(note, 'one said last that a worker on Task feat-x (app) waits there for the answer to a question; what it does from now on does not come here by itself');
 	// A host that does not say it.
 	doing(one, 'one-worker', undefined);
 	await one.leaves(tree);
