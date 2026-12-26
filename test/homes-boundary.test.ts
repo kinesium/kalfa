@@ -201,6 +201,8 @@ const CARRIES: Record<string, string[][]> = {
 	// With a Task of another machine: modules/agents/continue.slow.test.ts.
 	'agents continue': [['agents', 'continue'], ['agents', 'continue', '--json']],
 	'sync forget': [['sync', 'forget', 'gone']],
+	'sync run': [['sync', 'run', '--code', '--json'], ['sync', 'run']],
+	'sync state': [['sync', 'state', '--json'], ['sync', 'state']],
 };
 
 const everyCommand = (): string[] => entriesOf(commands).map(({ name }) => name).sort();
