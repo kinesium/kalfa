@@ -58,7 +58,7 @@ export interface TaskJson {
 	starter?: HostSessionJson;
 	/** The session that has the Task as its own where the Task has no `branch`: an orchestrator (the Task has `parts`) or a worker that was started with a name (it has none). The last one where it started more than once, also after the Task closed. Absent for any other Task, whose session is the one on its branch, and for an orchestrator's Task from before 2026-12-13 that its session has not written since. */
 	session?: HostSessionJson;
-	/** The Task went on on another machine: which one, since when, and the session of this machine that had it, live or not. Absent for every other Task; `since` is absent where the history of the memory does not say it. */
+	/** The Task went on on another machine: which one, since when, and the session of this machine that had it, live or not. Absent for every other Task. `since` is absent once the Task is closed, and where the history of the memory does not say it. */
 	moved?: { to: string; since?: string; session: HostSessionJson };
 	/** The local day; `startedAt` is the exact time. */
 	started: string;

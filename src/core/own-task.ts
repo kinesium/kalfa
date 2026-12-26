@@ -95,16 +95,16 @@ export function isLineOf({ id, header: { branch } }: TaskRecord, main: string, {
 /** A Task that went on on another machine. */
 export interface Moved {
 	to: string;
-	/** Since when that machine has it, where the history of the home says so. */
+	/** Since when that machine has it: of an open Task, where the history of the home says so. */
 	since?: string;
 	/** The session here that had it before. */
 	session: HostSession;
 }
 
-/** When `machine` came into the header of the record as the one that has the Task; the line is indented there, under a session. */
-function heldSince({ path }: TaskRecord, machine: string, root: string, env: NodeJS.ProcessEnv): string | undefined {
+/** When `machine` came into the header of the record as the one that has the open Task; the line is indented there, under a session. Not for a closed one: they stay for long, and each look goes back through the history. */
+function heldSince({ path, header }: TaskRecord, machine: string, root: string, env: NodeJS.ProcessEnv): string | undefined {
 	const { layer } = taskStore(root, env);
-	return layer && lineChangedAt(layer.home, path, `^  machine: "?${machine}"?$`);
+	return layer && header.status === 'open' ? lineChangedAt(layer.home, path, `^  machine: "?${machine}"?$`) : undefined;
 }
 
 /** For a Task of the repository at `root` that a session on another machine has: that machine, and the session here that had it before. None for a Task that never was in work here. */

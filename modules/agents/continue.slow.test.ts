@@ -205,6 +205,12 @@ test("an orchestrator's Task goes on with its parts: each comes with the same co
 	assert.deepEqual((await one.lists()).find(({ id }) => id === 'whole')!.session, { ...named('o1'), state: 'idle' });
 	assert.deepEqual((await one.taskJson('look')).moved, { to: 'two', since: movedAt(one, 'look', 'two'), session: named('w9') });
 	for (const [id, own] of [['whole', 'o1'], ['look', 'w9']] as const) assert.deepEqual([(await one.continues([id])).json.how, one.record(id).header.session], ['went-on', named(own)]);
+
+	// A closed one is still marked, without the time.
+	task(one, 'look', { ...one.record('look').header, status: 'closed', closed: '2026-12-26' });
+	await one.leaves();
+	await two.lists();
+	assert.deepEqual([(await two.taskJson('look')).moved, (await two.taskJson('whole')).moved!.since], [{ to: 'one', session: look.json.session }, movedAt(two, 'whole', 'one')]);
 });
 
 test("a request's Task moves its thread too, and one that was started by hand goes on in a worker", async () => {
