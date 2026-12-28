@@ -83,11 +83,11 @@ export const sideHeldBy = (thread: Thread, side: NudgeSide, env: NodeJS.ProcessE
 export const heldThread = (thread: Thread, by: Away, command: string): HeldWork => ({ what: `Thread '${thread.id}'`, by, isOn: ({ threads }) => !!threads?.includes(thread.id), command });
 
 /** The side of the thread that has the next step. */
-const turnOf = ({ status }: Thread): NudgeSide => (status === 'question' || status === 'answered' ? 'asker' : 'receiver');
+export const nextSide = ({ status }: Thread): NudgeSide => (status === 'question' || status === 'answered' ? 'asker' : 'receiver');
 
 /** The side that another machine's session holds, the one with the next step first. */
 export function heldSide(thread: Thread, env: NodeJS.ProcessEnv): { side: NudgeSide; by: Away } | undefined {
-	const turn = turnOf(thread);
+	const turn = nextSide(thread);
 	for (const side of [turn, turn === 'asker' ? 'receiver' : 'asker'] as const) {
 		const by = sideHeldBy(thread, side, env);
 		if (by) return { side, by };

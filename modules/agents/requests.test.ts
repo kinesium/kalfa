@@ -344,7 +344,7 @@ test('the receiver notes the steps of its work; a note keeps the status and nudg
 	const { base, app, infra } = machine();
 	const { host, calls } = fakeHost([{ id: 'w1', dir: app, agent: 'work' }]);
 	await request(app, inSession(base, 'w1'), ['new', '--to', 'infra', '--summary', 'Steps'], 'Please.', host);
-	assert.match((await request(infra, base, ['note', 'steps'], 'Read the code.', host)).error ?? '', /'steps' is open; note needs it taken or question/);
+	assert.match((await request(infra, base, ['note', 'steps'], 'Read the code.', host)).error ?? '', /'steps' is open; note needs it taken, question, answered or done/);
 	await request(infra, base, ['take', 'steps'], '', host);
 	calls.length = 0;
 	const noted = await request(infra, base, ['note', 'steps'], 'Read the code; a worker comes next.', host);
@@ -354,6 +354,31 @@ test('the receiver notes the steps of its work; a note keeps the status and nudg
 	assert.match((await request(infra, base, ['note', 'steps'], '', host)).error ?? '', /give the step on stdin/);
 	const last = readThread([memoryHome(base)], 'steps').messages.at(-1);
 	assert.deepEqual([last?.verb, last?.by, last?.text], ['note', 'infra', 'Read the code; a worker comes next.']);
+});
+
+test('the receiver can go on in a thread it answered: a second answer nudges the asker again, a note is open to the end', async () => {
+	const { base, app, infra } = machine();
+	const { host, calls } = fakeHost([{ id: 'w1', dir: app, agent: 'work', role: 'worker' }]);
+	const work = inSession(base, 'w1');
+	const status = () => readThread([memoryHome(base)], 'steps').status;
+	await request(app, work, ['new', '--to', 'infra', '--summary', 'Steps'], 'Please.', host);
+	await request(infra, base, ['take', 'steps'], '', host);
+	await request(infra, base, ['answer', 'steps'], 'Done: abc123.', host);
+	const first = calls.at(-1);
+	calls.length = 0;
+	assert.equal((await request(infra, base, ['note', 'steps'], 'A later step.', host)).error, undefined);
+	assert.deepEqual([status(), calls.length], ['answered', 0]);
+	assert.equal((await request(infra, base, ['answer', 'steps'], 'The commit is def456.', host)).error, undefined);
+	assert.equal(status(), 'answered');
+	assert.deepEqual(calls, [first], 'the asker hears of it as of the first answer');
+	assert.equal(first?.[1], 'w1');
+
+	await request(app, work, ['done', 'steps'], '', host);
+	calls.length = 0;
+	assert.equal((await request(infra, base, ['note', 'steps'], 'A correction.', host)).error, undefined);
+	assert.deepEqual([status(), calls.length], ['done', 0]);
+	assert.match((await request(infra, base, ['answer', 'steps'], 'Again.', host)).error ?? '', /'steps' is done; answer needs it taken or answered/);
+	assert.deepEqual(readThread([memoryHome(base)], 'steps').messages.map((m) => m.verb), ['request', 'take', 'answer', 'note', 'answer', 'done', 'note']);
 });
 
 /** Agent infra's request session new1 has taken the thread `id`; its store's folder in booster's Project list is a clone with an origin. */
@@ -483,7 +508,7 @@ test('a thread that is dropped while its worker starts stays dropped, and the st
 		return start(...args);
 	};
 	const started = await request(infra, main, workerArgs(id), '', host);
-	assert.match(started.out, /^Started worker session new2 of Agent infra in .* on Task feat-bigger, but the thread does not note it: 'a-bigger-change' is dropped; note needs it taken or question\.$/m);
+	assert.match(started.out, /^Started worker session new2 of Agent infra in .* on Task feat-bigger, but the thread does not note it: 'a-bigger-change' is dropped; note needs it taken, question, answered or done\.$/m);
 	const thread = readThread([memoryHome(base)], id);
 	assert.deepEqual([thread.status, thread.messages.at(-1)?.verb], ['dropped', 'drop']);
 });
@@ -501,8 +526,8 @@ async function closedWorker(close: [string, string][]) {
 	const record = readRecord(setup.repo.main, 'feat-bigger', setup.base)!;
 	putRecord(worktree, { ...record, header: { ...record.header, status: 'closed', closed: '2026-12-11' }, close: new Map(close) }, setup.base);
 	const worker = { ...inSession(setup.base, 'new2'), KALFA_AGENT: 'infra', KALFA_AGENT_ROLE: 'worker' };
-	const closeIn = (env: NodeJS.ProcessEnv, task = 'feat-bigger') =>
-		taskCloseHandler(() => setup.host)({ name: 'task.close', task, record: record.path, session: 's', cwd: worktree } as never, handlerContext(worktree, env));
+	const closeIn = (env: NodeJS.ProcessEnv, task = 'feat-bigger', host = setup.host) =>
+		taskCloseHandler(() => host)({ name: 'task.close', task, record: record.path, session: 's', cwd: worktree } as never, handlerContext(worktree, env));
 	return { ...setup, id, worktree, worker, closeIn };
 }
 
@@ -537,13 +562,80 @@ test("a worker's close whose request session ended starts another one for the th
 	assert.equal(readThread([memoryHome(base)], id).sessions?.receiver?.id, sessions.at(-1)?.id, 'the new request session is written in the thread');
 });
 
-test("a worker's close reports nothing where it cannot: another Agent's session, a finished thread, a Task with no thread", async () => {
+test("a worker's close in an answered thread is noted there, prompts the receiver's session, and closes the worker's", async () => {
+	const { infra, main, host, id, worktree, worker, closeIn, calls, base } = await closedWorker([['Done when', 'holds — merged as abc123']]);
+	await request(infra, main, ['answer', id], 'The first part is merged.', host);
+	calls.length = 0;
+	const reported = await closeIn(worker);
+	assert.equal(reported?.notice, undefined);
+	assert.equal(reported?.context, `Task feat-bigger's close is noted in request thread ${id}.\nnudged Agent infra in session new1, the one on the thread\n${CLOSES}`);
+	assert.ok(promptsOf(calls).every(isAgentPrompt));
+	assert.deepEqual(calls, [
+		[
+			'prompt',
+			'new1',
+			`kalfa request ${id}: the worker's Task feat-bigger closed (Done when holds). Read its result (kalfa agents request show ${id}; kalfa planner task show --handoff --task feat-bigger in ${worktree}) and check it. The thread is answered already: answer it again (kalfa agents request answer ${id}) only where the result changes the answer or adds to it, else do nothing more.`,
+		],
+		['finish', 'new2', 'feat-bigger', 'merged as abc123'],
+	]);
+	const thread = readThread([memoryHome(base)], id);
+	assert.equal(thread.status, 'answered', 'the asker still checks the answer');
+	assert.deepEqual([thread.messages.at(-1)?.verb, thread.messages.at(-1)?.text], ['note', `Task feat-bigger closed by its worker, in ${inThread(worktree)}.\nDone when: holds — merged as abc123`]);
+});
+
+test("a worker's close in an answered thread whose nudge reaches no session keeps the worker's session open", async () => {
+	const { infra, main, host, id, worker, closeIn, calls, sessions } = await closedWorker([['Done when', 'holds — merged']]);
+	await request(infra, main, ['answer', id], 'The first part is merged.', host);
+	end(sessions, 'new1');
+	calls.length = 0;
+	const start = () => {
+		throw new KalfaError('booster is full');
+	};
+	const reported = await closeIn(worker, 'feat-bigger', { ...host, start });
+	assert.match(reported?.context ?? '', /is noted in request thread a-bigger-change\.\nno nudge to Agent infra: booster is full$/);
+	assert.deepEqual(calls, []);
+});
+
+test("a worker's close in a done thread is noted there, brings the result to the Agent's main session, and closes the worker's", async () => {
+	for (const lives of [true, false]) {
+		const { app, infra, main, host, id, worker, closeIn, calls, sessions, told, base } = await closedWorker([['Done when', 'holds — merged as abc123']]);
+		await request(infra, main, ['answer', id], 'The first part is merged.', host);
+		assert.equal((await request(app, inSession(base, 'w1'), ['done', id], '', host)).error, undefined);
+		if (!lives) end(sessions, 'i1');
+		calls.length = 0;
+		told.length = 0;
+		const before = sessions.length;
+		const reported = await closeIn(worker);
+		assert.equal(reported?.notice, undefined);
+		const whom = lives ? 'session i1, the main session of Agent infra: booster types it there as a prompt of its own once that session is free' : 'the next main session of Agent infra, since none lives now: its first prompt brings it';
+		assert.equal(reported?.context, `Task feat-bigger's close is noted in request thread ${id}.\nthe result of Task feat-bigger waits for ${whom}\n${CLOSES}`);
+		assert.deepEqual(calls.map((c) => c.slice(0, 2)), [...(lives ? [['prompt', 'i1']] : []), ['finish', 'new2']], "neither the thread's request session, which closes, nor a new one gets it");
+		if (lives) assert.match(calls[0]![2]!, /^kalfa worker result [0-9a-f]{8}: Task feat-bigger closed, Done when holds: Make the bigger change\. /);
+		assert.equal(told.length, lives ? 0 : 1, 'the Operator hears of a result that no session took');
+		assert.equal(sessions.length, before, 'no session starts');
+		const thread = readThread([memoryHome(base)], id);
+		assert.deepEqual([thread.status, thread.messages.at(-1)?.verb], ['done', 'note']);
+	}
+});
+
+test("a worker's close in a dropped thread is refused there, and the worker's session stays open with the reason", async () => {
+	const { app, host, id, worker, closeIn, calls, base } = await closedWorker([['Done when', 'holds — merged as abc123']]);
+	await request(app, inSession(base, 'w1'), ['drop', id, 'not', 'needed'], '', host);
+	calls.length = 0;
+	const reported = await closeIn(worker);
+	assert.equal(reported?.context, undefined);
+	assert.match(reported?.notice ?? '', /the close of Task feat-bigger is not noted in request thread a-bigger-change: 'a-bigger-change' is dropped; note needs it taken, question, answered or done$/);
+	assert.deepEqual(calls, []);
+	assert.equal(readThread([memoryHome(base)], id).messages.at(-1)?.verb, 'drop');
+});
+
+test("a worker's close reports nothing where it cannot: another Agent's session, a dropped thread, a Task with no thread", async () => {
 	const { app, base, id, worker, closeIn, calls, repo } = await closedWorker([['Done when', 'not met — the API is missing']]);
 	const other = await closeIn({ ...worker, KALFA_AGENT: 'tools' });
 	assert.match(other?.notice ?? '', /Task feat-bigger does the work of 'a-bigger-change', which Agent infra received; this session is Agent tools's, so its close is not reported there/);
 	await request(app, inSession(base, 'w1'), ['drop', id, 'not', 'needed'], '', fakeHost().host);
 	const dropped = await closeIn(worker);
-	assert.match(dropped?.notice ?? '', /the close of Task feat-bigger is not noted in request thread a-bigger-change: 'a-bigger-change' is dropped; note needs it taken or question/);
+	assert.match(dropped?.notice ?? '', /the close of Task feat-bigger is not noted in request thread a-bigger-change: 'a-bigger-change' is dropped; note needs it taken, question, answered or done/);
 	assert.equal(calls.length, 0);
 	putRecord(repo.main, { id: 'feat-plain', header: { schema: 1, goal: 'Plain', status: 'closed', started: '2026-12-11', closed: '2026-12-11' }, sections: [] }, base);
 	assert.equal(await closeIn(worker, 'feat-plain'), undefined);

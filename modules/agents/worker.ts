@@ -8,7 +8,8 @@
 // Task with its source in the record (the thread, or the starting session), and
 // start the worker through the Agent host with the Task as its first prompt. The
 // Task's close reports to that source: in the thread, with a nudge to the
-// session on it, or to the starting session as a prompt. In a session the
+// session on it, or to the starting session as a prompt. A done thread has no
+// session, so there the Agent's main session gets the result. In a session the
 // Operator talks to, that prompt comes once the session is free, and one of the
 // Operator's before it brings the result instead (results.ts). A result that
 // waits is reported. A worker whose Done when holds has nothing left to do, so
@@ -178,12 +179,14 @@ export function closeNote(record: TaskRecord, root: string): string {
 }
 
 /** The nudge of a worker's Task close: to the session that took the thread, else its request session, else a new one. */
-export const closeNudge = (thread: Thread, record: TaskRecord, root: string): Nudge =>
-	nudgeTo(
-		thread,
-		'receiver',
-		`kalfa request ${thread.id}: the worker's Task ${record.id} closed (Done when ${verdictOf(record)}). Read its result (kalfa agents request show ${thread.id}; kalfa planner task show --handoff --task ${record.id} in ${root}), check it, then answer the thread with its proof (kalfa agents request answer ${thread.id}), or give what is left to another worker.`,
-	);
+export function closeNudge(thread: Thread, record: TaskRecord, root: string): Nudge {
+	const answer = `kalfa agents request answer ${thread.id}`;
+	const next =
+		thread.status === 'answered'
+			? ` and check it. The thread is answered already: answer it again (${answer}) only where the result changes the answer or adds to it, else do nothing more.`
+			: `, check it, then answer the thread with its proof (${answer}), or give what is left to another worker.`;
+	return nudgeTo(thread, 'receiver', `kalfa request ${thread.id}: the worker's Task ${record.id} closed (Done when ${verdictOf(record)}). Read its result (kalfa agents request show ${thread.id}; kalfa planner task show --handoff --task ${record.id} in ${root})${next}`);
+}
 
 /** The prompt that tells a starting session the Operator does not talk to, an orchestrator, of its worker's result. */
 export const resultPrompt = (record: TaskRecord, root: string): string =>
@@ -210,13 +213,14 @@ export function resultOf(record: TaskRecord, root: string): { text: string; line
 
 /**
  * Reports the closed Task of a worker or an orchestrator to the session that started it, or to the
- * Agent's main session when that one has ended: the result is left for it and sent as a prompt
- * (results.ts); a starting session the Operator does not talk to gets only a prompt.
+ * Agent's main session when that one has ended or none is given (the work of a done thread): the
+ * result is left for it and sent as a prompt (results.ts); a starting session the Operator does not
+ * talk to gets only a prompt.
  * Returns whether the result is where its session finds it, and the line that
  * says so; nothing when the session that closes the Task, the one of `env`, would get its own result.
  * A starting session on another machine finds it in the Task Record and gets nothing from here.
  */
-export function reportResult(record: TaskRecord, starter: HostSession, agent: string, root: string, host: AgentHost | undefined, env: NodeJS.ProcessEnv): { reached: boolean; line: string } | undefined {
+export function reportResult(record: TaskRecord, starter: HostSession | undefined, agent: string, root: string, host: AgentHost | undefined, env: NodeJS.ProcessEnv): { reached: boolean; line: string } | undefined {
 	if (isElsewhere(starter, env)) return { reached: false, line: `the result of Task ${record.id} is for ${sessionWords(starter)}, another machine, and nothing is sent there from here; its Task Record holds it` };
 	const receiver = receiverOf(starter, agent, host, env);
 	if (isActor(receiver, hostSessionOf(env), host, env)) return undefined;
