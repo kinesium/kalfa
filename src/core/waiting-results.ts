@@ -35,7 +35,7 @@ const resultSchema = z.object({
 	agent: z.string().regex(AGENT_NAME),
 	/** What a prompt names it by; none in one that an older kalfa left, which no prompt names. */
 	id: z.string().optional(),
-	/** The session it waits for; none when the work was started outside a session host. */
+	/** The session it waits for; none when the work was started outside a session host, or for a request thread that is done. */
 	session: hostSessionSchema.optional(),
 	/** What the session reads: what ended, how, and the command that shows it. */
 	text: z.string().min(1),

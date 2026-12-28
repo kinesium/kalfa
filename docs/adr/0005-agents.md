@@ -279,7 +279,12 @@ that look like work to merge. That the worker changes nothing in the checkout is
 text and no guard, as for an orchestrator. For a request thread its Task Record
 names the thread, and its close notes the result there for the thread's own
 session to check before it answers (added 2026-12-11; the main session until the
-amendment of the same day). `kalfa worker` (added 2026-12-12) gives the
+amendment of the same day). A worker can end after the answer, when a part of
+the work waited for the Operator. At first the thread refused its note then, so
+the result reached no one and the finished worker stayed open. Since 2026-12-28 a
+thread takes a note until it is dropped. In an answered one the receiver may
+answer again, which nudges the asker as before, and in a done one, whose
+sessions are closed, the result goes to the Agent's main session. `kalfa worker` (added 2026-12-12) gives the
 Operator's own work to a worker with no thread: until then a worker started only
 for a thread, so the main session did the Operator's larger work itself, or the
 Operator opened a session in the right repository by hand, which is the question

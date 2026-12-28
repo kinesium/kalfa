@@ -3,8 +3,11 @@
 // is. The thread is the record; a nudge (nudge.ts) only tells the other side
 // to read it. The receiver takes it (the proof of delivery), may ask questions
 // the asker replies to, notes the steps of its work, and answers with its
-// proof; the asker checks the proof and marks it done, or replies again. Either side may drop it before it is
-// done. A thread is never deleted.
+// proof; the asker checks the proof and marks it done, or replies again. Until
+// then the receiver may answer again, to correct its answer or add to it, and it
+// may note a later step also when the thread is done, such as the close of a
+// worker's Task. Either side may drop it before it is done; a dropped thread
+// takes nothing more. A thread is never deleted.
 //
 // A hop is one request in a chain: a request made by a session that holds a
 // taken thread is one hop further than that thread. The request after
@@ -208,13 +211,16 @@ const RULES: Record<Exclude<Verb, 'request'>, Rule> = {
 	take: { by: ['receiver'], from: ['open'], to: 'taken', text: 'none' },
 	ask: { by: ['receiver'], from: ['taken'], to: 'question', text: 'needed', what: 'the question' },
 	reply: { by: ['asker'], from: ['question', 'answered'], to: 'taken', text: 'needed', what: 'the reply' },
-	// A step of the receiver's work (a worker started, a worker's Task closed): the record only, it nudges no one.
-	note: { by: ['receiver'], from: ['taken', 'question'], text: 'needed', what: 'the step' },
-	answer: { by: ['receiver'], from: ['taken'], to: 'answered', text: 'needed', what: 'the answer and its proof' },
+	// A step of the receiver's work (a worker started, a worker's Task closed): the record only, it nudges no one. The work can go on after the answer, so a thread takes it until it is dropped.
+	note: { by: ['receiver'], from: ['taken', 'question', 'answered', 'done'], text: 'needed', what: 'the step' },
+	answer: { by: ['receiver'], from: ['taken', 'answered'], to: 'answered', text: 'needed', what: 'the answer and its proof' },
 	done: { by: ['asker'], from: ['answered'], to: 'done', text: 'optional' },
 	drop: { by: ['asker', 'receiver', 'operator'], from: LIVE, to: 'dropped', text: 'needed', what: 'why it is dropped' },
 	release: { by: ['operator'], from: LIVE, text: 'none' },
 };
+
+/** `taken, question or answered`. */
+const eitherOf = (words: readonly string[]): string => words.join(', ').replace(/, ([^,]*)$/, ' or $1');
 
 const SIDE_NAMES: Record<Side, string> = { asker: 'the asking Agent', receiver: 'the receiving Agent', operator: 'the Operator' };
 
@@ -232,7 +238,7 @@ export interface Act {
 export function applyVerb(thread: Thread, verb: Exclude<Verb, 'request'>, act: Act): Thread {
 	const rule = RULES[verb];
 	if (!rule.by.includes(act.side)) throw new KalfaError(`only ${rule.by.map((s) => SIDE_NAMES[s]).join(' or ')} may ${verb} '${thread.id}'`);
-	if (!rule.from.includes(thread.status)) throw new KalfaError(`'${thread.id}' is ${thread.status}; ${verb} needs it ${rule.from.join(' or ')}`);
+	if (!rule.from.includes(thread.status)) throw new KalfaError(`'${thread.id}' is ${thread.status}; ${verb} needs it ${eitherOf(rule.from)}`);
 	if (verb === 'release' && !thread.waits) throw new KalfaError(`'${thread.id}' does not wait for the Operator`);
 	if (thread.waits && verb !== 'release' && verb !== 'drop') throw new KalfaError(`'${thread.id}' waits for the Operator (hop ${thread.hops} of a chain); only the Operator releases it, or a side drops it`);
 	const text = act.text?.trim() || undefined;

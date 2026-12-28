@@ -80,7 +80,8 @@ Agent, in a request session started for it.
    request session may share: check the checkout before a change there.
 5. Note each step in the thread: `kalfa agents request note <id>` with the step on
    stdin (what you found, the worker you started, what waits for the
-   Operator). A note nudges no one; the asker and booster read it there.
+   Operator). A note nudges no one; the asker and booster read it there. A
+   step that comes after the answer goes there too, also once the thread is done.
 6. Do the work under this Agent's own rules: a step that needs the Operator's
    yes (infrastructure, payments, secrets, a push or a merge) still waits for
    it. Note that it waits, and tell the Operator.
@@ -88,7 +89,9 @@ Agent, in a request session started for it.
    its proof on stdin (the merged commit, the live object, the command and its
    output). When the proof waits for CI, start the wait as a background command
    whose end wakes the session (the skill `wait-for-ci`, where there is one),
-   end the turn, and answer after the merge.
+   end the turn, and answer after the merge. When the answer turns out wrong, or
+   more of the work is done, answer again: until the thread is done, that nudges
+   the asker as the first answer did.
 
 Work that is not this Agent's: drop it with the owner's name,
 `kalfa agents request drop <id> "<why; whose it is>"`.
@@ -118,7 +121,10 @@ Operator talks to).
 Read the result (`kalfa agents request show <id>`, and the Task's Handoff), check its
 proof yourself, then answer the thread with that proof. When its Done when did
 not hold, start another worker for what is left, ask the asker, or drop the
-thread with the reason.
+thread with the reason. When the thread is answered already, the prompt says so:
+answer again only where the result changes the answer or adds to it. In a done
+thread the result is noted too, and it goes to the Agent's main session, since
+the thread has no session any more.
 
 ## Check
 

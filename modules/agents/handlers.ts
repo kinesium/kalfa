@@ -145,25 +145,37 @@ interface Report extends HandlerResult {
 	reported: boolean;
 }
 
-/** Notes the result in the thread the Task does the work of, and nudges the thread's own session. */
-function reportInThread(id: string, { record, root, agent, homes, context, host }: Closing): Report {
+/**
+ * Notes the result in the thread the Task does the work of, and nudges the
+ * thread's own session. A done thread has none any more, so its result goes to
+ * the Agent's main session.
+ */
+function reportInThread(id: string, closing: Closing): Report {
+	const { record, root, agent, homes, context, host } = closing;
 	try {
 		const thread = readThread(homes, id);
 		if (agent !== thread.to) {
 			return { reported: false, notice: `kalfa agents: Task ${record.id} does the work of '${id}', which Agent ${thread.to} received; this session is ${agent ? `Agent ${agent}'s` : 'no Agent\'s'}, so its close is not reported there` };
 		}
 		const next = noteStep(thread.home, id, { by: agent, at: new Date().toISOString(), text: closeNote(record, root) }, `Task ${record.id} closed`);
+		const noted = `Task ${record.id}'s close is noted in request thread ${id}.`;
+		if (next.status === 'done') {
+			const report = reportToSession(undefined, closing) ?? { reported: true };
+			return { ...report, context: [noted, report.context].filter(Boolean).join('\n') };
+		}
 		const deliveries = deliverAll([closeNudge(next, record, root)], { host, agents: readRegistries(homes), env: context.env });
 		const { lines } = recordDeliveries(next, deliveries, false, new Date().toISOString());
-		return { reported: true, context: [`Task ${record.id}'s close is noted in request thread ${id}.`, ...lines].join('\n') };
+		// A thread still in work is found without the nudge; in an answered one the receiver has no next step to look for.
+		const reported = next.status !== 'answered' || deliveries.some((d) => d.how !== 'none');
+		return { reported, context: [noted, ...lines].join('\n') };
 	} catch (error) {
 		if (!(error instanceof KalfaError)) throw error;
 		return { reported: false, notice: `kalfa agents: the close of Task ${record.id} is not noted in request thread ${id}: ${error.message}` };
 	}
 }
 
-/** Brings the result to the session that started the Task's worker or orchestrator; a session that closes the Task itself needs no report. */
-function reportToStarter(starter: HostSession, { record, root, agent, context, host }: Closing): Report | undefined {
+/** Brings the result to the session that started the Task's worker or orchestrator, or with none to the Agent's main session; a session that closes the Task itself needs no report. */
+function reportToSession(starter: HostSession | undefined, { record, root, agent, context, host }: Closing): Report | undefined {
 	if (!agent || sameSession(hostSessionOf(context.env), starter)) return undefined;
 	const result = reportResult(record, starter, agent, root, host, context.env);
 	if (!result) return undefined;
@@ -190,7 +202,7 @@ export const taskCloseHandler = (hostOf: HostOf) => (event: CoreEvent, context: 
 	if (!thread && !starter) return undefined;
 	const { agent, place } = sessionContext(context.env, context.project);
 	const closing: Closing = { record, root, agent: agent?.agent.name, homes: place.reads, context, host: hostOf(context.env) };
-	const report = thread ? reportInThread(thread, closing) : reportToStarter(starter!, closing);
+	const report = thread ? reportInThread(thread, closing) : reportToSession(starter, closing);
 	if (!report) return undefined;
 	const { reported, ...result } = report;
 	const role = agent?.role;

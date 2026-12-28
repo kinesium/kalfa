@@ -24,9 +24,9 @@ import { KalfaError } from '../../src/core/errors.ts';
 import { type HostSession, isElsewhere, sessionHere, sessionWords } from '../../src/core/host-session.ts';
 import { withHomeLock } from '../../src/core/memory/home-lock.ts';
 import { oneLine } from '../../src/core/one-line.ts';
-import { waitsElsewhere } from './elsewhere.ts';
+import { nextSide, waitsElsewhere } from './elsewhere.ts';
 import { isActor, leaveFor, liveSession, receiverOf, takesPrompts } from './results.ts';
-import { readThread, type SessionRef, type Thread, type Verb, writeThread } from './threads.ts';
+import { isLive, readThread, type SessionRef, type Thread, type Verb, writeThread } from './threads.ts';
 
 /** How long a receiver may leave its thread untaken before `kalfa agents request nudge` sends again. */
 export const RENUDGE_MS = 5 * 60_000;
@@ -45,6 +45,8 @@ export interface Nudge {
 	sessions: (SessionRef | undefined)[];
 	/** Whether a new request session starts when none of them lives. */
 	start: boolean;
+	/** Whether the session start of its Agent lists the thread: the next step is this side's. */
+	listed: boolean;
 	/** It asks the receiver to take the thread, so a new session for it starts on the machine in use alone. */
 	take?: boolean;
 	text: string;
@@ -57,6 +59,7 @@ export const nudgeTo = (thread: Thread, side: NudgeSide, text: string, start = t
 	side,
 	sessions: side === 'asker' ? [thread.from.session, thread.sessions?.asker] : [thread.taker, thread.sessions?.receiver],
 	start,
+	listed: isLive(thread) && nextSide(thread) === side,
 	text,
 });
 
@@ -123,8 +126,6 @@ export interface DeliveryDeps {
 type Reached = { agent: string; side: NudgeSide; how: 'session'; id: string } | { agent: string; side: NudgeSide; how: 'started'; session: HostSession };
 export type Delivery = Reached | { agent: string; side: NudgeSide; how: 'none'; why: string };
 
-const LISTED = 'its session start lists the thread';
-
 /** Why nothing is started or typed here for a side that the session `ref`, of another machine, holds. */
 const heldThere = (ref: SessionRef): string => `${sessionWords(ref)} holds its side of the thread, which goes on there`;
 
@@ -132,7 +133,8 @@ const heldThere = (ref: SessionRef): string => `${sessionWords(ref)} holds its s
 export function deliver(nudge: Nudge, { host, agents, env }: DeliveryDeps): Delivery {
 	const { agent: name, side, text } = nudge;
 	const none = (why: string): Delivery => ({ agent: name, side, how: 'none', why });
-	if (!host) return none(`no session host with Agents (booster) on this machine; ${LISTED}`);
+	const kept = nudge.listed ? 'its session start lists the thread' : 'the thread holds it';
+	if (!host) return none(`no session host with Agents (booster) on this machine; ${kept}`);
 	const live = host.sessions();
 	const own = nudge.sessions.map((ref) => liveSession(live, host, ref, env)).find((session) => session && takesPrompts(session, env));
 	if (own) {
@@ -146,9 +148,9 @@ export function deliver(nudge: Nudge, { host, agents, env }: DeliveryDeps): Deli
 	if (waits) return none(waits);
 	const agent = agentNamed(agents, name, nudge.home);
 	if (!agent) return none(`no Agent ${name} in the registry`);
-	if (!agent.store) return none(`Agent ${name} has no store to start a request session in; ${LISTED}`);
+	if (!agent.store) return none(`Agent ${name} has no store to start a request session in; ${kept}`);
 	const dir = host.folderOf(agent.store);
-	if (!dir) return none(`its store ${agent.store} is not in ${host.name}'s Project list; ${LISTED}`);
+	if (!dir) return none(`its store ${agent.store} is not in ${host.name}'s Project list; ${kept}`);
 	return { agent: name, side, how: 'started', session: sessionHere(host.name, host.start(dir, name, 'request', text), env) };
 }
 
