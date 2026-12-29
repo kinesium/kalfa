@@ -1,7 +1,8 @@
 // `kalfa setup build`: writes the files of the Modules that `kalfa.yaml` turns on, and
 // the rules of the project layer from its Rule pack, for every harness whose
 // Adapter has a project layout. The skills of the machine's own Modules are in
-// the user's folder of the harness (install.ts), so they are not in it. It writes no other layer's rules: those of an
+// the user's folder of the harness (install.ts), so they are not in it, and what
+// that folder has is not written a second time. It writes no other layer's rules: those of an
 // Agent the session host names for a folder it does not own (ADR 0005) load from
 // that session's report, and so do the rules that name a machine (ADR 0004).
 // What an earlier build wrote and this one does not plan
@@ -12,6 +13,7 @@ import { KalfaError } from '../../core/errors.ts';
 import { layerTitle } from '../../core/memory/home.ts';
 import { projectLayer } from '../../core/memory/homes.ts';
 import type { ModuleDirs } from '../../core/module-dirs.ts';
+import { readInstallState } from '../../core/install.ts';
 import { isModuleOn, listNotice, projectList, withRequired } from '../../core/listed-modules.ts';
 import { currentNames } from '../../core/module-names.ts';
 import { loadModuleSource, type ModuleSource } from '../../core/module-source.ts';
@@ -79,6 +81,7 @@ export function buildProject(
 	const machine = loadSettings(env);
 	const sources = withRequired(currentNames(project.file.modules), registry).map((name) => loadModuleSource(moduleDirs, name));
 	const previous = readBuildState(project.root);
+	const installed = readInstallState(env);
 	const report: string[] = [];
 	const { skills, pins } = composeSkills(sources, cacheRoot(env), previous, options.offline ?? false, report);
 	let changes = report.length;
@@ -91,7 +94,7 @@ export function buildProject(
 		if (!adapter.project) continue;
 		const layout = adapter.project.rules;
 		const rules = layout && { owner: layerTitle(layer), planned: planProjectFiles(layer, pack, layout, adapter.capabilities) };
-		const planned = planHarness(sources, adapter.project, (source) => skills.get(source.name) ?? [], rules);
+		const planned = planHarness(sources, adapter.project, (source) => skills.get(source.name) ?? [], rules, new Set(installed.harnesses[adapter.name]?.links));
 		const result = applyHarness(project.root, adapter.project, planned, previous.harnesses[adapter.name], options);
 		const lines = result.report.filter((line) => !isUnchanged(line));
 		changes += lines.length;

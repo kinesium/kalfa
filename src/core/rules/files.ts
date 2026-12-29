@@ -11,14 +11,14 @@ import { join } from 'node:path';
 import type { LayerRules, LoadedRule, RuleLayout } from '../../adapters/adapter.ts';
 import type { Capability } from '../capabilities.ts';
 import { type Layer, layerTitle } from '../memory/home.ts';
-import type { PlannedSkill } from '../skill-links.ts';
+import type { PlannedLink } from '../user-links.ts';
 import { type PackRule, packSkillDir, SKILL_FILE } from './pack.ts';
 
 export interface PlannedRules {
 	/** The Instruction files by path relative to the base folder (HOME or the repository root). */
 	files: Map<string, string>;
 	/** The skill-form rules, where the harness finds skills. */
-	skills: PlannedSkill[];
+	skills: PlannedLink[];
 	/** The rules as they load, for the session report when the files are not there. */
 	rules: LayerRules;
 }
@@ -58,7 +58,7 @@ export function loadedRules(layer: Layer, pack: readonly PackRule[], capabilitie
 export function planRuleFiles(layer: Layer, pack: readonly PackRule[], layout: RuleLayout, capabilities: ReadonlySet<Capability>): PlannedRules {
 	const { skills, ...rules } = loadedRules(layer, pack, capabilities);
 	const files = new Map(layout.files(rules).map(({ path, text }) => [path, text]));
-	return { files, skills: skills.map((rule) => ({ name: rule.id, source: packSkillDir(layer, rule.id), target: layout.skillDir(rule.id) })), rules };
+	return { files, skills: skills.map((rule) => ({ what: 'skill' as const, name: rule.id, source: packSkillDir(layer, rule.id), target: layout.skillDir(rule.id) })), rules };
 }
 
 /**

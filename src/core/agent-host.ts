@@ -4,14 +4,17 @@
 // closes a session once its turn has ended, one that finished its Task with a
 // line on what came of it. It also tells the Operator that a result waits for a
 // session (waiting-results.ts). The nudge of a request thread and the close of
-// its request sessions go through it. booster is the only such host: Herdr knows
-// no Agents, so a session in Herdr gets its threads at its session start instead.
+// its request sessions go through it. booster is one, and so is each program that
+// speaks the contract (src/contract/host.ts). Herdr knows no Agents, so a session
+// in Herdr gets its threads at its session start instead.
 import { type Role, ROLES } from './agents.ts';
 import { type BoosterExec, boosterCli, boosterProjects, boosterWithin } from './booster.ts';
 import { KalfaError } from './errors.ts';
-import type { HostName } from './host-session.ts';
+import { contractHost, hostExec } from '../contract/host.ts';
+import { type HostName, hostNameOf, hostSessionOf } from './host-session.ts';
 import { projectKey } from './memory/home.ts';
 import { onPath } from './path-lookup.ts';
+import { HOST_ENV } from './session-env.ts';
 import { resultOfPrompt } from './waiting-results.ts';
 
 /** What the agent of a session does: its turn has ended and nothing that it started runs on, it asks the Operator something, or anything else. */
@@ -179,10 +182,14 @@ export function boosterAgentHost(exec: BoosterExec = boosterCli): AgentHost {
 /** Finds the Agent host of a machine; the tests give a fake one. */
 export type HostOf = (env: NodeJS.ProcessEnv) => AgentHost | undefined;
 
-/** The Agent host of this machine: booster, when its program is on PATH. For a caller that has no time to wait for it, each question to it ends after `timeout` ms. */
+/** The Agent host of this machine: the one of this session, else booster when its program is on PATH. For a caller that has no time to wait for it, each question to it ends after `timeout` ms. */
 export const hostWithin =
 	(timeout?: number): HostOf =>
-	(env) =>
-		onPath(env, 'booster') ? boosterAgentHost(boosterWithin(timeout)) : undefined;
+	(env) => {
+		const program = env[HOST_ENV];
+		const isOther = program !== undefined && hostSessionOf(env)?.host === hostNameOf(program);
+		if (onPath(env, 'booster') && !isOther) return boosterAgentHost(boosterWithin(timeout));
+		return program ? contractHost(hostNameOf(program), hostExec(program, timeout), env) : undefined;
+	};
 
 export const agentHostOf: HostOf = hostWithin();

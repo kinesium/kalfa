@@ -61,9 +61,12 @@ woken() {
 }
 
 result_waits() {
-	[[ $event == prompt.submit && -n ${BOOSTER_SESSION_ID:-} ]] || return 1
+	[[ $event == prompt.submit ]] || return 1
+	# Its name as core/host-session.ts gives it: booster's session before that of another host.
+	local session=${BOOSTER_SESSION_ID:-${KALFA_SESSION:-}}
+	[[ -n $session ]] || return 1
 	local results=${XDG_CACHE_HOME:-$HOME/.cache}/kalfa/results file
-	for file in "$results"/*.booster-"${BOOSTER_SESSION_ID//[^A-Za-z0-9_-]/_}".*; do [[ -e $file ]] && return; done
+	for file in "$results"/*-"${session//[^A-Za-z0-9_-]/_}".*; do [[ -e $file ]] && return; done
 	[[ ${KALFA_AGENT_ROLE:-} == main && -n ${KALFA_AGENT:-} ]] || return 1
 	for file in "$results/$KALFA_AGENT".*; do [[ -e $file ]] && return; done
 	return 1

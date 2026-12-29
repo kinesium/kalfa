@@ -9,8 +9,8 @@
 // named `agent-env:<variable>`. A changed settings file
 // is backed up next to itself before kalfa writes it. The folder of the
 // Personal layer's rules is kalfa's by its name (core/rules/user-files.ts); the
-// links to its skills, and to those of the machine's Modules, are kalfa's when
-// `install.yaml` records them (core/skill-links.ts). The instruction
+// links to its skills, and to the skills and rules of the machine's Modules, are
+// kalfa's when `install.yaml` records them (core/user-links.ts). The instruction
 // file an earlier kalfa wrote with the Personal layer's index retired with
 // ADR 0003: install and uninstall remove the one `install.yaml` records.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -25,7 +25,7 @@ import { machineConfigDir } from './machine-paths.ts';
 import type { Approvals } from './module-source.ts';
 import type { PlannedRules } from './rules/files.ts';
 import { applyUserRules, removeIfEmpty } from './rules/user-files.ts';
-import { applySkillLinks, type PlannedSkill } from './skill-links.ts';
+import { applyLinks, type PlannedLink } from './user-links.ts';
 import { readVersioned, type VersionedFormat } from './versioned-file.ts';
 
 const entries = z.array(z.string()).default([]);
@@ -44,8 +44,8 @@ const harnessStateSchema = z
 		instructions: z.string().optional(),
 		/** The Personal layer's rules folder and skill links kalfa wrote, relative to HOME. */
 		rules: z.strictObject({ dir: z.string(), skills: z.array(z.string()).default([]) }).optional(),
-		/** The links to the skills of the machine's Modules, relative to HOME. */
-		skills: z.array(z.string()).optional(),
+		/** The links to the skills and the rules of the machine's Modules, relative to HOME. */
+		links: z.array(z.string()).optional(),
 		/** Before the `settings` map: the harness's own memory setting. Read, never written. */
 		'native-memory': settingStateSchema.optional(),
 	})
@@ -63,7 +63,7 @@ export type InstallState = z.infer<typeof installStateSchema>;
 /** What kalfa owns in one harness's user settings. */
 export type HarnessState = z.output<typeof harnessStateSchema>;
 
-// 2 (2026-12-29): `skills`. A state of 1 has none.
+// 2 (2026-12-29): `links`. A state of 1 has none.
 const installStateFormat: VersionedFormat<InstallState> = { name: 'install.yaml', current: 2, schema: installStateSchema, older: { 1: (state) => state } };
 
 export const installStatePath = (env: NodeJS.ProcessEnv) => join(machineConfigDir(env), 'install.yaml');
@@ -90,8 +90,8 @@ export interface UserWants {
 	sets?: (setting: OwnedSetting) => boolean;
 	/** The Personal layer's Instruction files in the Adapter's rule layout; left out, kalfa removes the ones it wrote. */
 	rules?: PlannedRules;
-	/** The skills of the machine's Modules. */
-	skills?: readonly PlannedSkill[];
+	/** The skills and the rules of the machine's Modules. */
+	links?: readonly PlannedLink[];
 	/** The machine steps' entries in the environment of the agent's commands; one kalfa set before and left out here is put back. */
 	agentEnv?: Record<string, string>;
 }
@@ -259,10 +259,10 @@ export function applyUser(home: string, user: UserFiles, want: UserWants, owned:
 	const settingsChanged = after !== before && !(existing === undefined && isDeepStrictEqual(after, {}));
 	const retired = removeRetiredInstructions(home, owned?.instructions, report, options.dryRun ?? false);
 	const rules = user.rules ? applyUserRules(home, user.rules, want.rules, owned?.rules, options.dryRun ?? false) : undefined;
-	const skills = applySkillLinks(home, want.skills ?? [], owned?.skills ?? [], options.dryRun ?? false);
-	if (!options.dryRun && !want.skills) for (const link of owned?.skills ?? []) removeIfEmpty(dirname(join(home, link)));
-	report.push(...(rules?.report ?? []), ...skills.report);
-	const changed = settingsChanged || retired || (rules?.changed ?? false) || skills.changed;
+	const links = applyLinks(home, want.links ?? [], owned?.links ?? [], options.dryRun ?? false);
+	if (!options.dryRun && !want.links) for (const link of owned?.links ?? []) removeIfEmpty(dirname(join(home, link)));
+	report.push(...(rules?.report ?? []), ...links.report);
+	const changed = settingsChanged || retired || (rules?.changed ?? false) || links.changed;
 	if (!changed) report.push('nothing to change');
 	if (settingsChanged && !options.dryRun) {
 		if (existing !== undefined) {
@@ -281,7 +281,7 @@ export function applyUser(home: string, user: UserFiles, want: UserWants, owned:
 			approvals: merged.owned,
 			...(settings.owned ? { settings: settings.owned } : {}),
 			...(rules?.owned ? { rules: rules.owned } : {}),
-			...(skills.links.length ? { skills: skills.links } : {}),
+			...(links.links.length ? { links: links.links } : {}),
 		},
 	};
 }

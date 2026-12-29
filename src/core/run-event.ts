@@ -11,6 +11,7 @@ import { KalfaError } from './errors.ts';
 import { contextText, type CoreEvent, type CoreEventName, type DispatchResult } from './events.ts';
 import { EVENT_TABLE, isTableFresh, machineEventTablePath, writeEventTable, writeMachineEventTable } from './fast-path.ts';
 import type { HomeSyncOf } from './home-sync.ts';
+import { rememberFolder } from './known-folders.ts';
 import { activeModules } from './listed-modules.ts';
 import { CORE_MODULE, type DispatchContext } from './modules.ts';
 import { PRIVATE_DIR } from './private-dir.ts';
@@ -94,6 +95,7 @@ export async function runEvent(event: CoreEvent, source: EventSource, { env, reg
 
 	const result = await dispatch(event, registry, context);
 	result.notice.unshift(...notices);
+	if (event.name === 'session.start' && project) rememberFolder(env, project.root);
 	if (writesTables) refreshEventTables(event.name === 'session.start', context, registry, result.notice);
 	checkContextSize(event.name, source, project?.root, result, env);
 	return result;

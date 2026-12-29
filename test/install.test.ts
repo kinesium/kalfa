@@ -4,9 +4,10 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { claudeAdapter } from '../src/adapters/claude/adapter.ts';
 import { claudeUser } from '../src/adapters/claude/user.ts';
+import { buildCommand } from '../src/cli/commands/build.ts';
 import { installCommand, uninstallCommand } from '../src/cli/commands/install.ts';
 import { KalfaError } from '../src/core/errors.ts';
-import { captureIo, tempRepo } from './helpers.ts';
+import { captureIo, gitRepo, tempRepo } from './helpers.ts';
 
 const modulesDir = tempRepo({
 	'guardrails/module.yaml': "schema: 2\nsummary: Hard rules\napprovals:\n  ask: ['git clean *', 'git restore *']\n",
@@ -279,13 +280,18 @@ test('an install for one harness leaves the others as they are; one that speaks 
 	await assert.rejects(run(put, home, '--harness', 'Not a name'), { name: 'UsageError' });
 });
 
-test("the skills of the machine's Modules are links in the harness's own folder, and go with the Module", async () => {
-	const dir = tempRepo({ 'planner/module.yaml': 'schema: 2\nsummary: The work\n', 'planner/skills/continue/SKILL.md': '---\nname: continue\ndescription: d\n---\n' });
+test("the skills and the rules of the machine's Modules are links in the harness's own folder, which a build does not write again, and go with the Module", async () => {
+	const dir = tempRepo({ 'planner/module.yaml': 'schema: 2\nsummary: The work\n', 'planner/skills/continue/SKILL.md': '---\nname: continue\ndescription: d\n---\n', 'planner/rules/plans.md': '---\npaths: [docs/*.md]\n---\nOne line each.\n' });
 	const home = machine(undefined, '[planner]');
 	const [put, take] = [installCommand(adapters, () => [dir], () => pkg), uninstallCommand(adapters, () => [dir])];
 	const link = join(home, '.claude/skills/continue');
 	await run(put, home);
 	assert.equal(readlinkSync(link), join(dir, 'planner/skills/continue'));
+	assert.match(readFileSync(join(home, '.claude/rules/kalfa-planner-plans.md'), 'utf8'), /^---\npaths: \[docs/);
+	const repo = gitRepo({ 'kalfa.yaml': 'schema: 1\nmodules: [planner]\n', '.gitignore': '.kalfa/\n.claude/\n' });
+	const built = captureIo(repo, { HOME: home });
+	assert.equal(await buildCommand(adapters, () => [dir]).run([], built), 0);
+	assert.match(built.stdout.join('\n'), /claude:\n  nothing to write/);
 	assert.match((await run(put, home)).out, /nothing to change/);
 	writeFileSync(join(home, '.config/kalfa/config.yaml'), machineSettings('[]'));
 	await run(put, home);

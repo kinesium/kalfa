@@ -124,7 +124,7 @@ The program is one word on the PATH, or an absolute path.
 | `sessions` | | `sessions`: each with `id`, `cwd`, and where they are known `name`, `agent`, `role`, `kind` (`agent` or `shell`), `state` (`idle`, `asking` or `working`) and `ended` |
 | `start` | `cwd`, `prompt`, `env`, and `name` and `harness` where kalfa knows them | `id` |
 | `prompt` | `id`, `text`, `when`: `ready` or `queued` | `taken`: whether the agent takes it; with `ready` and an agent that cannot take it now, `false` and `why` |
-| `close` | `id`, once its turn has ended; `result`: a line that the user should still see | |
+| `close` | `id`, once its turn has ended; `task` and `result`: what it worked on, and a line on it that the user should still see | |
 | `notify` | `text`, and where it belongs to one `session` or `agent` | |
 
 - `start` sets the variables of `env` in the new session: `KALFA_AGENT` and `KALFA_AGENT_ROLE` are among them.
@@ -157,5 +157,5 @@ A field can be added at any time, so read what you know and leave the rest.
 
 Use the environment for one session, then run `kalfa setup check <harness>`.
 It shows what the harness said it can, which events came, which did not though a Module waits for them, and what kalfa refused.
-`kalfa setup check --host <program>` asks a host for its sessions, starts one, and closes it again.
+`kalfa setup check --host <program>` asks a host for its sessions, and with `--start` it also starts one, prompts it and closes it again.
 An environment is supported once its check passes.

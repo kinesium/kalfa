@@ -85,9 +85,11 @@ export interface LayerFiles {
 /**
  * What the Modules and the project layer's rules produce for one harness.
  * `skills` gives each Module's skill bundles; a skill-form rule is copied from
- * its Rule pack like a Module's skill.
+ * its Rule pack like a Module's skill. `onMachine` are the paths below HOME that
+ * hold a Module's skill or rule for every repository of this machine, so that
+ * the harness does not load it twice.
  */
-export function planHarness(sources: ModuleSource[], project: ProjectFiles, skills: (source: ModuleSource) => SkillBundle[], rules?: LayerFiles): PlannedHarness {
+export function planHarness(sources: ModuleSource[], project: ProjectFiles, skills: (source: ModuleSource) => SkillBundle[], rules?: LayerFiles, onMachine: ReadonlySet<string> = new Set()): PlannedHarness {
 	const files = new Map<string, Buffer>();
 	const owner = new Map<string, string>();
 	const add = (path: string, content: Buffer, module: string) => {
@@ -99,11 +101,12 @@ export function planHarness(sources: ModuleSource[], project: ProjectFiles, skil
 	for (const source of sources) {
 		const module = `the Module ${source.name}`;
 		for (const skill of skills(source)) {
+			if (onMachine.has(project.skillDir(skill.name))) continue;
 			for (const [path, content] of skill.files) add(`${project.skillDir(skill.name)}/${path}`, content, module);
 		}
 		for (const rule of source.rules) {
 			const { path, text } = project.rule(source.name, rule);
-			add(path, Buffer.from(text), module);
+			if (!onMachine.has(path)) add(path, Buffer.from(text), module);
 		}
 	}
 	if (rules) {

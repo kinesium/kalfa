@@ -27,7 +27,7 @@ export function printJson(io: Io, document: Record<string, unknown>): void {
 
 /** A session in its host, as a request thread or a Task Record names it. */
 export interface HostSessionJson {
-	host: 'booster' | 'herdr';
+	host: string;
 	id: string;
 	/** The machine it runs on, whose host alone knows its id; absent in a name from before 2026-12-13, which is this machine's. */
 	machine?: string;

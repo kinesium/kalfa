@@ -12,7 +12,7 @@ import type { Capability } from '../capabilities.ts';
 import { machineName } from '../machine-name.ts';
 import { commonPersonalLayer } from '../memory/homes.ts';
 import { holdsHere } from '../memory/on-machine.ts';
-import { applySkillLinks } from '../skill-links.ts';
+import { applyLinks } from '../user-links.ts';
 import { type PlannedRules, planRuleFiles } from './files.ts';
 import { scanPack } from './pack.ts';
 
@@ -69,7 +69,7 @@ export function applyUserRules(home: string, layout: RuleLayout, planned: Planne
 		for (const path of removals) rmSync(join(home, path));
 		for (const d of dirs) removeEmptyDirs(home, d);
 	}
-	const skills = applySkillLinks(home, planned?.skills ?? [], owned?.skills ?? [], dryRun);
+	const skills = applyLinks(home, planned?.skills ?? [], owned?.skills ?? [], dryRun);
 	// A parent folder kalfa's files were the last thing in goes too; one with the Operator's files stays.
 	if (!dryRun && !planned) for (const path of [...dirs, ...(owned?.skills ?? [])]) removeIfEmpty(dirname(join(home, path)));
 	return { report: [...report, ...skills.report], changed: writes.length + removals.length > 0 || skills.changed, owned: planned ? { dir, skills: skills.links } : undefined };

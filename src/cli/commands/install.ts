@@ -29,7 +29,7 @@ import { FolderModules, type Registry } from '../../core/registry.ts';
 import type { PlannedRules } from '../../core/rules/files.ts';
 import { planUserRules } from '../../core/rules/user-files.ts';
 import { loadSettings } from '../../core/settings.ts';
-import type { PlannedSkill } from '../../core/skill-links.ts';
+import type { PlannedLink } from '../../core/user-links.ts';
 import { type Command, parseCommandArgs, UsageError } from '../command.ts';
 import type { Io } from '../io.ts';
 import { say } from '../output.ts';
@@ -83,7 +83,7 @@ export function installWants(env: NodeJS.ProcessEnv, { sources, steps }: Machine
 	const agentEnv = Object.assign({}, ...sources.map((source) => steps.get(source.name)?.agentEnv?.({ env, moduleDir: source.dir, dryRun: true }) ?? {})) as Record<string, string>;
 	return (adapter) => ({
 		...(isOn('rules') && userRules(env, adapter)),
-		skills: userSkills(env, adapter, sources),
+		links: userLinks(env, adapter, sources),
 		hook: (event) => `${shim} ${adapter.name} ${event}`,
 		...(READS_LIMITS.some(isOn) && { tap: quote([built(join(packageRoot, 'dist', 'adapters', adapter.name, 'status-tap'))]) }),
 		approvals: planApprovals(sources, adapter.user!.approvals),
@@ -101,11 +101,15 @@ function userRules(env: NodeJS.ProcessEnv, adapter: Adapter): { rules?: PlannedR
 	return { rules };
 }
 
-/** The skills of the Modules, where the harness finds skills in a folder of the user. */
-function userSkills(env: NodeJS.ProcessEnv, adapter: Adapter, sources: readonly ModuleSource[]): PlannedSkill[] {
-	const layout = adapter.user?.rules;
-	if (!layout || !adapter.capabilities.has('skills')) return [];
-	return sources.flatMap((source) => skillFolders(source, env)).map(({ name, dir }) => ({ name, source: dir, target: layout.skillDir(name) }));
+/** The skills and the rules of the Modules, where the harness finds them in a folder of the user. */
+function userLinks(env: NodeJS.ProcessEnv, { user, project, capabilities }: Adapter, sources: readonly ModuleSource[]): PlannedLink[] {
+	const skills = capabilities.has('skills') && user?.rules ? sources.flatMap((source) => skillFolders(source, env)) : [];
+	const rules = capabilities.has('instruction-file') && project ? sources.flatMap((source) => source.rules.map((rule) => ({ source, rule }))) : [];
+	return [
+		...skills.map(({ name, dir }): PlannedLink => ({ what: 'skill', name, source: dir, target: user!.rules!.skillDir(name) })),
+		// A rule of a Module has the form that these harnesses read, and its path below a repository is the one below HOME.
+		...rules.map(({ source, rule }): PlannedLink => ({ what: 'rule', name: rule.name, source: join(source.dir, 'rules', `${rule.name}.md`), target: project!.rule(source.name, rule).path })),
+	];
 }
 
 /** The changes `kalfa setup install` would make in each harness's user settings, without writing them. */

@@ -2,13 +2,15 @@
 // kalfa for its resources and hands in its events, and the extension for pi does
 // so with a pi that this test stands in for.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import pi from '../integrations/pi/kalfa.ts';
 import { main } from '../src/cli/main.ts';
 import { typedMark } from '../src/core/typed-prompt.ts';
 import { toJavaScript } from '../src/contract/pattern.ts';
+import { agentHostOf } from '../src/core/agent-host.ts';
+import { hostSessionOf } from '../src/core/host-session.ts';
 import { kalfaModules, ownModule } from './fakes.ts';
 import { captureIo, gitRepo, tempDir } from './helpers.ts';
 
@@ -146,4 +148,53 @@ test('the extension for pi loads what is on, keeps the report in the system prom
 		for (const name of Object.keys(process.env)) if (!(name in before)) delete process.env[name];
 		Object.assign(process.env, before);
 	}
+});
+
+/** A host program that keeps its sessions in a file, and writes down what it was asked. */
+function hostProgram(): { program: string; asked: () => { verb: string; document: Record<string, unknown> }[] } {
+	const dir = tempDir();
+	const program = join(dir, 'Lagoon.sh');
+	writeFileSync(join(dir, 'sessions.json'), '[]');
+	writeFileSync(
+		join(dir, 'host.mjs'),
+		`import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+const [, verb] = process.argv.slice(2);
+const document = JSON.parse(readFileSync(0, 'utf8'));
+appendFileSync('${dir}/asked', JSON.stringify({ verb, document }) + '\\n');
+const sessions = JSON.parse(readFileSync('${dir}/sessions.json', 'utf8'));
+const save = (all) => writeFileSync('${dir}/sessions.json', JSON.stringify(all));
+const answers = {
+	sessions: () => ({ sessions }),
+	start: ({ cwd, env }) => (save([...sessions, { id: 'n1', cwd, agent: env.KALFA_AGENT, role: env.KALFA_AGENT_ROLE, state: 'working', more: 1 }]), { id: 'n1' }),
+	prompt: ({ when }) => (when === 'ready' ? { taken: false, why: 'it works on something' } : { taken: true }),
+	close: ({ id }) => (save(sessions.filter((each) => each.id !== id)), {}),
+	notify: () => ({ error: 'nobody is there' }),
+};
+console.log(JSON.stringify(answers[verb](document)));
+`,
+	);
+	writeFileSync(program, `#!/bin/sh\nexec "${process.execPath}" "${dir}/host.mjs" "$@"\n`, { mode: 0o755 });
+	return { program, asked: () => readFileSync(join(dir, 'asked'), 'utf8').trim().split('\n').map((line) => JSON.parse(line)) };
+}
+
+test('a host that answers the five verbs is the host of its sessions, and booster stays that of its own', async () => {
+	const { kalfa, cwd } = machine();
+	const { program, asked } = hostProgram();
+	const inHost = { KALFA_HOST: program, KALFA_SESSION: 's 7', PATH: tempDir(), KALFA_HARNESS: 'reef' };
+	assert.deepEqual([hostSessionOf(inHost)?.host, hostSessionOf(inHost)?.id, hostSessionOf({ ...inHost, BOOSTER_SESSION_ID: 'b', BOOSTER_SOCKET: '/s' })?.host], ['lagoon', 's 7', 'booster']);
+	const host = agentHostOf(inHost)!;
+	assert.equal(host.start('/work', 'infra', 'worker', 'Do it'), 'n1');
+	assert.deepEqual(asked()[0], { verb: 'start', document: { protocol: 1, cwd: '/work', prompt: 'Do it', name: 'infra', harness: 'reef', env: { KALFA_AGENT: 'infra', KALFA_AGENT_ROLE: 'worker' } } });
+	assert.deepEqual(host.sessions(), [{ id: 'n1', dir: '/work', agent: 'infra', role: 'worker', shell: false, doing: 'working' }]);
+	assert.equal(host.promptIfReady('n1', 'x'), 'it works on something');
+	host.prompt('n1', 'x');
+	host.closeFinished('n1', 'wall', 'It stands');
+	assert.deepEqual(asked().at(-1)!.document, { protocol: 1, id: 'n1', task: 'wall', result: 'It stands' });
+	assert.throws(() => host.resultWaits('infra', undefined, 'x'), /lagoon notify: nobody is there/);
+
+	const check = await kalfa(['setup', 'check', '--host', program, '--start']);
+	assert.equal(check.code, 1);
+	assert.match(check.out, /ok +sessions +0 live\nok +start +session n1\nok +sessions +the new session is listed\nok +prompt [^]*problem +notify [^]*ok +close/);
+	assert.equal((await kalfa(['setup', 'check', '--host', program])).code, 0);
+	assert.match((await kalfa(['setup', 'check', '--host', join(cwd, 'none')])).out, /problem +sessions +none sessions: /);
 });

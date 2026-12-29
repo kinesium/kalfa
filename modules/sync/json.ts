@@ -4,7 +4,7 @@
 /** A session in work on one of the Operator's machines. */
 export interface WorkSessionJson {
 	role: 'worker' | 'request' | 'orchestrator';
-	host: 'booster' | 'herdr';
+	host: string;
 	/** The host's id of the session, on its own machine. */
 	id: string;
 	/** The project key of the repository it works in. */

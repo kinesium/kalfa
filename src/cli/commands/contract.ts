@@ -1,7 +1,7 @@
 // The commands of the contract (ADR 0008, docs/contract.md): a harness asks
 // kalfa with one JSON document on stdin and gets one on stdout, and `check` says
 // how a harness or a session host keeps to it.
-import { checkHarness, type HarnessCheck } from '../../contract/check.ts';
+import { checkHarness, checkHost, type HarnessCheck } from '../../contract/check.ts';
 import { DUTIES } from '../../core/capabilities.ts';
 import { PROTOCOL } from '../../contract/documents.ts';
 import { answerEvent } from '../../contract/event.ts';
@@ -75,13 +75,20 @@ function printCheck(io: Io, { name, known, lines, lost, passes }: HarnessCheck):
 export const checkCommand = (registry: Registry): Command => ({
 	name: 'check',
 	audience: 'agent',
-	summary: 'How a harness keeps to the contract, from what it asked here',
-	usage: '[<harness>] [--json]',
-	about: 'For whoever writes a harness: use it for one session, then see which events came, which did not though a Module waits for them, and what kalfa refused. docs/contract.md says what to send.',
+	summary: 'How a harness or a session host keeps to the contract',
+	usage: ['[<harness>] [--json]', '--host <program> [--start] [--json]'],
+	about: 'For whoever writes one (docs/contract.md). Use a harness for one session: then this shows which events came, which did not though a Module waits for them, and what kalfa refused. A host is asked for its sessions.',
+	options: [['--start', 'the host also starts a session in this folder, which is closed again']],
 	async run(args, io) {
-		const { values, positionals } = parseCommandArgs(args, jsonOption, true);
+		const { values, positionals } = parseCommandArgs(args, { ...jsonOption, host: { type: 'string' }, start: { type: 'boolean' } }, true);
 		const [name, ...more] = positionals;
-		if (more.length) throw new UsageError('give one harness, or none for all of them');
+		if (more.length || (values.host && name)) throw new UsageError('give one harness, or none for all of them, or a host with --host');
+		if (values.host) {
+			const { host, lines, passes } = checkHost(values.host, { start: values.start ?? false, cwd: io.cwd }, io.env);
+			if (values.json) printJson(io, { host, lines, passes });
+			else printList(io, { title: ['Contract', host, passes ? 'it passes' : 'something is wrong'], groups: [{ items: lines.map(({ verb, problem, said }): Item => ({ state: problem ? 'problem' : 'ok', id: verb, text: problem ?? said })) }] });
+			return passes ? 0 : 1;
+		}
 		const names = name === undefined ? knownHarnesses(io.env) : [name];
 		const checks = names.map((each) => checkHarness(each, io.env, registry)).filter((check) => check !== undefined);
 		if (name !== undefined && !checks.length) throw new KalfaError(`${name} has asked kalfa nothing on this machine`);
