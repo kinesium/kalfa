@@ -8,6 +8,7 @@ needs:
 commands:
   allow:
     - kalfa agents list*
+    - kalfa agents find *
     - kalfa agents request list*
     - kalfa agents request show *
     - kalfa agents request new *
