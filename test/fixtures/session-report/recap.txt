@@ -44,6 +44,8 @@ Open Plans in this repository (kalfa planner plan list):
 - Lighthouse (active, 1 of 2 steps done; docs/b.md)
   Next: Build the lighthouse and everything that goes with it, up to the last detail.
 
+The short id of this session is v3u5. The Operator can refer to it by that, and any agent finds it with kalfa agents find v3u5.
+
 == the Operator sees
 
 kalfa: Recap after 4 days away · memory: 1 rule, 1 index line · 2 open Plans

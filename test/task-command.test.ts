@@ -10,7 +10,9 @@ import { readLine, recentLines, writeLine } from '../src/core/line-of-work.ts';
 import { CHECKPOINTS_KEPT, lastCheckpoint, writeCheckpoint } from '../src/core/checkpoint.ts';
 import { registryPath } from '../src/core/agents.ts';
 import { dispatch } from '../src/core/dispatcher.ts';
+import { projectKey } from '../src/core/memory/home.ts';
 import { memoryHome } from '../src/core/memory/homes.ts';
+import { taskShortId } from '../src/core/short-id.ts';
 import { COMPACT_FOCUS_MAX, compactFocus } from '../src/core/task-record.ts';
 import { taskStore } from '../src/core/task-store.ts';
 import { wakePath } from '../src/core/wake.ts';
@@ -189,7 +191,8 @@ test('a second start on the same branch is refused, --task names another', async
 	assert.equal(await task.run(['start', '--done-when', 'it works', 'two', '--task', 'side/quest'], captureIo(root, env)), 0);
 	const io = captureIo(root, env);
 	await task.run(['list'], io);
-	assert.deepEqual(io.stdout, ['feat-monitoring  open  0 Section(s)  one', 'side-quest  open  0 Section(s)  two']);
+	const key = projectKey(root);
+	assert.deepEqual(io.stdout, [`feat-monitoring  ${taskShortId(key, 'feat-monitoring')}  open  0 Section(s)  one`, `side-quest  ${taskShortId(key, 'side-quest')}  open  0 Section(s)  two`]);
 });
 
 test('--plan must name a Plan page from the repository root', async () => {
@@ -445,7 +448,7 @@ test('the compact focus stays under its limit with texts of 5,000 characters, an
 	putRecord(root, { id: 'long-goal', header, sections: [] }, env);
 	const io = captureIo(root, env);
 	await task.run(['list'], io);
-	assert.match(io.stdout.join('\n'), /^long-goal {2}open {2}0 Section\(s\) {2}The goal, .{150,240}…$/m);
+	assert.match(io.stdout.join('\n'), /^long-goal {2}\w{4} {2}open {2}0 Section\(s\) {2}The goal, .{150,240}…$/m);
 });
 
 test('after a compaction the summary is the Task\'s newest Checkpoint; only the newest few are kept', async () => {

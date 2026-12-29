@@ -23,6 +23,8 @@ Open Tasks in this repository (a text that ends in … is cut; kalfa planner tas
 - … and 1 more open (kalfa planner task list)
 Record each closed Section with `kalfa planner section close "<title>"` (parts on stdin); close the Task with `kalfa planner task close` once its Done when line holds.
 
+The short id of this session is v3u5. The Operator can refer to it by that, and any agent finds it with kalfa agents find v3u5.
+
 == the Operator sees
 
 kalfa: memory: 1 rule, 0 index lines, 1 Stored · 2 open Plans · Task feat-harbour open on this branch (after /clear, "continue" loads its Handoff) · 4 other open Tasks

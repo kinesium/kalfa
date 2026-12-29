@@ -51,7 +51,7 @@ test('it starts in the main checkout with no branch and no worktree; its Task na
 	const before = stateOf(repo.main);
 	const { out, error } = await worker(infra, main, args(), host);
 	assert.equal(error, undefined);
-	assert.match(out, /^Task why-slow started: .*why-slow\.md\nStarted worker session new3 of Agent infra in .*\/proj on Task why-slow\.\nIts Task close tells this session the result, as a later prompt: do not wait in this turn\.$/);
+	assert.match(out, /^Task why-slow started: .*why-slow\.md\nStarted worker session new3 of Agent infra in .*\/proj on Task why-slow\.\nIts short id is \w{4}: name the session to the Operator by its name and this id\.\nIts Task close tells this session the result, as a later prompt: do not wait in this turn\.$/);
 	assert.deepEqual(calls, [['start', repo.main, 'infra', 'worker', namedWorkerPrompt('infra', { starter: named('i1') }, 'why-slow')]]);
 	const [prompt] = promptsOf(calls);
 	assert.ok(isAgentPrompt(prompt!) && !prompt!.includes('\n'), 'the host types it, and the idle guard lets it pass');

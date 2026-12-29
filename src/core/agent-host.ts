@@ -22,6 +22,8 @@ export interface HostAgentSession {
 	/** The host's id of the session. */
 	id: string;
 	dir: string;
+	/** The name that the host shows. */
+	name?: string;
 	/** The Agent and role the session was started with; none for a session started without. */
 	agent?: string;
 	role?: Role;
@@ -69,6 +71,8 @@ const isRole = (value: unknown): value is Role => ROLES.some((role) => role === 
 interface BoosterSession {
 	id?: unknown;
 	dir?: unknown;
+	title?: unknown;
+	workName?: unknown;
 	kind?: unknown;
 	kalfaAgent?: unknown;
 	kalfaRole?: unknown;
@@ -84,10 +88,11 @@ function doingOf({ status }: BoosterSession): Doing | undefined {
 }
 
 function sessionOf(session: BoosterSession): HostAgentSession[] {
-	const { id, dir, kind, kalfaAgent: agent, kalfaRole: role, stopped } = session;
+	const { id, dir, title, workName, kind, kalfaAgent: agent, kalfaRole: role, stopped } = session;
 	if (typeof id !== 'string' || typeof dir !== 'string') return [];
 	const doing = doingOf(session);
-	return [{ id, dir, agent: typeof agent === 'string' && agent ? agent : undefined, role: isRole(role) ? role : undefined, shell: kind === 'shell', ...(doing && { doing }), ...(stopped ? { ended: true } : {}) }];
+	const name = [workName, title].find((each) => typeof each === 'string' && !!each.trim()) as string | undefined;
+	return [{ id, dir, ...(name && { name }), agent: typeof agent === 'string' && agent ? agent : undefined, role: isRole(role) ? role : undefined, shell: kind === 'shell', ...(doing && { doing }), ...(stopped ? { ended: true } : {}) }];
 }
 
 /** booster's status for a wrong command line, also for a command it does not know; its whole usage text is on stderr then. */

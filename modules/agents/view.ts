@@ -3,6 +3,7 @@
 // and its JSON for other programs.
 import type { RequestDetailJson, RequestJson } from '../../src/cli/json.ts';
 import type { Detail, Item } from '../../src/cli/output.ts';
+import { requestShortIds } from '../../src/core/short-id.ts';
 import { elsewhereWords } from './elsewhere.ts';
 import type { Thread } from './threads.ts';
 
@@ -19,10 +20,11 @@ export function threadLine(t: Thread, env: NodeJS.ProcessEnv): string {
 /** A thread in the list. */
 export function threadItem(t: Thread, env: NodeJS.ProcessEnv): Item {
 	const elsewhere = elsewhereWords(t, env);
+	const { asker, receiver } = requestShortIds(t.id);
 	return {
 		state: t.waits ? 'waits' : t.status,
 		id: t.id,
-		facts: [`${t.from.agent} → ${t.to}`],
+		facts: [`${t.from.agent} ${asker} → ${t.to} ${receiver}`],
 		text: t.summary,
 		more: [...(t.waits ? [['yours', `kalfa agents request release ${t.id}, since it is hop ${t.hops} of a chain`] as const] : []), ...(elsewhere ? [['where', elsewhere] as const] : [])],
 	};
@@ -33,8 +35,8 @@ export const threadDetail = (t: Thread): Detail => ({
 	title: `${t.id} · ${t.summary}`,
 	facts: [
 		['status', t.status],
-		['from', t.from.agent],
-		['to', t.to],
+		['from', `${t.from.agent}, short id ${requestShortIds(t.id).asker}`],
+		['to', `${t.to}, short id ${requestShortIds(t.id).receiver}`],
 		['hop', t.hops > 1 || t.parent ? `${t.hops}${t.parent ? `, it serves ${t.parent}` : ''}` : undefined],
 		['created', t.created],
 		['waits', t.waits && waitLine(t)],
@@ -46,6 +48,7 @@ export function requestJson(t: Thread): RequestJson {
 	const { verb, by, at } = t.messages.at(-1)!;
 	return {
 		id: t.id,
+		shortIds: requestShortIds(t.id),
 		summary: t.summary,
 		from: t.from,
 		to: t.to,

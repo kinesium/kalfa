@@ -20,6 +20,7 @@ import type { Conflict } from '../core/planner/note-store.ts';
 import type { ModuleEntry } from '../core/module-catalog.ts';
 import type { ModuleSwitch } from '../core/modules.ts';
 import { openAnywhere, type Plan, type PlanPart, type PlanStatus, type PlanStep, type Progress, progressOf, type StepState } from '../core/plans.ts';
+import { taskShortId } from '../core/short-id.ts';
 import { nextLine, type Parts, type TaskRecord } from '../core/task-record.ts';
 import { lastWrite } from '../core/task-store.ts';
 import type { WorkKind } from '../core/work-kind.ts';
@@ -44,6 +45,7 @@ export interface PartJson {
 /** `kalfa planner task list --json`: `{ schema, tasks: TaskJson[] }`. */
 export interface TaskJson {
 	id: string;
+	shortId: string;
 	goal: string;
 	status: 'open' | 'closed';
 	branch?: string;
@@ -438,6 +440,7 @@ export interface RequestMessageJson {
 /** `kalfa agents request list --json`: `{ schema, requests: RequestJson[], problems: string[] }` (ADR 0005). */
 export interface RequestJson {
 	id: string;
+	shortIds: { asker: string; receiver: string };
 	summary: string;
 	from: { agent: string; session?: HostSessionJson };
 	to: string;
@@ -461,6 +464,34 @@ export interface RequestJson {
 /** `kalfa agents request show --json`: `{ schema, request: RequestDetailJson }`. */
 export interface RequestDetailJson extends RequestJson {
 	messages: RequestMessageJson[];
+}
+
+/** `kalfa agents find <short id> --json`: `{ schema, shortId, found: FoundJson[], problems: string[] }`, the open work first; more than one is a clash of two ids, and the Operator says which one is meant. */
+export interface FoundJson {
+	/** `task`: the Task that a session has as its own, which no other session gave to it. */
+	kind: 'worker' | 'orchestrator' | 'task' | 'request';
+	open: boolean;
+	/** Absent where no Agent owns the repository. */
+	agent?: string;
+	project?: string;
+	task?: { id: string; goal: string; status: 'open' | 'closed'; branch?: string; record: string };
+	request?: { id: string; side: 'asker' | 'receiver'; summary: string; status: string; from: string; to: string };
+	/** What comes next; absent for a Task whose record has no Next yet. */
+	next?: string;
+	/** The machine that has the work, where that is not this one. */
+	elsewhere?: string;
+	/** The last session known to have the work. */
+	session?: FoundSessionJson;
+}
+
+export interface FoundSessionJson extends HostSessionJson {
+	/** The name that the session host shows. */
+	name?: string;
+	role?: string;
+	/** Absent where it is not known: a session on another machine, or a session host that does not answer. */
+	lives?: boolean;
+	/** What it does now. */
+	state?: 'idle' | 'working' | 'asking';
 }
 
 /**
@@ -693,10 +724,11 @@ export interface HarnessJson {
 
 const partsJson = (parts: Parts): PartJson[] => [...parts].map(([name, text]) => ({ name, text }));
 
-export function taskJson(record: TaskRecord, moved?: TaskJson['moved']): TaskJson {
+export function taskJson(record: TaskRecord, project: string, moved?: TaskJson['moved']): TaskJson {
 	const { id, path, header, sections } = record;
 	return {
 		id,
+		shortId: taskShortId(project, id),
 		goal: header.goal,
 		status: header.status,
 		branch: header.branch,
@@ -722,9 +754,9 @@ export function taskJson(record: TaskRecord, moved?: TaskJson['moved']): TaskJso
 
 const workPartJson = ({ kind, id, status, title, verdict, next, to, waits, problem }: PartState): WorkPartJson => ({ kind, id, status, title, verdict, next, to, waits, problem });
 
-export function taskDetailJson(record: TaskRecord, parts?: readonly PartState[], moved?: TaskJson['moved']): TaskDetailJson {
+export function taskDetailJson(record: TaskRecord, project: string, parts?: readonly PartState[], moved?: TaskJson['moved']): TaskDetailJson {
 	return {
-		...taskJson(record, moved),
+		...taskJson(record, project, moved),
 		parts: parts?.map(workPartJson),
 		sections: record.sections.map(({ title, parts, machine, commit, unpushed }) => ({ title, parts: partsJson(parts), machine, commit, unpushed })),
 		close: record.close && partsJson(record.close),

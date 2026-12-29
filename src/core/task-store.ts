@@ -87,6 +87,8 @@ export function tasksLayer(env: NodeJS.ProcessEnv, main: string): Layer {
 	return projectLayerOfKey(homeOfKey(env, key), key);
 }
 
+export const taskProject = (root: string, env: NodeJS.ProcessEnv): string => tasksLayer(env, mainCheckout(root)).label;
+
 /** Whether the records of the main checkout `main` are still in its private folder. */
 export const isInCheckout = (env: NodeJS.ProcessEnv, main: string): boolean => !readPlace(env, main) && markdownIn(checkoutStore(main).tasks).length > 0;
 
@@ -206,6 +208,13 @@ export const readRecord = (root: string, id: string, env: NodeJS.ProcessEnv): Ta
 
 /** The live record `id` in a layer that is known by its project alone, whether this machine has the repository or not. */
 export const readRecordOf = (layer: Layer, id: string): TaskRecord | undefined => recordIn(layerStore('', layer), id);
+
+export const liveAndArchivedIdsOf = (layer: Layer): string[] => [...new Set([layerTasksDir(layer), archiveOf(layer).tasks].flatMap(markdownIn).map(idOf))];
+
+export function liveOrArchivedRecordOf(layer: Layer, id: string): TaskRecord | undefined {
+	const { tasks } = archiveOf(layer);
+	return readRecordOf(layer, id) ?? (existsSync(join(tasks, `${id}.md`)) ? readFile(tasks, id) : undefined);
+}
 
 export interface RecordScan {
 	records: TaskRecord[];

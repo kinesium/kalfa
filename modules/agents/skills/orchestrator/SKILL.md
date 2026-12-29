@@ -78,6 +78,15 @@ close "<title>"`) at each logical end, such as a part that is merged: the state
 of a part is read from its own record, but what it means for the others, and
 what comes next, stands only in the Sections.
 
+## Name a part to the Operator
+
+The Operator refers to a part by the short id of its session, such as `m3e3`.
+When you get one, run `kalfa agents find <short id>`: it gives the work, its state
+and its session, also for work that is no part of this Task. When two have the
+id, ask the Operator which one is meant. In text for the Operator name a session
+by its name in the session host (`find` gives it) and its short id, never by the
+host's id of the session.
+
 ## Finish
 
 1. Every part has ended: each worker's Task is closed, each thread is done or

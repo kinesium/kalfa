@@ -464,3 +464,24 @@ sessions. Its commands are `kalfa agents list`, `kalfa agents request`, `kalfa a
 worker` and `kalfa agents orchestrator`; the names in this ADR go on as their old
 names ([ADR 0007](0007-cli-shape.md)). A `modules:` list that still has `requests`
 turns the Module on as before.
+
+## Amendment 2026-12-29: a short id for each piece of work
+
+The Operator talks with one session about the work of another, and the names of
+sessions are long and change. So each worker, orchestrator and request session
+has a short id such as `m3e3`, and `kalfa agents find` gives the work and its
+session from it.
+
+The id is calculated and stored nowhere: a hash of the project key and the Task
+id, or of the thread's id and its side, since both sides share one thread. A
+field for it in the records was rejected, because an older kalfa on another
+machine refuses a record with a field that it does not know. Without the field
+every machine gets the same id with no exchange, and old work has one too.
+
+The price is that two pieces of work can have the same id. There are 33,856
+values, so with 25 open pieces of work the chance that two of them share one is
+0.9 %. An ended piece of work keeps its id, so an open one shares it with an
+ended one more often: at 500 ids in all, 1.5 % for each new one. The command then
+shows both, the open one first, and the agent asks the Operator. A program does
+not use the id as a key. Three characters were rejected because clashes come
+eight times as often.

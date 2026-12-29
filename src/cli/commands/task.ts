@@ -21,7 +21,8 @@ import type { NameThreadSessions } from '../../core/task-migration.ts';
 import { loadSettings } from '../../core/settings.ts';
 import { findTask } from '../../core/task-arrival.ts';
 import { missingBranches } from '../../core/task-branches.ts';
-import { changeRecord, scanRecords } from '../../core/task-store.ts';
+import { taskShortId } from '../../core/short-id.ts';
+import { changeRecord, scanRecords, taskProject } from '../../core/task-store.ts';
 import { handoffOf, partsOf } from '../../modules/parts.ts';
 import type { WorkKind } from '../../core/work-kind.ts';
 import { type Command, type CommandGroup, commandGroup, parseCommandArgs, type Run, UsageError } from '../command.ts';
@@ -161,24 +162,25 @@ export function taskCommand(adapters: ReadonlyMap<string, Adapter>, registry: Re
 			const project = requireProject(io);
 			const record = await namedRecord(project, taskId(project, values.task, io.env), io.env, homeSyncOf);
 			if (values.json) {
-				printJson(io, { task: taskDetailJson(record, partsOf(record, project.root, io.env), movedFrom(record, project.root, io.env)) });
+				printJson(io, { task: taskDetailJson(record, taskProject(project.root, io.env), partsOf(record, project.root, io.env), movedFrom(record, project.root, io.env)) });
 				return 0;
 			}
-			io.out(values.handoff ? handoffOf(record, project.root, io.env) : `${record.path}\n\n${readFileSync(record.path, 'utf8').trimEnd()}`);
+			io.out(values.handoff ? handoffOf(record, project.root, io.env) : `${record.path}\nShort id: ${taskShortId(taskProject(project.root, io.env), record.id)}\n\n${readFileSync(record.path, 'utf8').trimEnd()}`);
 			return 0;
 		},
 		async list(args, io) {
 			const { values } = parseCommandArgs(args, jsonOption);
 			const project = requireProject(io);
 			const { records, problems } = scanRecords(project.root, io.env);
+			const taskKey = taskProject(project.root, io.env);
 			for (const problem of problems) io.err(`kalfa: left out: ${problem}`);
 			if (values.json) {
-				printJson(io, { tasks: records.map((record) => taskJson(record, movedFrom(record, project.root, io.env))) });
+				printJson(io, { tasks: records.map((record) => taskJson(record, taskKey, movedFrom(record, project.root, io.env))) });
 				return 0;
 			}
 			if (!records.length) io.out('no Task Records');
 			const missing = await missingWithCode(records, project.root, io.env, homeSyncOf);
-			for (const r of records) io.out(`${r.id}  ${r.header.status}  ${r.sections.length} Section(s)  ${missing.has(r.id) ? `[${missing.get(r.id)}]  ` : ''}${oneLine(r.header.goal, LISTED_MAX)}`);
+			for (const r of records) io.out(`${r.id}  ${taskShortId(taskKey, r.id)}  ${r.header.status}  ${r.sections.length} Section(s)  ${missing.has(r.id) ? `[${missing.get(r.id)}]  ` : ''}${oneLine(r.header.goal, LISTED_MAX)}`);
 			return 0;
 		},
 		migrate: (args, io) => migrateTasks(nameThreads, args, io),

@@ -17,7 +17,8 @@ import { resultsDir } from '../../src/core/waiting-results.ts';
 import { gitRepo, otherNames } from '../../test/helpers.ts';
 import { end, fakeHost, handlerContext, inSession, machine, named, ownArgs, ownClose, ownMachine, promptsOf, request, worker } from '../../test/request-fixtures.ts';
 import { cloned } from '../../test/space-fixtures.ts';
-import { DELEGATE_LINE, mainSessionLine, requestSessionLine, agentsModule, sessionStartHandler, taskCloseHandler } from './handlers.ts';
+import { DELEGATE_LINE, mainSessionLine, requestSessionLine, agentsModule, sessionStartHandler, shortIdLine, taskCloseHandler } from './handlers.ts';
+import { requestShortId } from '../../src/core/short-id.ts';
 import { RENUDGE_MS, renudgeDue } from './nudge.ts';
 import { applyVerb, readThread, type Thread, threadPath, writeThread } from './threads.ts';
 import { workerPrompt } from './worker.ts';
@@ -236,16 +237,16 @@ test('list and show, as text and as JSON', async () => {
 	await request(app, base, ['new', '--to', 'infra', '--summary', 'Listed'], 'Body text.', host);
 	await request(app, base, ['new', '--to', 'infra', '--summary', 'Gone'], 'x', host);
 	await request(app, base, ['drop', 'gone', 'no'], '', host);
-	assert.equal((await request(app, base, ['list'], '', host)).out, 'Requests · 1 live, 1 ended\n\nopen   listed   work → infra   Listed');
-	assert.match((await request(app, base, ['list', '--all'], '', host)).out, /^dropped +gone +work → infra +Gone$/m);
+	assert.equal((await request(app, base, ['list'], '', host)).out, 'Requests · 1 live, 1 ended\n\nopen   listed   work t7z5 → infra r3j9   Listed');
+	assert.match((await request(app, base, ['list', '--all'], '', host)).out, /^dropped +gone +work \w{4} → infra \w{4} +Gone$/m);
 	const list = JSON.parse((await request(infra, base, ['list', '--json'], '', host)).out);
 	assert.equal(list.schema, 2);
 	assert.deepEqual(list.problems, []);
-	assert.deepEqual(Object.keys(list.requests[0]).sort(), ['created', 'from', 'hops', 'id', 'last', 'status', 'summary', 'to']);
+	assert.deepEqual(Object.keys(list.requests[0]).sort(), ['created', 'from', 'hops', 'id', 'last', 'shortIds', 'status', 'summary', 'to']);
 	assert.deepEqual(list.requests[0].last.verb, 'request');
 	const shown = JSON.parse((await request(infra, base, ['show', 'listed', '--json'], '', host)).out);
 	assert.equal(shown.request.messages[0].text, 'Body text.');
-	assert.match((await request(infra, base, ['show', 'listed'], '', host)).out, /^listed · Listed\n\nstatus +open\nfrom +work\nto +infra\ncreated +\S+\n\n--- request by work, .*\nBody text\.$/);
+	assert.match((await request(infra, base, ['show', 'listed'], '', host)).out, /^listed · Listed\n\nstatus +open\nfrom +work, short id t7z5\nto +infra, short id r3j9\ncreated +\S+\n\n--- request by work, .*\nBody text\.$/);
 });
 
 test('the session start of an Agent lists its live threads; a worker and a session with no Agent get none', async () => {
@@ -289,7 +290,7 @@ test('a request session is told how to work its thread, and which threads are it
 	const handler = sessionStartHandler(() => host);
 	assert.equal(
 		(await handler(start as never, handlerContext(infra, own)))?.context,
-		[requestSessionLine('infra'), 'The threads of this session (kalfa agents request show <id> reads one):', '- mine (open, work → infra): Mine'].join('\n'),
+		[requestSessionLine('infra'), shortIdLine(requestShortId('mine', 'receiver')), 'The threads of this session (kalfa agents request show <id> reads one):', '- mine (open, work → infra): Mine'].join('\n'),
 	);
 	await request(app, base, ['drop', 'mine', 'not', 'now'], '', host);
 	assert.deepEqual(await handler(start as never, handlerContext(infra, own)), { context: requestSessionLine('infra') }, 'a finished thread is no longer its work');
@@ -649,7 +650,7 @@ test('a worker gets the kind of its work with --kind: in its Task, its JSON, its
 	assert.equal(calls[0]![4], workerPrompt('infra', { starter: named('i1') }, 'feat-own', 'feat/own', 'screen'));
 	assert.match(calls[0]![4]!, / The kind of this work is screen\. /);
 	const record = readRecord(repo.main, 'feat-own', base)!;
-	assert.deepEqual([record.header.kind, taskJson(record).kind], ['screen', 'screen']);
+	assert.deepEqual([record.header.kind, taskJson(record, 'github.com/o/infra').kind], ['screen', 'screen']);
 	assert.match(handoffView(record), /^Done when: it is merged\nKind of work: screen$/m);
 	assert.match((await worker(infra, main, [...ownArgs('feat/two'), '--kind', 'big'], host)).error ?? '', /--kind is small, screen, structure, direction or research, not 'big'/);
 	assert.match((await worker(infra, main, ['--branch', 'feat/own', '--here', '--kind', 'small'], host)).error ?? '', /give --branch/, 'a Task that goes on has its kind');
@@ -659,7 +660,7 @@ test('a worker without --kind has none, and nothing names one', async () => {
 	const { base, infra, repo, host, calls, main } = ownMachine();
 	await worker(infra, main, ownArgs(), host);
 	const record = readRecord(repo.main, 'feat-own', base)!;
-	assert.doesNotMatch(calls[0]![4]! + readFileSync(record.path, 'utf8') + handoffView(record) + JSON.stringify(taskJson(record)), /\bkind\b/i);
+	assert.doesNotMatch(calls[0]![4]! + readFileSync(record.path, 'utf8') + handoffView(record) + JSON.stringify(taskJson(record, 'github.com/o/infra')), /\bkind\b/i);
 });
 
 test("kalfa agents worker gives the Operator's own work to a worker with no thread, its Task naming the session that started it", async () => {
