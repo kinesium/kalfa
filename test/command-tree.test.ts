@@ -88,7 +88,7 @@ test('a command of a Module that is off is refused with the way to turn it on, b
 	}
 	assert.deepEqual(
 		entries.filter(({ command }) => command.runsOff).map(({ name }) => name),
-		['agents list', 'agents add', 'agents remove', 'guardrails pre-push', 'meter usage', 'meter reset-wait', 'sync now', 'sync init', 'sync add', 'sync machines', 'sync drop', 'sync export', 'sync import', 'sync run', 'sync state', 'sync background'],
+		['agents list', 'agents add', 'agents remove', 'guardrails pre-push', 'memory recent', 'memory undo', 'meter usage', 'meter reset-wait', 'sync now', 'sync init', 'sync add', 'sync machines', 'sync drop', 'sync export', 'sync import', 'sync run', 'sync state', 'sync background'],
 	);
 	assert.equal((await run(['agents', 'list'])).code, 0);
 });

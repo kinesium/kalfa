@@ -117,6 +117,8 @@ const LINES: Record<string, readonly string[]> = {
 	'agents request release': ['no-such'],
 	'memory search': ['quick fox'],
 	'memory list': [],
+	'memory recent': [],
+	'memory undo': ['0123456'],
 	'memory show': ['record-1'],
 	'herdr board': ['--yes'],
 	'herdr space new': ['--bogus'],

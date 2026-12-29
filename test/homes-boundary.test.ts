@@ -122,6 +122,7 @@ const READS: Record<string, { step: Step; shows: Shows; refused?: true }[]> = {
 	],
 	'memory show': [{ step: { args: ['memory', 'show', 'SIDE-personal-fact', '--depth', '2'] }, shows: 'own' }],
 	'memory search': [{ step: { args: ['memory', 'search', COMMON, '--limit', '50'] }, shows: 'both' }],
+	'memory recent': [{ step: { args: ['memory', 'recent', '--days', '30000', '--all'] }, shows: 'both' }],
 	'memory lint': [{ step: { args: ['memory', 'lint'] }, shows: 'nothing' }],
 	'rules list': [
 		{ step: { args: ['rules', 'list'] }, shows: 'both' },
@@ -189,6 +190,7 @@ const NO_HOME: Record<string, string> = {
 	'setup unlink': 'takes the links away',
 	'sync background': 'sends what waits: modules/sync/events.slow.test.ts',
 	'meter reset-wait': "the session's own state",
+	'memory undo': 'the write that a person names, in a home that the place reads: test/memory-recent.test.ts',
 	'planner task switch': 'the line of work of the session, in the cache',
 	'planner plan list': "the repository's Plans",
 	'planner plan show': "the repository's Plans",

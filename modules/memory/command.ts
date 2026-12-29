@@ -17,6 +17,7 @@ import { findingLine } from './lint.ts';
 import { migrate, migrationLines, migrationPlan } from './migrate.ts';
 import { lintHere, sourceScope } from './handlers.ts';
 import { promoteCommand } from './promote.ts';
+import { recentCommands } from './recent-commands.ts';
 import { recordCommands } from './records.ts';
 import { type Hit, openIndex } from './search.ts';
 import { memorySettings } from './settings.ts';
@@ -96,6 +97,7 @@ export const memoryBranch: ModuleBranch = {
 	commands: [
 		{ name: 'search', audience: 'person', summary: 'Search the records, the Task Records and the docs', usage: '<words> [--limit <n>]', options: [['--limit', `how many to show; ${DEFAULT_LIMIT} when not given`]], run: search },
 		...recordCommands,
+		...recentCommands,
 		promoteCommand,
 		{ name: 'lint', audience: 'agent', summary: 'Find stale, broken and duplicate records', usage: '', run: lintCommand },
 		{ name: 'migrate', audience: 'agent', summary: 'Archive the Task Records from before the Cleanup', usage: '[--dry-run]', about: 'Once per repository: the closed Task Records from before the Cleanup are marked reconciled, then those outside the Short-term window move to the archive.', run: migrateCommand },
