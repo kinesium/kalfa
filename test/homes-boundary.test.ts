@@ -24,8 +24,10 @@ interface Step {
 	session?: NodeJS.ProcessEnv;
 }
 
-/** A step for Notes: they are written only in homes that were moved to them (ADR 0006). */
+/** A step for Notes. */
 const note = (...args: string[]): Step => ({ args: ['planner', 'note', ...args] });
+/** Notes are written, and a repository is opened to autonomous work, only in homes that were moved to Notes (ADR 0006). */
+const needsNotes = ({ args }: Step): boolean => args.slice(0, 2).join(' ') === 'planner note' || args.includes('--autonomous');
 
 const own = (layer: string, what: string) => `${LOCAL}-${layer}-${what}`;
 const add = (layer: string, id: string): Step => ({ args: ['memory', 'add', '--type', 'fact', '--layer', layer, '--id', id, '--summary', `A new ${layer} fact`], stdin: 'Its body.' });
@@ -41,6 +43,8 @@ const asker = { session: as(LOCAL, 'request') } as const;
 const taken: Step = { args: ['agents', 'request', 'take', thread], ...receiver };
 const answered: Step[] = [taken, { args: ['agents', 'request', 'answer', thread], stdin: 'Done, with its proof.', ...receiver }];
 const asked: Step[] = [taken, { args: ['agents', 'request', 'ask', thread], stdin: 'Which one?', ...receiver }];
+const open: Step = { args: ['agents', 'change', LOCAL, '--autonomous', 'open'] };
+const marked = note('add', '--id', 'ab02', '--title', 'New', '--goal', 'The work', '--done-when', 'it is done', '--kind', 'small', '--mode', 'autonomous', '--operator');
 const PARTS = '**Done:** The work.\n**Remember:** - A finding.\n**Next:** Nothing.\n';
 
 const PER_LAYER = ['personal', 'project'];
@@ -69,8 +73,9 @@ const WRITES: Record<string, Step[][]> = {
 	'planner task reconciled': [[{ args: ['planner', 'task', 'close', '--task', `${LOCAL}-task`], stdin: '**Done when:** holds — shown\n' }, { args: ['planner', 'task', 'reconciled', '--task', `${LOCAL}-task`] }]],
 	'herdr space open': [[{ args: ['herdr', 'space', 'open', '.', 'A goal', '--task', 'feat/space', '--base', 'main', '--done-when', 'it is done'], session: { CLAUDECODE: '1' } }]],
 	'agents add': [[{ args: ['agents', 'add', 'github.com/other/new', '--name', 'new'] }]],
+	'agents change': [[open]],
 	'agents remove': [[{ args: ['agents', 'add', 'github.com/other/new', '--name', 'new'] }, { args: ['agents', 'remove', 'new'] }]],
-	'agents worker': [[{ args: ['agents', 'worker', '--branch', 'feat/y', '--base', 'main', 'The work', '--done-when', 'it is done'], session: as(LOCAL, 'main') }], [taken, { args: ['agents', 'worker', '--for', thread, '--branch', 'feat/x', '--base', 'main', 'The work', '--done-when', 'it is done'], ...receiver }]],
+	'agents worker': [[{ args: ['agents', 'worker', '--branch', 'feat/y', '--base', 'main', 'The work', '--done-when', 'it is done'], session: as(LOCAL, 'main') }], [taken, { args: ['agents', 'worker', '--for', thread, '--branch', 'feat/x', '--base', 'main', 'The work', '--done-when', 'it is done'], ...receiver }], [open, marked, { args: ['agents', 'worker', '--note', 'ab02', '--name', 'marked'], session: as(LOCAL, 'main') }]],
 	'agents orchestrator': [[{ args: ['agents', 'orchestrator', '--name', 'whole', 'The work', '--done-when', 'it is done'], session: as(LOCAL, 'main') }]],
 	'agents request new': [[{ args: ['agents', 'request', 'new', '--to', `${LOCAL}-two`, '--summary', 'One more'], stdin: 'Please.', ...asker }]],
 	'agents request take': [[taken]],
@@ -241,7 +246,7 @@ for (const [name, cases] of Object.entries(WRITES)) {
 	test(`kalfa ${name} from a Local project writes to the Local home and leaves the Shared one as it is`, async () => {
 		for (const steps of cases) {
 			const world = await filled();
-			if (name.startsWith('planner note ')) for (const home of [world.sharedHome, world.localHome]) commitHome(home, { write: [{ path: formatPath(home), text: `format: ${HOME_FORMAT}\n` }] }, 'a home that takes Notes');
+			if (steps.some(needsNotes)) for (const home of [world.sharedHome, world.localHome]) commitHome(home, { write: [{ path: formatPath(home), text: `format: ${HOME_FORMAT}\n` }] }, 'a home that takes Notes');
 			const shared = stateOf(world.sharedHome);
 			let before = '';
 			for (const step of steps) {

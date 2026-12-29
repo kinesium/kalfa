@@ -174,7 +174,7 @@ export const addAgent: Command = {
 export const changeAgent: Command = {
 	name: 'change',
 	audience: 'person',
-	summary: 'Open the repository of an Agent to autonomous work, or close it',
+	summary: "Open an Agent's repository to autonomous work, or close it",
 	usage: '<name> --autonomous open|closed [--dry-run] [--json]',
 	about: 'Yours alone: an agent is refused it. A repository is closed until you open it. Only a Note of an open one can get the mode autonomous, and only there does such work start.',
 	options: [['--autonomous', 'open: its Notes can be marked as autonomous work, which an agent does without a question to you'], DRY_RUN],
