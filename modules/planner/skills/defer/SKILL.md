@@ -86,6 +86,7 @@ repository and gives the steps below to a worker, whose goal names that file.
    title: "<Subject>: <the result in a few words>"
    type: plan
    status: proposed
+   created: <today, YYYY-MM-DD>
    ---
 
    <Why the work is needed, why it waits, and what brings it back.>
@@ -102,9 +103,16 @@ repository and gives the steps below to a worker, whose goal names that file.
      is open, so `kalfa planner plan check` requires it.
    - Steps are what is known now. Do not invent detail: a step can be
      "Decide X in a grill" when the design is still open.
+   - The design stands above the parts as statements, each built on the ones
+     before it, under a heading `## The statements`. The skill `design-by-kind`,
+     where there is one, says how to write them. A Plan for a screen alone, for a
+     direction before its trial, or for small work can correctly have none: then
+     the front matter says so, `statements: "none — <reason>"`.
+   - `created:` tells `kalfa planner plan check` the day also in a shallow clone,
+     such as the one of a CI.
 4. Run `kalfa planner plan check`. It must report no fault for the new page. A
    line that starts with `note:` is no fault: it says that the page is too long
-   to read. Shorten the page, or make two Plans of it.
+   to read (shorten it, or make two Plans of it), or that it has no statements.
 5. Commit on a branch. Pushing and the PR follow the repository's rules.
 
 ## 3. Report

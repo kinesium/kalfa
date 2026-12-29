@@ -1,8 +1,10 @@
 // `kalfa planner plan`: the Plans that the project file's `plans:` globs find. The
 // session report shows the open ones; these commands serve a harness without
 // that report, and `check` serves CI.
+import { localDay } from '../../core/active-days.ts';
 import { KalfaError } from '../../core/errors.ts';
-import { findPlans, isOpenPlan, OPEN_STEPS_MAX, openAnywhere, type Plan, planLengthNotes, planStepProblems, planSummary, type PlanStep, STEP_WORDS_MAX } from '../../core/plans.ts';
+import { firstCommitDay } from '../../core/git.ts';
+import { findPlans, isOpenPlan, OPEN_STEPS_MAX, openAnywhere, type Plan, planLengthNotes, planStatementNotes, planStepProblems, planSummary, type PlanStep, STATEMENTS_SINCE, STEP_WORDS_MAX } from '../../core/plans.ts';
 import { PROJECT_FILE, type Project } from '../../core/project.ts';
 import { commandGroup, parseCommandArgs, type Run, UsageError } from '../command.ts';
 import { jsonOption, planDetailJson, planJson, printJson } from '../json.ts';
@@ -13,6 +15,11 @@ function plansOf(project: Project): ReturnType<typeof findPlans> {
 	if (!globs.length) throw new KalfaError(`no Plans: list their globs under 'plans:' in ${PROJECT_FILE}`);
 	return findPlans(project.root, globs);
 }
+
+const notesOf = (plan: Plan, root: string): string[] => [
+	...planLengthNotes(plan),
+	...planStatementNotes(plan, () => firstCommitDay(root, plan.path, localDay(new Date()))),
+];
 
 const stepLine = (step: PlanStep, indent: string) => `${indent}- line ${step.line}: ${step.text}`;
 
@@ -58,10 +65,11 @@ const subcommands = {
 	},
 	async check(args, io) {
 		parseCommandArgs(args, {});
-		const { plans, problems } = plansOf(requireProject(io));
+		const project = requireProject(io);
+		const { plans, problems } = plansOf(project);
 		const all = [...problems, ...plans.flatMap((plan) => planStepProblems(plan).map((p) => `${plan.path}: ${p}`))];
 		for (const problem of all) io.err(problem);
-		for (const plan of plans) for (const note of planLengthNotes(plan)) io.out(`note: ${plan.path}: ${note}`);
+		for (const plan of plans) for (const note of notesOf(plan, project.root)) io.out(`note: ${plan.path}: ${note}`);
 		if (all.length) return 1;
 		io.out(`${plans.length} Plan(s), ${openAnywhere(plans.flatMap((p) => p.steps)).length} open step(s): no problems`);
 		return 0;
@@ -74,6 +82,6 @@ export const planCommand = commandGroup({
 	commands: [
 		{ name: 'list', audience: 'person', summary: 'The open Plans, each with its next step', usage: '[--all] [--json]', run: subcommands.list },
 		{ name: 'show', audience: 'person', summary: 'One Plan with its open steps', usage: '<path> [--json]', run: subcommands.show },
-		{ name: 'check', audience: 'agent', summary: 'Find the faults of the Plan pages', usage: '', about: `A line that starts with "note:" is no fault and leaves the exit code as it is: it names an open Plan with more than ${OPEN_STEPS_MAX} open steps, or an open step with more than ${STEP_WORDS_MAX} words.`, run: subcommands.check },
+		{ name: 'check', audience: 'agent', summary: 'Find the faults of the Plan pages', usage: '', about: `A line that starts with "note:" is no fault and leaves the exit code as it is: it names an open Plan with more than ${OPEN_STEPS_MAX} open steps, an open step with more than ${STEP_WORDS_MAX} words, or an open Plan made since ${STATEMENTS_SINCE} that has no heading with the word "statements" and no \`statements: "none — <reason>"\` in its frontmatter. The day a Plan was made is "created: YYYY-MM-DD" in the frontmatter, else its first commit; a shallow clone does not have that commit, so there only "created:" counts.`, run: subcommands.check },
 	],
 });

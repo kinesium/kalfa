@@ -59,6 +59,15 @@ export function commitsSince(root: string, since: Date, max: number): { lines: s
 	return { lines: all.slice(0, max), more: Math.max(0, all.length - max) };
 }
 
+/** The day (YYYY-MM-DD) of the first commit of the page `path`, through its renames; `today` for one with no commit, and `undefined` where the history is not whole (a shallow clone) or there is no git. */
+export function firstCommitDay(root: string, path: string, today: string): string | undefined {
+	const shallow = git(root, ['rev-parse', '--is-shallow-repository']);
+	if (shallow.status !== 0 || shallow.stdout.trim() !== 'false') return undefined;
+	// --follow takes a similar older page for the source of a new one, so only a near copy counts as a rename.
+	const out = git(root, ['log', '--follow', '-M90%', '--diff-filter=A', '--format=%as', '--', path]);
+	return out.stdout.trim().split('\n').at(-1) || today;
+}
+
 /** The branches that the repository at `root` has, by where they are: here, and on origin as of the last fetch. */
 export function branchesOf(root: string): { here: ReadonlySet<string>; origin: ReadonlySet<string> } {
 	const names = (prefix: string): ReadonlySet<string> => new Set(git(root, ['for-each-ref', '--format=%(refname)', prefix]).stdout?.split('\n').filter(Boolean).map((ref) => ref.slice(prefix.length)));

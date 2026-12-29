@@ -11,6 +11,9 @@
 // - A part is a `##` group, or the steps above the first `##` heading. Its
 //   finish line is a paragraph that opens with `**Done when:**`, under the
 //   heading and above the steps. An open part of an open Plan needs one.
+// - The design stands on the page as statements, under a heading with that
+//   word. A Plan that correctly has none says `statements: "none — <reason>"`
+//   in its frontmatter. `created: YYYY-MM-DD` there is the day it was made.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { List, ListItem, Paragraph, PhrasingContent, RootContent } from 'mdast';
@@ -62,6 +65,7 @@ export interface PlanSteps {
 	parts: PlanPart[];
 	/** List items that look like a step but carry a mark the format does not know. */
 	unknownMarks: { mark: string; line: number }[];
+	hasStatements: boolean;
 }
 
 export interface Plan extends PlanSteps {
@@ -69,6 +73,8 @@ export interface Plan extends PlanSteps {
 	path: string;
 	title: string;
 	status: PlanStatus;
+	created?: string;
+	noStatementsReason?: string;
 }
 
 export interface Progress {
@@ -88,6 +94,8 @@ function stateOf(item: ListItem, paragraph: Paragraph | undefined): StepState {
 	if (paragraph?.children[0]?.type === 'delete') return 'dropped';
 	return item.checked ? 'done' : 'open';
 }
+
+const STATEMENTS_HEADING = /\bstatements\b/i;
 
 const DONE_WHEN = 'Done when:';
 
@@ -127,11 +135,12 @@ function readItem(item: ListItem, group: string | undefined, lineOffset: number,
  */
 export function readPlanSteps(body: string, lineOffset = 0): PlanSteps {
 	const tree = fromMarkdown(body, { extensions: [gfm()], mdastExtensions: [gfmFromMarkdown()] });
-	const out: PlanSteps = { steps: [], parts: [], unknownMarks: [] };
+	const out: PlanSteps = { steps: [], parts: [], unknownMarks: [], hasStatements: false };
 	const lineOf = (node: RootContent) => (node.position?.start.line ?? 0) + lineOffset;
 	let part: PlanPart | undefined;
 	const parts: PlanPart[] = [];
 	for (const node of tree.children as RootContent[]) {
+		if (node.type === 'heading' && STATEMENTS_HEADING.test(toString(node))) out.hasStatements = true;
 		if (node.type === 'heading' && node.depth === 2) {
 			part = { group: toString(node).trim(), line: lineOf(node), steps: [] };
 			parts.push(part);
@@ -200,6 +209,22 @@ export function planLengthNotes(plan: Plan): string[] {
 	];
 }
 
+/** From this day on a Plan tells its design as statements (Operator, 2026-12-25). */
+export const STATEMENTS_SINCE = '2026-12-25';
+
+/** The advice for an open Plan without statements; none when nobody knows the day it was made, so an old Plan is never named by mistake. `firstDay` is asked only for a page with no `created`. */
+export function planStatementNotes(plan: Plan, firstDay: () => string | undefined): string[] {
+	if (!isOpenPlan(plan) || plan.hasStatements || plan.noStatementsReason) return [];
+	const day = plan.created ?? firstDay();
+	if (!day || day < STATEMENTS_SINCE) return [];
+	return [
+		'no statements; the skill design-by-kind says how to write them, under a heading such as "## The statements". A Plan for a screen alone, for a direction before its trial, or for small work can correctly have none: then put `statements: "none — <reason>"` in the frontmatter.',
+	];
+}
+
+const NO_STATEMENTS = /^none\s*(?:—|–|-+)\s*(\S.*)$/is;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
 const FRONTMATTER = /^---\n([\s\S]*?)\n---(?:\n|$)/;
 
 // Only what kalfa reads; a page may carry more keys for its site.
@@ -207,6 +232,8 @@ const planHeader = z.looseObject({
 	type: z.literal('plan'),
 	title: z.string().min(1),
 	status: z.enum(PLAN_STATUSES),
+	created: z.string().regex(DAY).optional().catch(undefined),
+	statements: z.string().optional().catch(undefined),
 });
 
 /** The Plan in `text`, or `undefined` when the page is not a Plan. */
@@ -224,8 +251,10 @@ export function parsePlan(text: string, path: string): Plan | undefined {
 	const header = planHeader.safeParse(data);
 	if (!header.success) throw new KalfaError(`${path}: the Plan frontmatter is not valid:\n${z.prettifyError(header.error)}`);
 	const lineOffset = match[0].split('\n').length - (match[0].endsWith('\n') ? 1 : 0);
+	const { title, status, created, statements } = header.data;
 	const steps = readPlanSteps(normal.slice(match[0].length), lineOffset);
-	return { path, title: header.data.title, status: header.data.status, ...steps };
+	const noStatementsReason = NO_STATEMENTS.exec(statements?.trim() ?? '')?.[1];
+	return { path, title, status, created, noStatementsReason, ...steps };
 }
 
 export interface FoundPlans {

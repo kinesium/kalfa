@@ -104,7 +104,7 @@ Where the work of a repository stood, joined from its Plan, its last Task Record
 _Avoid_: recap of a session (the harness's own `/recap`), status, summary
 
 **Plan**:
-A tracked list of the steps of a larger piece of work, with the state of each step.
+A tracked list of the steps of a larger piece of work, with the state of each step; above them stands its design as statements, or its frontmatter says why it has none.
 _Avoid_: roadmap, backlog, todo
 
 **Deferred item**:
