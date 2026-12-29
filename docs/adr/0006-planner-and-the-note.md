@@ -188,6 +188,39 @@ a machine with an older kalfa takes in everything, and from then on it keeps its
 last state until its upgrade. A home that its cards still hold at 6 refuses a
 kind.
 
+### The mode of the work
+
+Since 2026-12-29 the Operator can mark a Note as autonomous. An agent then does the
+work with no question to them and ends with a brief ([ADR
+0005](0005-agents.md)). The mark is the field `mode`; a Note without it is guided,
+as every Note was before, and no file says so.
+
+**The mark is a yes, so it follows the rules of `ready`** (decided). Only
+`--operator` gives it, it names the machine that starts the work, and on another
+machine it is given anew. Anyone may take it away, since that only brings the
+questions back. A Note keeps its state `inbox` when it is marked and also when its
+work begins: its `task` says that it has begun. A sixth state was weighed and
+rejected, because a marked Note is still being written, and every reader of the
+states would have had to learn it.
+
+**An old mark never starts work.** It holds only in the inbox of a project that the
+Operator opened to such work. It goes when the Note becomes ready or deferred, moves
+to another project or loses its Task. A closed Note keeps it as a fact of the past,
+and loses it when it is opened again. In each of these cases a change that names the
+mode as well gives a new mark, for which the flag is needed again.
+
+`mode.changed` is the time of the mark, and then of each later change of the title,
+the words, the body, the goal, the Done when or the kind, whoever makes it. booster
+waits some minutes from that time before it starts the work, so that a text which
+is still being written starts nothing. The topic, the Task and booster's block do
+not move it. Two machines that both change the text of a marked Note between two
+syncs therefore always meet in this field, and the sync stops for a person there as
+at any other conflict (ADR 0004).
+
+These fields, those of the Task and the key of the registry need the number 9 of a
+home. As with 8, only the first file that has one of them raises it, and that file
+can be the registry.
+
 ### Where a Note lies
 
 | Of | Folder | Travels |
@@ -256,6 +289,7 @@ that one run fills it. booster runs it outside every repository with `--everywhe
       "version": "b1946ac92492d234",
       "layer": "project", "key": "github.com/example/shop", "shared": true,
       "state": "deferred",
+      "mode": { "is": "autonomous", "at": "…", "machine": "laptop", "changed": "…" },
       "words": [{ "text": "Dark mode?", "written": "2026-01-05T09:12:44.123456789Z" }],
       "title": "Dark mode for the settings pages",
       "body": "Waits for the redesign.",
@@ -277,7 +311,7 @@ that one run fills it. booster runs it outside every repository with `--everywhe
 
 Of these, `id`, `version`, `layer`, `shared`, `state`, `words`, `yours` and `made`
 are always there; `words` and `yours` can be empty. The example shows every field
-at once, which no real Note has. A topic has the same without `state` and `words`,
+at once, which no real Note has: a deferred one has no `mode`. A topic has the same without `state` and `words`,
 and an `about`. `machine` is the name that kalfa gives this machine in `ready` and
 `made`; booster takes the one of the host, which can be another, and compares
 `ready.machine` with this one. `places` names the folder of every Agent's
@@ -322,10 +356,10 @@ of `closed` and of new words, so booster takes them from the answer. A `key` in
 only change of its document, since no commit spans both.
 
 - **What can be set.** An `add` takes the fields that a `set` takes: `state`,
-  `title`, `words`, `body`, `goal`, `doneWhen`, `kind`, `topic`, `condition`,
-  `yours`, `task`, `booster`, `key`, `layer`, and `result`, which becomes
-  `closed.result`.
-  `ready`, `closed` and `made` are kalfa's. A topic takes `name`, `about`, `yours`,
+  `mode`, `title`, `words`, `body`, `goal`, `doneWhen`, `kind`, `topic`,
+  `condition`, `yours`, `task`, `booster`, `key`, `layer`, and `result`, which
+  becomes `closed.result`. `mode` is the word `autonomous` or `null`; its times and
+  its machine are kalfa's, as `ready`, `closed` and `made` are. A topic takes `name`, `about`, `yours`,
   `booster`, `key` and `layer`.
 - **A base.** `change` and `remove` need one. A `topic` without a base makes the
   topic, and repeats as an `add` does. A topic is removed as
@@ -360,10 +394,11 @@ only change of its document, since no commit spans both.
   one it needs `--operator` too, and gives `ready` anew with this machine and the
   time of now, since only the machine named there starts the work. A yes that names
   no machine stays as it is: it can be of this one, and a new time would start the
-  work twice.
+  work twice. A `set` of `mode` does the same with `mode.machine`.
 - **What follows from the state.** The condition goes when a Note goes to the inbox
   or to ready, and the yes when it leaves ready for the inbox or is deferred. A
-  closed Note keeps both.
+  closed Note keeps both. The mark `mode` is given only in the inbox, so a Note that
+  is ready goes back there in the same `set`.
 - **`yours`.** With `--operator` kalfa lists there what the change gives, and takes
   off what it empties; a `yours` in the `set` replaces the list instead. `place`
   covers the topic, the state `deferred` and its condition.
