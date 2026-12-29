@@ -248,11 +248,37 @@ that only macOS has can be on main, but in no kalfa that a Mac runs.
 
 **Done when:** the Operator has stopped a Task on the first machine in the middle of a Section and gone on with it on the second, and the other way round, with no copy by hand and with code that was not committed; a worker that was still in work on the machine they left was named on the other one, and its closed Task too; booster on the second machine has shown a main session, a worker and a request session there, and a note written on the first; a record written in a Local project is in no commit of the Shared home; a secret scan of the Shared home's whole history finds nothing.
 
-- [ ] Build the Shared home on the first machine on a copy, and run the secret scanner of Part 7 over it.
-- [ ] After the Operator's yes: the private repository and a deploy key per machine, created by the Operator; the import; the first push.
-- [ ] The second machine: upgrade kalfa, keep its home as the Local home, clone the Shared home.
-- [ ] booster on the second machine: a main session, a worker and a request session started there, and a note from the first machine. If the port or the notes are late, the sync goes live without this step, and the step follows when booster is ready.
-- [ ] One week on both machines; then look at each stop of the sync and its repair, and decide whether one of them came often enough for a resolver.
+- [x] Build the Shared home on the first machine on a copy, and run the secret scanner of Part 7 over it. The copy was the rehearsal of 2026-12-14, below. `kalfa sync init` scanned the real one again before it was put in place, on 2026-12-18, and found nothing.
+- [x] After the Operator's yes: the private repository and a deploy key per machine, created by the Operator; the import; the first push. Live since 2026-12-18. GitHub refused the read without a login and took the key, which the tests of Part 5 could not prove.
+- [x] The second machine: upgrade kalfa, keep its home as the Local home, clone the Shared home. Done on the same day. The move of the first machine had taken 19 cards out of their topics, because booster took a topic for local while its cards were shared; booster put them back and keeps the two together since.
+- [x] booster on the second machine: a main session, a worker and a request session started there, and a note from the first machine. The request session took its thread there on 2026-12-22. On 2026-12-29 its board had every Note of the first machine, compared by id.
+- [ ] After the week on both machines, decide whether one kind of stop came often enough for a resolver. The stops are counted below.
+
+**The first eleven days**, 2026-12-18 to 2026-12-29, brought about 2,100 commits
+to the Shared home and no conflict. Both machines wrote at the same time once: 7
+commits on one side and 260 on the other, with one Note changed on both, which
+git joined by itself. So nobody has repaired a merge yet, and no push was joined
+into one commit after a secret.
+
+The one stop came from a format number. A write on the second machine raised the
+home to a number that the kalfa of the first one did not know, so that machine
+took in and sent nothing until its upgrade on the same evening, and lost nothing.
+A resolver does not help there; the upgrade of every machine before the first
+write of a new form does. Beside it, three session starts on the second machine
+got no answer from the remote within the 4 s, and a later sync brought the rest.
+What the first machine saw of such starts is known only there.
+
+A Continue on the second machine brought a real Task with a commit that was not
+pushed and edits that were not committed. For some two minutes after it both
+machines name the same worker as in work: the machine that was left says so until
+it has taken in the move and sent its state again. That is the delay of the sync
+and not a second worker.
+
+The whole history of the Shared home, with the refs of the machines and the code,
+was scanned on 2026-12-29: 5,251 files and 2,258 commit messages without a
+finding, also with every waiver ignored. No name, record id, file or longer line
+of a Local project of the second machine is in it. The same search for the Local
+projects of the first machine has to run there.
 
 `test/built/two-machines.story.ts` goes through such a change of machine before
 it is live: two simulated machines, each with its own HOME, clones and a
@@ -282,9 +308,8 @@ Part 7 needs the machine's ref of Part 6. Part 10 is last and the only one that
 touches the remote for real.
 
 booster's work is the Booster Agent's and runs beside this Plan. Its window on
-macOS is wanted at the go-live, but the sync does not depend on it: until booster
-is there, a session on that machine does its work itself, and until the notes
-have moved they stay on the machine they were written on.
+macOS and the move of the notes were ready within the first days of the sync, so
+both machines have the same sessions and notes.
 
 The syncs that booster starts by itself, their state on its screen and going on here
 with one click have a Plan of their own: [the sync in booster](plan-sync-in-booster.md).
