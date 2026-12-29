@@ -10,7 +10,9 @@
 // agents worker` gives one the work the Operator asked of this session (worker.ts).
 // `kalfa agents orchestrator` gives work with several parts to an orchestrator session
 // (orchestrator.ts); in such a session a new request and a new worker become
-// parts of its Task.
+// parts of its Task. A conversation, a session of no Agent, is the asker of the
+// requests that its own session sent, and gets what comes back on them as
+// results (conversation.ts).
 import type { Adapter } from '../../src/adapters/adapter.ts';
 import { type Agent, agentNamed, aRole, readRegistries, type Role, type TaskRole } from '../../src/core/agents.ts';
 import { type AgentHost, agentHostOf, type HostOf } from '../../src/core/agent-host.ts';
@@ -23,6 +25,7 @@ import { withHomeLock } from '../../src/core/memory/home-lock.ts';
 import { sessionContext } from '../../src/core/memory/session-layers.ts';
 import { mainCheckout } from '../../src/core/private-dir.ts';
 import { loadProject } from '../../src/core/project.ts';
+import { CONVERSATION, isConversation } from '../../src/core/session-env.ts';
 import { loadSettings } from '../../src/core/settings.ts';
 import { SHORT_ID_FORM, taskShortId } from '../../src/core/short-id.ts';
 import { taskProject } from '../../src/core/task-store.ts';
@@ -32,11 +35,12 @@ import { listAgents } from '../../src/cli/commands/agent.ts';
 import type { Io } from '../../src/cli/io.ts';
 import { jsonOption, printJson } from '../../src/cli/json.ts';
 import { firstOf, plural, printDetail, printList, say } from '../../src/cli/output.ts';
-import { goOnHere, heldSide, heldThread, knowsOthers, moveSide } from './elsewhere.ts';
+import { isAskedBy, NO_WORKERS, tellConversation, waitsToBeTold } from './conversation.ts';
+import { goOnHere, heldSide, heldThread, knowsOthers, moveSide, nextSide } from './elsewhere.ts';
 import { addAgent, removeAgent } from './registry.ts';
 import { closeSessions, type DeliveryDeps, deliverAll, deliveryLine, goOnNudge, leaveEnds, nudgesOf, recordDeliveries, renudgeDue, takeNudge } from './nudge.ts';
 import { listPart, partsList, startOrchestrator, taskPart } from './orchestrator.ts';
-import { applyVerb, checkWritable, heldBy, isLive, newThreadId, noteStep, openThread, readThread, type SessionRef, type Side, scanThreads, type Thread, type Verb, writeThread } from './threads.ts';
+import { applyVerb, checkWritable, heldBy, isFromConversation, isLive, newThreadId, noteStep, openThread, readThread, type SessionRef, type Side, scanThreads, type Thread, type Verb, writeThread } from './threads.ts';
 import { requestDetailJson, requestJson, threadDetail, threadItem, waitLine } from './view.ts';
 import { bringTask, type StartDeps, type Started, type Work } from './start.ts';
 import { startThreadWorker, startWorker, type WorkerDeps, type WorkerOrder } from './worker.ts';
@@ -48,7 +52,10 @@ interface Context {
 	agents: Agent[];
 	/** The Agent this session acts as. */
 	agent?: string;
-	/** The home of that Agent, so the one of its threads. */
+	/** The name it has in a thread: its Agent's, or `conversation`. */
+	name?: string;
+	isConversation: boolean;
+	/** The home of that Agent, so the one of its threads; for a conversation the home it writes to. */
 	agentHome?: string;
 	/** The session's role, as its session host named it. */
 	role?: Role;
@@ -65,13 +72,16 @@ function contextOf(io: Io, hostOf: HostOf): Context {
 	let host: AgentHost | undefined | null = null;
 	const { agent, place } = sessionContext(io.env, project);
 	const agents = readRegistries(place.reads);
+	const talks = isConversation(io.env);
 	const theHost = () => (host === null ? (host = hostOf(io.env)) : host);
 	return {
 		place,
 		inProject: !!project,
 		agents,
 		agent: agent?.agent.name,
-		agentHome: agent?.agent.home,
+		name: talks ? CONVERSATION : agent?.agent.name,
+		isConversation: talks,
+		agentHome: talks ? place.home : agent?.agent.home,
 		role: agent?.role,
 		session: hostSessionOf(io.env),
 		withOperator: () => isOperatorSession({ project, env: io.env }, theHost),
@@ -84,8 +94,15 @@ const now = () => new Date().toISOString();
 
 const noAgent = 'this session has no Agent: run it in a repository an Agent owns, or with KALFA_AGENT from its session host';
 
+/** Why a session of no Agent starts no other session. */
+const noStarter = (ctx: Context): string => (ctx.isConversation ? NO_WORKERS : noAgent);
+
 /** The side this session acts on in `thread`; the Operator where it is neither Agent and `operatorMay`. */
 function sideOf(thread: Thread, ctx: Context, operatorMay: boolean): Side {
+	if (ctx.isConversation) {
+		if (isAskedBy(thread, ctx.session)) return 'asker';
+		throw new KalfaError(`this session is a conversation, and it did not ask '${thread.id}'; only the session that asked acts as the asker`);
+	}
 	const own = ctx.agentHome === thread.home ? ctx.agent : undefined;
 	if (own === thread.to) return 'receiver';
 	if (own === thread.from.agent) return 'asker';
@@ -110,9 +127,10 @@ function parentOf(ctx: Context, agent: string, named: string | undefined, thread
 }
 
 /** Refuses a request to an Agent that does not exist, and one whose text would cross the boundary between the two homes (ADR 0004). */
-function refuseCrossing({ agents, agent, agentHome, place }: Context, to: string): void {
+function refuseCrossing({ agents, agent, agentHome, isConversation, place }: Context, to: string): void {
 	if (!agentNamed(agents, to)) throw new KalfaError(`no Agent ${to} in the registry\nAll of them: kalfa agents list`);
 	if (!agentNamed(agents, to, agentHome)) {
+		if (isConversation) throw new KalfaError(`this conversation counts as Local here, and Agent ${to} has a Shared project: no request goes between them (ADR 0004); tell the Operator, who carries it by hand`);
 		throw new KalfaError(`a request thread lies in the home of both its Agents, and one of ${agent} and ${to} has a Shared project, the other a Local one: no request goes between them (ADR 0004); tell the Operator, who carries it by hand`);
 	}
 	if (agentHome !== place.home) {
@@ -124,12 +142,14 @@ async function create(args: string[], io: Io, hostOf: HostOf): Promise<number> {
 	const { values } = parseCommandArgs(args, { to: { type: 'string' }, summary: { type: 'string' }, for: { type: 'string' } });
 	if (!values.to || !values.summary) throw new UsageError('give --to <agent> and --summary "<one line>", and the request on stdin');
 	const ctx = contextOf(io, hostOf);
-	if (!ctx.agent) throw new KalfaError(noAgent);
+	const { name: agent, session } = ctx;
+	if (!agent) throw new KalfaError(noAgent);
+	if (ctx.isConversation && !session) throw new KalfaError('a conversation is known by its session, and no session host names this one (BOOSTER_SESSION_ID, BOOSTER_SOCKET), so no answer could come back');
+	if (ctx.isConversation && values.for) throw new KalfaError('a conversation takes no request, so its own serve none: leave out --for');
 	refuseCrossing(ctx, values.to);
 	const text = await textOf(io);
 	if (!text) throw new UsageError('give the request on stdin: what, why, which commit, and the proof you need');
 	const own = partsList(io.env);
-	const { agent, session } = ctx;
 	const { to, summary } = values;
 	const { home, reads } = ctx.place;
 	const thread = withHomeLock(home, () => {
@@ -138,7 +158,7 @@ async function create(args: string[], io: Io, hostOf: HostOf): Promise<number> {
 		writeThread(thread, `request new ${thread.id}: ${thread.from.agent} → ${thread.to}, hop ${thread.hops}`);
 		return thread;
 	});
-	say(io, `Thread ${thread.id}: Agent ${thread.from.agent} asks Agent ${thread.to} (hop ${thread.hops}${thread.parent ? `, it serves ${thread.parent}` : ''}).`);
+	say(io, `Thread ${thread.id}: ${ctx.isConversation ? 'this conversation' : `Agent ${thread.from.agent}`} asks Agent ${thread.to} (hop ${thread.hops}${thread.parent ? `, it serves ${thread.parent}` : ''}).`);
 	if (own) io.out(listPart(own, { thread: thread.id }, io.env));
 	if (thread.waits) {
 		say(io, `It is past ${thread.hops - 1} requests in a chain, so ${waitLine(thread)}.`);
@@ -146,7 +166,8 @@ async function create(args: string[], io: Io, hostOf: HostOf): Promise<number> {
 	}
 	const deliveries = deliverAll(nudgesOf(thread, 'request', 'asker'), ctx.delivery());
 	for (const line of recordDeliveries(thread, deliveries, true, now()).lines) say(io, line);
-	say(io, ctx.withOperator() ? `Do not wait in this turn: a request session of Agent ${ctx.agent} answers its questions and checks the answer, and the end of the thread comes here as a later prompt.` : 'Do not wait in this turn: the answer comes as a later prompt.');
+	if (ctx.isConversation) say(io, 'Do not wait in this turn: each question, and the answer, comes here as a later prompt; this conversation replies, checks the answer and says done.');
+	else say(io, ctx.withOperator() ? `Do not wait in this turn: a request session of Agent ${ctx.agent} answers its questions and checks the answer, and the end of the thread comes here as a later prompt.` : 'Do not wait in this turn: the answer comes as a later prompt.');
 	return 0;
 }
 
@@ -161,15 +182,15 @@ function act(verb: Exclude<Verb, 'request'>, hostOf: HostOf) {
 		const text = words.join(' ').trim() || (verb === 'take' || verb === 'release' ? undefined : await textOf(io));
 		const { thread, side, next } = withHomeLock(ctx.place.home, () => {
 			const thread = readThread(ctx.place.reads, id);
-			const side = verb === 'release' ? 'operator' : sideOf(thread, ctx, verb === 'drop');
-			const next = applyVerb(thread, verb, { side, by: side === 'operator' ? 'operator' : ctx.agent!, at: now(), text, session: ctx.session });
-			writeThread(next, `request ${verb} ${id} (${side === 'operator' ? 'the Operator' : ctx.agent})`);
+			const side = verb === 'release' && !ctx.isConversation ? 'operator' : sideOf(thread, ctx, verb === 'drop');
+			const next = applyVerb(thread, verb, { side, by: side === 'operator' ? 'operator' : ctx.name!, at: now(), text, session: ctx.session });
+			writeThread(next, `request ${verb} ${id} (${side === 'operator' ? 'the Operator' : ctx.name})`);
 			return { thread, side, next };
 		});
 		say(io, `'${id}' is ${next.status} now.`);
 		const deliveries = deliverAll(nudgesOf(next, verb, side, thread), ctx.delivery());
 		const { thread: written, lines } = recordDeliveries(next, deliveries, verb === 'release', now());
-		for (const line of lines) say(io, line);
+		for (const line of [...lines, ...tellConversation(written, ctx.delivery())]) say(io, line);
 		if (verb === 'done' || verb === 'drop') for (const line of [...leaveEnds(written, ctx.session, ctx.delivery()), ...closeSessions(written, ctx.host(), io.env)]) say(io, line);
 		if (verb === 'take') {
 			say(io, '');
@@ -287,7 +308,7 @@ async function ownWorker({ values, words }: WorkerArgs, io: Io, machine: Machine
 	const order = orderOf(values, words);
 	if (!order) throw new UsageError(`give ${ORDER}`);
 	const ctx = contextOf(io, machine.hostOf);
-	if (!ctx.agent) throw new KalfaError(noAgent);
+	if (!ctx.agent) throw new KalfaError(noStarter(ctx));
 	if (ctx.role === 'request') throw new KalfaError("a request session gives its thread's work to a worker: kalfa agents worker --for <id>");
 	const deps = { ...workerDeps(ctx, io, machine.adapters), here: values.here };
 	if (!ctx.session) throw new KalfaError(`run it in a session of ${deps.host.name}: the result of the worker's Task is for the session that starts it`);
@@ -324,7 +345,7 @@ async function orchestrate(args: string[], io: Io, { hostOf, homeSyncOf }: Omit<
 	const work = workOf(values, positionals);
 	if (!values.name || !work) throw new UsageError('give --name <name> "<goal>" --done-when "<finish line>"');
 	const ctx = contextOf(io, hostOf);
-	if (!ctx.agent) throw new KalfaError(noAgent);
+	if (!ctx.agent) throw new KalfaError(noStarter(ctx));
 	if (ctx.role && ctx.role !== 'main') throw new KalfaError(`${FOR_THE_OPERATOR}; the role of this one is ${ctx.role}`);
 	const deps = { ...startDeps(ctx, io, 'orchestrator'), here: values.here };
 	if (!ctx.session || !ctx.withOperator()) throw new KalfaError(`${FOR_THE_OPERATOR}, that ${deps.host.name} runs`);
@@ -342,8 +363,9 @@ async function orchestrate(args: string[], io: Io, { hostOf, homeSyncOf }: Omit<
 /**
  * Sends again the nudge of each thread whose receiver has not taken it for a
  * while: of every home when it runs outside a repository, as the session host
- * does, else of the home this project's threads are in. With an id it is that
- * thread alone, at once.
+ * does, else of the home this project's threads are in. It also tells each
+ * conversation of this machine what came back on its requests by the sync. With
+ * an id it is that thread alone, at once.
  */
 async function nudge(args: string[], io: Io, hostOf: HostOf): Promise<number> {
 	const { values, positionals } = parseCommandArgs(args, hereOption, true);
@@ -352,7 +374,9 @@ async function nudge(args: string[], io: Io, hostOf: HostOf): Promise<number> {
 	const ctx = contextOf(io, hostOf);
 	if (id) return nudgeOne(readThread(ctx.place.reads, id), !!values.here, ctx, io);
 	let others: boolean | undefined;
-	const due = scanThreads(ctx.inProject ? [ctx.place.home] : ctx.place.reads).threads.filter((t) => renudgeDue(t, Date.now(), () => (others ??= knowsOthers(io.env))));
+	const { threads } = scanThreads(ctx.inProject ? [ctx.place.home] : ctx.place.reads);
+	for (const thread of threads.filter((t) => waitsToBeTold(t, io.env))) for (const line of tellConversation(thread, ctx.delivery())) say(io, `${thread.id}: ${line}`);
+	const due = threads.filter((t) => renudgeDue(t, Date.now(), () => (others ??= knowsOthers(io.env))));
 	if (!due.length) return 0;
 	const host = ctx.host();
 	if (!host) {
@@ -371,6 +395,11 @@ function nudgeOne(thread: Thread, here: boolean, ctx: Context, io: Io): number {
 	if (!isLive(thread)) throw new KalfaError(`'${thread.id}' is ${thread.status}`);
 	if (thread.waits) throw new KalfaError(`'${thread.id}': ${waitLine(thread)}`);
 	const held = heldSide(thread, io.env);
+	if (!held && isFromConversation(thread) && nextSide(thread) === 'asker') {
+		const lines = tellConversation(thread, ctx.delivery());
+		say(io, ...(lines.length ? lines : [`the conversation that asked '${thread.id}' was told already`]));
+		return 0;
+	}
 	if (!held && thread.status !== 'open') throw new KalfaError(`no session on another machine holds '${thread.id}', and the next step of each side nudges the other one by itself`);
 	const notes = held ? goOnHere(heldThread(thread, held.by, `kalfa agents request nudge ${thread.id} --here`), here, io.env) : [];
 	checkWritable(thread);
@@ -465,7 +494,7 @@ export function requestCommand(hostOf: HostOf = agentHostOf): CommandGroup {
 				audience: 'program',
 				summary: 'Nudge each Agent that has not taken its request',
 				usage: '[<id> [--here]]',
-				about: 'It nudges each receiver that has not taken its thread for 5 minutes, or the one of <id> at once.',
+				about: 'It nudges each receiver that has not taken its thread for 5 minutes, or the one of <id> at once, and tells each conversation of this machine what the sync brought back on its requests.',
 				options: [['--here', "after the Operator's yes: a request session on this machine goes on with a thread that one on another machine holds"]],
 				run: (args, io) => nudge(args, io, hostOf),
 			},

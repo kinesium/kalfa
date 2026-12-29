@@ -7,7 +7,9 @@
 // then the receiver may answer again, to correct its answer or add to it, and it
 // may note a later step also when the thread is done, such as the close of a
 // worker's Task. Either side may drop it before it is done; a dropped thread
-// takes nothing more. A thread is never deleted.
+// takes nothing more. A thread is never deleted. The asker can also be a
+// conversation, which is no Agent: `from.agent` is that word then, and
+// `from.session` says which one.
 //
 // A hop is one request in a chain: a request made by a session that holds a
 // taken thread is one hop further than that thread. The request after
@@ -18,6 +20,7 @@ import { basename, join } from 'node:path';
 import { stringify } from 'yaml';
 import { z } from 'zod';
 import { AGENT_NAME } from '../../src/core/agents.ts';
+import { CONVERSATION } from '../../src/core/session-env.ts';
 import { KalfaError } from '../../src/core/errors.ts';
 import { type HostSession, hostSessionSchema, sameSession } from '../../src/core/host-session.ts';
 import { commitHome } from '../../src/core/memory/home.ts';
@@ -52,7 +55,7 @@ export type SessionRef = HostSession;
 
 const messageSchema = z.strictObject({
 	verb: z.enum(VERBS),
-	/** An Agent's name, or `operator`. */
+	/** An Agent's name, `operator` or `conversation`. */
 	by: z.union([agentName, z.literal('operator')]),
 	at: time,
 	text: z.string().trim().min(1).optional(),
@@ -62,7 +65,7 @@ export type Message = z.infer<typeof messageSchema>;
 const fileSchema = z.strictObject({
 	schema: z.literal(1),
 	summary: oneLine,
-	/** The asking Agent, and the session that asked when it ran in a session host. */
+	/** The asking Agent or `conversation`, and the session that asked when it ran in a session host. */
 	from: z.strictObject({ agent: agentName, session: sessionRef.optional() }),
 	/** The receiving Agent. */
 	to: agentName,
@@ -94,6 +97,11 @@ export interface Thread extends Omit<ThreadFile, 'schema'> {
 	readOnly?: string;
 }
 
+export const isFromConversation = ({ from }: Pick<Thread, 'from'>): boolean => from.agent === CONVERSATION;
+
+/** The asker as the subject of a sentence. */
+export const askerWords = (thread: Pick<Thread, 'from'>): string => (isFromConversation(thread) ? 'a conversation of the Operator' : `Agent ${thread.from.agent}`);
+
 export const requestsDir = (home: string): string => join(home, 'requests');
 export const threadPath = (home: string, id: string): string => join(requestsDir(home), `${id}.yaml`);
 
@@ -104,7 +112,7 @@ function readThreadFile(homes: readonly string[], home: string, id: string): Thr
 	const readOnly =
 		home === homes.at(-1)
 			? undefined
-			: `'${id}' is a thread of the Shared home, and nothing is written there from a Local project or from outside every repository (ADR 0004): run this in the repository of Agent ${file.from.agent} or Agent ${file.to}`;
+			: `'${id}' is a thread of the Shared home, and nothing is written there from a Local project or from outside every repository (ADR 0004): run this in ${file.from.agent === CONVERSATION ? 'the conversation that asked, or in the repository of' : `the repository of Agent ${file.from.agent} or`} Agent ${file.to}`;
 	return { id, home, ...(readOnly ? { readOnly } : {}), ...file };
 }
 
@@ -229,7 +237,7 @@ const SIDE_NAMES: Record<Side, string> = { asker: 'the asking Agent', receiver: 
 
 export interface Act {
 	side: Side;
-	/** The Agent's name, or `operator`. */
+	/** The Agent's name, `operator` or `conversation`. */
 	by: string;
 	at: string;
 	text?: string;

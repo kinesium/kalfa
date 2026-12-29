@@ -38,6 +38,26 @@ Each request becomes a part of its Task and is the first of its chain, and the
 questions and answers come to that session as prompts. What changes later is a
 reply in the same thread, not a new request (the orchestrator skill).
 
+## In a conversation
+
+A conversation is a talk with the Operator that belongs to no Agent; its session
+start says so. It asks with the same command, one request for each Agent that
+owns a part, and only after the Operator said yes to that request. No request
+session stands in for it: each question, each answer and a drop come here, as a
+prompt "kalfa request result <id>: Request <thread> to Agent … asks a question …"
+(or "is answered", or "was dropped by …"), or as background with the Operator's
+next prompt.
+
+1. Read the thread: `kalfa agents request show <thread>`.
+2. A question: answer it with `kalfa agents request reply <thread>`, the answer
+   on stdin. When it is the Operator's to give, ask them first.
+3. An answer: check its proof yourself, then `kalfa agents request done
+   <thread>`, or `reply` with what is still missing.
+4. Tell the Operator the outcome in a few lines, and end the turn.
+
+Only the conversation that asked can reply, say done or drop. It starts no
+workers and takes no request.
+
 ## Where a thread is worked
 
 Each thread has sessions of its own. A nudge goes to a live session on the

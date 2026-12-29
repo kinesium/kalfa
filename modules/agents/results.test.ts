@@ -190,6 +190,12 @@ test('booster is told with its command result, the session only when there is on
 	assert.deepEqual(runs, [['result', '-agent', 'infra', '-session', 'i1', 'Task x closed'], ['result', '-agent', 'infra', 'Task y closed']]);
 });
 
+test('booster is told of a result for a conversation with no Agent', () => {
+	const calls: string[][] = [];
+	boosterAgentHost((args) => (calls.push([...args]), '')).resultWaits(undefined, 'c1', 'Request r is answered');
+	assert.deepEqual(calls, [['result', '-session', 'c1', 'Request r is answered']]);
+});
+
 test('a request session is closed with no word of a finished Task, so it keeps no row', () => {
 	const { host, runs } = refusesFinished(1, 'no request session has one');
 	host.closeWhenIdle('r1');
@@ -373,7 +379,7 @@ test('a starting session the Operator does not talk to gets the result as a prom
 	assert.deepEqual(setup.told, [], 'what is typed needs no notice');
 });
 
-test('the Operator talks to a main session and to one with no role where an Agent owns the folder, and to no other', () => {
+test('the Operator talks to a main session and to one with no role where an Agent owns the folder, to a conversation, and to no other', () => {
 	const { base, infra } = machine();
 	const free = gitRepo({});
 	const cases: [Parameters<typeof isOperatorHostSession>[0], boolean][] = [
@@ -383,6 +389,7 @@ test('the Operator talks to a main session and to one with no role where an Agen
 		[{ id: 'd', dir: free, agent: 'infra' }, false],
 		[{ id: 'e', dir: free }, false],
 		[{ id: 'f', dir: infra, agent: 'infra', role: 'request' }, false],
+		[{ id: 'k', dir: free, role: 'conversation' }, true],
 		[{ id: 'g', dir: infra, agent: 'infra', role: 'worker' }, false],
 		[{ id: 'h', dir: infra, shell: true }, false],
 	];

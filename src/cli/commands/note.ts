@@ -12,6 +12,7 @@ import { formOf, type Kept, type NoteScan, scanNotes } from '../../core/planner/
 import { everyPlace, folderPlace, NOTE_LAYERS, type NotePlace, sessionPlaces } from '../../core/planner/note-places.ts';
 import { applyChanges, type ChangeRun, type Conflict, type Outcome } from '../../core/planner/note-store.ts';
 import { loadProject } from '../../core/project.ts';
+import { isConversation } from '../../core/session-env.ts';
 import { WORK_KINDS } from '../../core/work-kind.ts';
 import { choiceOf, type Command, commandGroup, parseCommandArgs, UsageError } from '../command.ts';
 import type { Io } from '../io.ts';
@@ -48,11 +49,22 @@ interface Seen {
 	here: Place;
 	places: NotePlace[];
 	inRepository: boolean;
+	/** Whether it may write to both homes: the Operator or booster, outside every repository. */
+	everyHome: boolean;
+	/** The layer of a new Note that names none. */
+	newLayer: LayerChoice;
 }
 
 function seenFrom(io: Io): Seen {
 	const project = loadProject(io.cwd);
-	return { here: placeOfProject(io.env, project), places: sessionPlaces(io.env, project), inRepository: project !== undefined };
+	const here = placeOfProject(io.env, project);
+	return {
+		here,
+		places: sessionPlaces(io.env, project),
+		inRepository: project !== undefined,
+		everyHome: !project && !isConversation(io.env),
+		newLayer: project ? 'project' : here.kind === 'shared' ? 'personal' : 'machine',
+	};
 }
 
 /** What a layer by its name sets: the project of the directory, or of the session's Agent, by its key. */
@@ -192,7 +204,7 @@ const addCommand: Command = {
 	async run(args, io) {
 		const { values } = parseCommandArgs(args, { ...layerOption, ...operatorOption, ...jsonOption, ...fieldOptions, id: { type: 'string' }, words: { type: 'string' } });
 		const seen = seenFrom(io);
-		const layer = choiceOf('layer', values.layer, LAYER_CHOICES) ?? (seen.inRepository ? 'project' : 'machine');
+		const layer = choiceOf('layer', values.layer, LAYER_CHOICES) ?? seen.newLayer;
 		const fields = fieldsOf(values);
 		if (fields.state && isClosed(fields.state)) throw new UsageError('a new Note is inbox, deferred or ready; close it with change');
 		const words = textOrNone(values.words);
@@ -217,7 +229,7 @@ const changeCommand: Command = {
 		if (!Object.values(set).some((value) => value !== undefined)) throw new UsageError('name a field to change');
 		const note = noteNamed(io, seen, id, layer);
 		// The Operator moves a Note between the homes from outside every repository, the one place that reads both and is in none.
-		const run = { ...runOf(io, seen, values.operator), first: [note.place], everyHome: values.operator === true && !seen.inRepository };
+		const run = { ...runOf(io, seen, values.operator), first: [note.place], everyHome: values.operator === true && seen.everyHome };
 		if (values.base === undefined && values.operator && leavesMachine(io, note, set)) {
 			io.out(noteText(note));
 			throw new KalfaError(`${id} would go to every machine that syncs, with the whole text above${note.value.booster ? ' and what it holds for the board' : ''}; when that is right, run the same with --base ${note.version}`);
@@ -292,7 +304,7 @@ const applyCommand: Command = {
 		const changes = parseChanges(jsonIn(await io.stdin()), JSON_SCHEMA);
 		const seen = seenFrom(io);
 		// Only what runs outside every repository, as booster does, writes to both homes: it alone knows whose words it has.
-		const outcome = applyChanges({ ...runOf(io, seen, values.operator), everyHome: !seen.inRepository, first: undefined }, changes);
+		const outcome = applyChanges({ ...runOf(io, seen, values.operator), everyHome: seen.everyHome, first: undefined }, changes);
 		if ('conflicts' in outcome) return printConflicts(io, outcome.conflicts, values.json);
 		const { notes, topics } = outcome;
 		if (values.json) printJson(io, { notes: notes.map(noteJson), topics: topics.map(topicJson) });

@@ -485,3 +485,56 @@ ended one more often: at 500 ids in all, 1.5 % for each new one. The command the
 shows both, the open one first, and the agent asks the Operator. A program does
 not use the id as a key. Three characters were rejected because clashes come
 eight times as often.
+
+## Amendment 2026-12-29: a conversation asks without an Agent
+
+booster has conversations: a talk with the Operator about one subject, in a
+folder of no repository, that belongs to no Agent. What comes out of such a talk
+is often work, and it has to reach the Agent that owns it with no brief carried
+by hand. So a conversation can ask, and it is no Agent for that.
+
+Its session host gives it the role `conversation` and no Agent. In a thread the
+asker, `from.agent`, is the reserved word `conversation`, and `from.session` says
+which one it is: only that session replies, marks the thread done or drops it as
+the asker. The role wins over the owner of the folder in which a command runs, so
+a conversation never sends as the Agent of a repository that it looks into, and a
+drop from outside every repository is not the Operator's there. The registry
+refuses the word as an Agent's name. An Agent in the registry for all
+conversations was rejected, because others could send it requests and each
+conversation would own every thread; another form of `from` was rejected, because
+an older kalfa on another machine refuses a thread with a field that it does not
+know. A conversation holds no taken thread, so each of its requests is the first
+of its chain, and it starts no worker and no orchestrator.
+
+**What comes back is typed into the conversation itself.** This is the exception
+to the rule that no question lands in a session the Operator talks to. The rule
+is there because a request landed in the context of unrelated work. A
+conversation has one subject and the request came out of it, so it knows the
+answer best, while a request session for its side would have the thread alone and
+no repository to know more from. A question, an answer and a drop by another side
+come as a result does, once each: kept first, then sent as a prompt of its own,
+or brought by the Operator's next prompt when that one is earlier. The
+conversation checks the proof and says done, so no end of the thread is told.
+
+kalfa does not look for a conversation among the live sessions, since booster
+ends the program of one that is idle and starts it again for a prompt. The exit
+status of `booster prompt` decides. When it refuses, the result waits, and
+booster is told of it under the session alone.
+
+An answer can be written on another machine, which sends nothing to a session
+that is not its own. `kalfa agents request nudge`, which the session host runs on
+every machine, therefore also tells the conversations of its machine what the
+sync brought. That it was told is a mark in the machine's cache and not in the
+thread, for the same reason as the form of `from`. For 30 days, as long as a
+result waits, an answer without a mark is told.
+
+A conversation has no Task, no Section and no Plan, since these belong to a
+repository; the talk and its threads are the record. Its session start says what
+it is and names its live threads, also after a wake and a compaction. Auto mode
+does not reset it, because there is no Task to go on from.
+
+It has no short id either. The id names a piece of work with one session, and a
+conversation can have several threads, so it would have one for each. Its name in
+the session host and `from.session` name it. The id of the asker's side is still
+in the JSON of a thread, where `kalfa agents find` leads from it to the
+conversation.

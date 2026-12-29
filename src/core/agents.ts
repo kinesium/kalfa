@@ -6,7 +6,8 @@
 // context, and the live systems it owns. A repository has exactly one owner; a
 // folder that no Agent owns is free to any Agent. The Agent of a session is the
 // owner of the repository it runs in, else the Agent its session host names in
-// KALFA_AGENT; the host names the session's role in KALFA_AGENT_ROLE.
+// KALFA_AGENT; the host names the session's role in KALFA_AGENT_ROLE. A session
+// with the role conversation has no Agent, whoever owns the folder.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Document, isMap, parseDocument } from 'yaml';
@@ -14,20 +15,18 @@ import { z } from 'zod';
 import { KalfaError } from './errors.ts';
 import { isProjectKey } from './memory/home.ts';
 import { homeOfKey, type Place, type TwoHomes } from './memory/homes.ts';
+import { AGENT_ENV, CONVERSATION, ROLE_ENV } from './session-env.ts';
 import { parseVersioned, readVersioned, type VersionedFormat, yamlText } from './versioned-file.ts';
 
 export const REGISTRY_FILE = 'agents.yaml';
-/** The Agent a session host names for a session in a folder that no Agent owns. */
-export const AGENT_ENV = 'KALFA_AGENT';
-/** The session's role, as its session host names it. */
-export const ROLE_ENV = 'KALFA_AGENT_ROLE';
 
 /**
  * main: the Agent's way in for the Operator, kept live by its session host; orchestrator: one piece of the
  * Operator's work with several parts; request: one session per request thread; worker: a session for one Task, of a
- * thread or of the session that started it. modules/agents starts all but the first.
+ * thread or of the session that started it; conversation: a talk with the Operator about one subject, of no Agent.
+ * modules/agents starts all but the first and the last.
  */
-export const ROLES = ['main', 'orchestrator', 'request', 'worker'] as const;
+export const ROLES = ['main', 'orchestrator', 'request', 'worker', CONVERSATION] as const;
 export type Role = (typeof ROLES)[number];
 
 /** A role whose session does one Task and ends with it. */
@@ -72,6 +71,7 @@ const registrySchema = z.strictObject({
 		.superRefine((agents, ctx) => {
 			for (const name of Object.keys(agents)) {
 				if (!AGENT_NAME.test(name)) ctx.addIssue({ code: 'custom', path: [name], message: `'${name}' is not an Agent name: lower-case letters, digits and dashes` });
+				if (name === CONVERSATION) ctx.addIssue({ code: 'custom', path: [name], message: `'${name}' is no Agent's name: a request of a conversation has it as its asker; give the Agent another one` });
 			}
 		}),
 });
@@ -225,6 +225,7 @@ export function sessionAgent(homes: readonly string[], env: NodeJS.ProcessEnv, k
 	const rawRole = env[ROLE_ENV] || undefined;
 	const role = ROLES.find((r) => r === rawRole);
 	if (rawRole && !role) notes.push(`${ROLE_ENV}=${rawRole} is not a role (${ROLES.join(', ')}); the session has none`);
+	if (role === CONVERSATION) return { notes: named ? [`the session host named the Agent ${named}, but a conversation belongs to no Agent; it has none`] : notes };
 	const owners = key ? ownersOf(agents, key) : [];
 	if (owners.length > 1) {
 		notes.push(`${key} has ${owners.length} owners in the registry (${owners.map((a) => a.name).join(', ')}); the session has no Agent until one is removed`);

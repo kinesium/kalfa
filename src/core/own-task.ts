@@ -18,6 +18,7 @@ import { lineChangedAt } from './memory/home.ts';
 import { twoHomes } from './memory/homes.ts';
 import { mainCheckout } from './private-dir.ts';
 import { samePath } from './same-path.ts';
+import { isConversation } from './session-env.ts';
 import { type TaskRecord, taskIdOf } from './task-record.ts';
 import { changeRecord, readRecord, taskStore } from './task-store.ts';
 
@@ -60,8 +61,9 @@ export function namedTask(env: NodeJS.ProcessEnv): NamedTask | undefined {
 /** Whether the branch of a checkout says nothing about the Task of the session this runs in, since that has a name. */
 export const hasNamedTask = (env: NodeJS.ProcessEnv): boolean => isOrchestrator(env) || !!namedTask(env);
 
-/** Whether the branch at `root` may name the Task of a session with no named Task: never an orchestrator's, and in the main checkout none of a worker that has lost its line of work, since it can be one with a name. */
+/** Whether the branch at `root` may name the Task of a session with no named Task: never an orchestrator's, nor a conversation's, which has none, and in the main checkout none of a worker that has lost its line of work, since it can be one with a name. */
 const mayHaveBranch = (root: string, env: NodeJS.ProcessEnv): boolean => {
+	if (isConversation(env)) return false;
 	const role = taskRoleOf(env);
 	return role === undefined || (role === 'worker' && (!!lineOf(env) || !samePath(root, mainCheckout(root))));
 };
@@ -123,6 +125,7 @@ export function nameSession(root: string, task: string, session: HostSession, en
 
 /** Whether a session with no named Task works on `record` from now on, a Task it wrote to: an orchestrator lost its line, so only one of its kind can be its own, and a worker takes one with a name only when the record names it. */
 function mayBecomeOwn(record: TaskRecord | undefined, env: NodeJS.ProcessEnv): boolean {
+	if (isConversation(env)) return false;
 	const role = taskRoleOf(env);
 	const isNamed = !!record && namedRole(record) === role;
 	if (role === 'orchestrator') return isNamed;

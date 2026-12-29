@@ -100,6 +100,7 @@ const ROLE_LINE: Record<Who, RegExp> = {
 	request: /This is a request session of Agent app:.* The request skill says how\.$/m,
 	orchestrator: /This is an orchestrator session of Agent app:.* The orchestrator skill says how\.$/m,
 	none: /^This session: Agent app /,
+	conversation: /This is a conversation: .* \(kalfa memory add --layer personal\)\.$/m,
 };
 
 test('the session start of every role stays under the cap in the worst case, keeps its way of working, and names what it left out', async () => {
@@ -111,9 +112,9 @@ test('the session start of every role stays under the cap in the worst case, kee
 			const where = `${role} ${source}`;
 			assert.ok(context.length <= CAP, `${where}: ${context.length} characters`);
 			assert.match(context, ROLE_LINE[role], where);
-			assert.match(context, /^Auto mode \(kalfa meter\)|^This session/m, where);
+			if (role !== 'conversation') assert.match(context, /^Auto mode \(kalfa meter\)|^This session/m, where);
 			const last = context.split('\n\n').at(-1)!;
-			assert.match(last, /^Cut here to stay under the harness's cap of 10000 characters: the open Plans \(kalfa planner plan list\); .*2 Root Hubs \(kalfa memory show root --layer personal, kalfa memory show root --layer project\)/, where);
+			assert.match(last, role === 'conversation' ? /^Cut here to stay under the harness's cap of 10000 characters: .*2 Root Hubs/ : /^Cut here to stay under the harness's cap of 10000 characters: the open Plans \(kalfa planner plan list\); .*2 Root Hubs \(kalfa memory show root --layer personal, kalfa memory show root --layer project\)/, where);
 			assert.ok(notice.includes(last), `${where}: the Operator reads what was cut`);
 			assert.match(context, /\n- Rule 0 holds here/, where);
 		}

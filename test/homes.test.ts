@@ -11,7 +11,7 @@ import { KalfaError } from '../src/core/errors.ts';
 import { machineName } from '../src/core/machine-name.ts';
 import { allLayers, commitHome, projectLayerOfKey, recordPath } from '../src/core/memory/home.ts';
 import { homeLockPath } from '../src/core/memory/home-lock.ts';
-import { commonPersonalLayer, homeOfKey, isShared, memoryHome, placeOf, twoHomes, withHomesLock } from '../src/core/memory/homes.ts';
+import { commonPersonalLayer, homeOfKey, homeOfNoProject, isShared, memoryHome, placeOf, twoHomes, withHomesLock } from '../src/core/memory/homes.ts';
 import { loadSettings, settingsPath } from '../src/core/settings.ts';
 import { listShares, syncListProblems } from '../src/core/sync-list.ts';
 import { as, COMMON, filled, git, LOCAL, machine, registry, SHARED, stateOf, threadOf } from './homes-fixtures.ts';
@@ -86,6 +86,11 @@ test('without a sync list there is one home, and with one the projects it names 
 	assert.deepEqual(placeOf(env, 'github.com/o/app'), { kind: 'shared', home: shared, reads: [shared] });
 	assert.deepEqual(placeOf(env, 'github.com/x/app'), { kind: 'local', home: local, reads: [shared, local] });
 	assert.deepEqual(placeOf(env, undefined), { kind: 'local', home: local, reads: [shared, local] }, 'a folder outside every repository counts as Local');
+	const talk = { ...env, KALFA_AGENT_ROLE: 'conversation', KALFA_PLACE: 'shared' };
+	assert.deepEqual(placeOf(talk, undefined), { kind: 'shared', home: shared, reads: [shared] }, 'a Shared conversation');
+	assert.deepEqual(placeOf(talk, 'github.com/x/app'), placeOf(env, 'github.com/x/app'), 'in a repository the sync list decides');
+	for (const other of [{ KALFA_PLACE: '' }, { KALFA_PLACE: 'Shared' }, { KALFA_AGENT_ROLE: 'worker' }, { KALFA_AGENT_ROLE: '' }]) assert.deepEqual(placeOf({ ...talk, ...other }, undefined), placeOf(env, undefined), JSON.stringify(other));
+	assert.equal(homeOfNoProject(talk), local);
 	assert.equal(commonPersonalLayer(env).home, shared);
 });
 

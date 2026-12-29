@@ -80,6 +80,17 @@ test('/meter sets the compact point for one session and is never sent', () => {
 	assert.equal(parseMeter('please /meter off', COMPACT_AT), undefined);
 });
 
+test('a conversation gets no size note and no Auto mode, and /meter changes nothing there', () => {
+	const conversation = { conversation: true, host: true, autoDefault: true };
+	assert.deepEqual(decide(input({ ...conversation, ...tool, last: last(400_000, 1) })).verdict, { action: 'allow' });
+	for (const prompt of ['/meter', '/meter auto', '/meter 300k']) {
+		const { verdict, state } = decide(input({ ...conversation, prompt, last: last(400_000, 1) }));
+		assert.match(verdict.action === 'block' ? verdict.reason : '', /a conversation has no Task and no Section/, prompt);
+		assert.deepEqual(state, { level: 0 });
+	}
+	assert.equal(decide(input(conversation)).verdict.action, 'block', 'the idle guard is there as elsewhere');
+});
+
 test('a typed prompt into a cold, large session is held once; sending it again goes through', () => {
 	const held = decide(input({}));
 	assert.match(held.verdict.action === 'block' ? held.verdict.reason : '', /idle 2 h 20 min[\s\S]*300k tokens[\s\S]*\$2\.40[\s\S]*Task t is open\./);
@@ -216,7 +227,7 @@ test("the Operator's typed prompt and their late answer pass a cold session that
 		const durationMs = tool === 'Bash' ? 2_000 : 570 * 60_000;
 		return (await meterModule.handlers['tool.after']({ ...event, name: 'tool.after', tool, durationMs }, context))?.stop ?? 'passed';
 	};
-	for (const role of ['main', undefined, 'worker', 'orchestrator']) {
+	for (const role of ['main', undefined, 'worker', 'orchestrator', 'conversation']) {
 		assert.equal(await turn(session(role)), 'passed', `a prompt, role ${role}`);
 		assert.equal(await late(session(role), 'AskUserQuestion'), 'passed', `an answer, role ${role}`);
 		assert.equal(await late(session(role), 'Bash'), 'passed', `an approval, role ${role}`);
@@ -224,6 +235,7 @@ test("the Operator's typed prompt and their late answer pass a cold session that
 	const others: [string, NodeJS.ProcessEnv, string][] = [
 		['a request session', session('request'), root],
 		['a worker outside its host', { ...base, KALFA_AGENT_ROLE: 'worker' }, root],
+		['a conversation outside its host', { ...base, KALFA_AGENT_ROLE: 'conversation' }, free],
 		['a plain terminal', base, root],
 		['Herdr, which starts no Agent sessions', { ...base, HERDR_ENV: '1', HERDR_PANE_ID: 'p1' }, root],
 		['a repository no Agent owns', session(), free],
@@ -234,6 +246,7 @@ test("the Operator's typed prompt and their late answer pass a cold session that
 	}
 	assert.equal(await turn(session(), 'look at this\n\nkalfa worker result: Task feat-own closed.'), 'passed', "a result behind the Operator's draft is theirs");
 
+	assert.equal(await turn(session('conversation'), 'what next?', free), 'passed', 'a conversation, in a folder of no Agent');
 	for (const role of ['main', 'request', 'worker']) assert.equal(await turn(session(role), 'kalfa request a-database: Agent infra answered "A database".'), 'passed', `a kalfa prompt in a ${role} session`);
 });
 

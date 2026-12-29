@@ -712,3 +712,32 @@ on either machine.
 
 Everything else stays: the file per record, the layers keyed by `origin`, the
 Cleanup, the Root Hubs, recall and search, the Agents and what each one owns.
+
+## Amendment 2026-12-29: a conversation can count as Shared
+
+A session outside every repository counts as Local, since no pattern of the sync
+list matches it. The conversations of booster ([ADR 0005](0005-agents.md),
+amendment of the same day) run in such a folder, and as Local ones they could
+send no request to the Agent of a Shared project and keep nothing for the other
+machines. booster makes the folder itself, so it knows that nothing of a Local
+project is in it, and says so with `KALFA_PLACE=shared`.
+
+The variable counts only with the role `conversation`, on a machine with a sync
+list, and where the command runs in no repository. Such a session stands where one
+of a Shared project does: it reads and writes the Shared home alone, and neither
+sees nor writes what belongs to no project, which stays in the Local home. A new
+Note that names no layer goes to the Personal layer there. In a repository the
+sync list decides as before, so the variable never widens a project. Without it a
+conversation is Local, the safe side for a folder that the Operator named and for
+a session resumed by hand.
+
+The role alone was rejected as the sign, because a conversation in a folder of
+the Operator's has it too. A mark in the folder was rejected, because what a
+folder holds can come from anywhere, and nothing in it may widen what leaves the
+machine. A path in the settings was rejected, because old conversations keep
+their folder when the place for new ones changes.
+
+The limit is the one of each Shared session: kalfa gives nothing of a Local
+project, but a command that runs in such a repository reads it, and no hook stops
+the agent from opening its files. The session start says it as a rule. The folder
+of the conversations has to be in no git repository, or that one decides.

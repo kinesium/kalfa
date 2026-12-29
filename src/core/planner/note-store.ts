@@ -182,6 +182,7 @@ class Changes {
 	private check(steps: readonly Step[]): void {
 		const touched = new Set(steps.flatMap(({ was, next }) => [was, next].flatMap((side) => side?.place.home ?? [])));
 		for (const home of touched) {
+			if (!this.homes.includes(home) && this.run.here.kind === 'shared') throw new KalfaError('the Local home is not written from a Shared project or a Shared conversation (ADR 0004): name the personal layer or a Shared project');
 			if (!this.homes.includes(home)) throw new KalfaError('the Shared home is not written from a Local project or from outside every repository (ADR 0004): run this in a Shared project, the one of the Note');
 			const refused = notesRefused(home);
 			if (refused) throw new KalfaError(refused);

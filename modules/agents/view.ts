@@ -5,7 +5,8 @@ import type { RequestDetailJson, RequestJson } from '../../src/cli/json.ts';
 import type { Detail, Item } from '../../src/cli/output.ts';
 import { requestShortIds } from '../../src/core/short-id.ts';
 import { elsewhereWords } from './elsewhere.ts';
-import type { Thread } from './threads.ts';
+import { sessionWords } from '../../src/core/host-session.ts';
+import { isFromConversation, type Thread } from './threads.ts';
 
 export const waitLine = (t: Thread): string => `it waits for the Operator (hop ${t.hops} of a chain): the Operator runs kalfa agents request release ${t.id}, or a side drops it`;
 
@@ -24,7 +25,7 @@ export function threadItem(t: Thread, env: NodeJS.ProcessEnv): Item {
 	return {
 		state: t.waits ? 'waits' : t.status,
 		id: t.id,
-		facts: [`${t.from.agent} ${asker} → ${t.to} ${receiver}`],
+		facts: [`${t.from.agent}${isFromConversation(t) ? '' : ` ${asker}`} → ${t.to} ${receiver}`],
 		text: t.summary,
 		more: [...(t.waits ? [['yours', `kalfa agents request release ${t.id}, since it is hop ${t.hops} of a chain`] as const] : []), ...(elsewhere ? [['where', elsewhere] as const] : [])],
 	};
@@ -35,7 +36,7 @@ export const threadDetail = (t: Thread): Detail => ({
 	title: `${t.id} · ${t.summary}`,
 	facts: [
 		['status', t.status],
-		['from', `${t.from.agent}, short id ${requestShortIds(t.id).asker}`],
+		['from', isFromConversation(t) ? `a conversation${t.from.session ? `, ${sessionWords(t.from.session)}` : ''}` : `${t.from.agent}, short id ${requestShortIds(t.id).asker}`],
 		['to', `${t.to}, short id ${requestShortIds(t.id).receiver}`],
 		['hop', t.hops > 1 || t.parent ? `${t.hops}${t.parent ? `, it serves ${t.parent}` : ''}` : undefined],
 		['created', t.created],

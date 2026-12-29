@@ -12,7 +12,7 @@ import { existsSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { repoRootOf } from '../project.ts';
 import { allLayers, isUnfinishedNote, type Layer, NOTES_FOLDER, projectKey, projectLayerOfKey } from './home.ts';
-import { homeOfKey, isShared, type Place, placeOf, twoHomes } from './homes.ts';
+import { homeOfKey, homeOfNoProject, isShared, type Place, twoHomes } from './homes.ts';
 
 export interface NotesPlace {
 	/** The folder; it is there once booster has made it. */
@@ -26,7 +26,7 @@ export interface NotesPlace {
 const inLayer = (layer: Layer, shared: boolean): NotesPlace => ({ dir: join(layer.dir, NOTES_FOLDER), shared, key: layer.label });
 
 /** The place of what belongs to no repository: it counts as Local, as a session there does. */
-const withoutProject = (env: NodeJS.ProcessEnv): NotesPlace => ({ dir: join(placeOf(env, undefined).home, NOTES_FOLDER), shared: false });
+const withoutProject = (env: NodeJS.ProcessEnv): NotesPlace => ({ dir: join(homeOfNoProject(env), NOTES_FOLDER), shared: false });
 
 /** The project key of `folder`; none outside a repository. A folder that is gone has none either: a repository above it is not the one it was in. */
 export function keyOfFolder(folder: string): string | undefined {
