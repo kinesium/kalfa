@@ -46,9 +46,14 @@ export interface DispatchResult {
 	quiet: boolean;
 	stop: string[];
 	notice: string[];
+	/** What the session report holds, in one line for the user; a harness that shows that itself leaves it out. */
+	summary?: string;
 	/** What the one who hands the result to the harness runs after it (`Background.given`). */
 	given: (() => void)[];
 }
+
+/** What the user reads: the line of the session report first. */
+export const noticesOf = ({ summary, notice }: Pick<DispatchResult, 'summary' | 'notice'>): string[] => (summary ? [summary, ...notice] : notice);
 
 /** The context of all handlers as one text, the one a harness's cap counts. */
 export const contextText = (context: readonly string[]): string => context.join('\n\n');

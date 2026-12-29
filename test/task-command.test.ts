@@ -21,6 +21,7 @@ import { coreModule } from '../src/modules/core.ts';
 import { fakeAdapter, machineWith, ownModule, raise, registry, sessionStart } from './fakes.ts';
 import { captureIo, gitRepo, tempDir } from './helpers.ts';
 import { oldPlace, putOldRecord, putRecord } from './task-fixtures.ts';
+import { noticesOf } from '../src/core/events.ts';
 
 /** The machine of these tests, and a session of the fake harness on it. */
 const env = { HOME: tempDir() };
@@ -326,7 +327,7 @@ test('after /clear a host session goes on with its own line of work: a closed Ta
 	const here = repo();
 	const context = { project: { root: here, file: undefined }, machine: machineWith(), env, capabilities: new Set<never>() };
 	const start = await dispatch({ harness: 'fake', cwd: here, name: 'session.start', source: 'clear', sessionId: 's2' }, modules, context);
-	assert.match(start.notice.join('\n'), new RegExp(`^kalfa: Task feat-monitoring: Build the monitoring\\n[\\s\\S]*  Next: Slice 2: the alerts\\.\\n  Repository: ${other}\\nType "continue" to load its brief`));
+	assert.match(noticesOf(start).join('\n'), new RegExp(`^kalfa: Task feat-monitoring: Build the monitoring\\n[\\s\\S]*  Next: Slice 2: the alerts\\.\\n  Repository: ${other}\\nType "continue" to load its brief`));
 	assert.match(start.context.join('\n'), /^Task feat-monitoring is the line of work of this session, closed in \//);
 	const first = await dispatch({ harness: 'fake', cwd: here, name: 'prompt.submit', prompt: continuePrompt('feat-monitoring', other), sessionId: 's2' }, modules, context);
 	assert.match(first.context.join('\n'), new RegExp(`^The user continues after Task feat-monitoring, which is closed\\. Its repository is ${other}, not this session's folder[\\s\\S]*Go on with the work its Next names[\\s\\S]*\\nNext: Slice 2: the alerts\\.$`));
@@ -340,7 +341,7 @@ test('"continue" in a host session with no line of its own lists the lines of th
 	const context = { project: { root, file: undefined }, machine: machineWith(), env, capabilities: new Set<never>() };
 	const firstPrompt = async (sessionId: string) => {
 		const start = await dispatch({ harness: 'fake', cwd: root, name: 'session.start', source: 'startup', sessionId }, modules, context);
-		assert.deepEqual(start.notice.filter((n) => n.includes('continue"')).length, 1, 'only the open Tasks line names it');
+		assert.deepEqual(noticesOf(start).filter((n) => n.includes('continue"')).length, 1, 'only the open Tasks line names it');
 		return (await dispatch({ harness: 'fake', cwd: root, name: 'prompt.submit', prompt: 'continue', sessionId }, modules, context)).context.join('\n');
 	};
 	assert.match(await firstPrompt('s1'), /no session on this machine has a line of work\. Do not guess it: ask the user[\s\S]*transcripts are a fallback/);

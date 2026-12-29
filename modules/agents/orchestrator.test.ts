@@ -10,7 +10,7 @@ import { continuePrompt } from '../../src/core/continue-word.ts';
 import { isOperatorHostSession } from '../../src/core/delegation.ts';
 import { dispatch } from '../../src/core/dispatcher.ts';
 import { KalfaError } from '../../src/core/errors.ts';
-import type { CoreEvent } from '../../src/core/events.ts';
+import { type CoreEvent, noticesOf } from '../../src/core/events.ts';
 import { readLine, writeLine } from '../../src/core/line-of-work.ts';
 import { projectKey } from '../../src/core/memory/home.ts';
 import { memoryHome } from '../../src/core/memory/homes.ts';
@@ -271,7 +271,7 @@ test('two orchestrators in one checkout each find their own Task with no --task,
 		const event = (more: object) => ({ harness: 'fake', cwd: root, sessionId: `s-${task}`, ...more }) as CoreEvent;
 
 		const cleared = await dispatch(event({ name: 'session.start', source: 'clear' }), modules, context);
-		assert.match(cleared.notice.join('\n'), new RegExp(`^kalfa: .*\nkalfa: Task ${task}: Change both tools\n`));
+		assert.match(noticesOf(cleared).join('\n'), new RegExp(`^kalfa: .*\nkalfa: Task ${task}: Change both tools\n`));
 		assert.match(cleared.context.join('\n'), new RegExp(`Any other first prompt is about this Task too .*: read the brief first \\(kalfa planner task show --brief --task ${task}\\)`), 'a result can come before the continue word');
 		const goesOn = await dispatch(event({ name: 'prompt.submit', prompt: continuePrompt(task, root) }), modules, context);
 		assert.match(goesOn.context.join('\n'), new RegExp(`^The user continues Task ${task}\\.[\\s\\S]*\nParts: none started yet\n[\\s\\S]*\nNext: The next of it\\.$`));
@@ -282,7 +282,7 @@ test('two orchestrators in one checkout each find their own Task with no --task,
 		assert.match(after.notice.join('\n'), new RegExp(`handoff of Task ${task} saved`));
 		const compacted = await dispatch(event({ name: 'session.start', source: 'compact' }), modules, context);
 		assert.match(compacted.context.join('\n'), new RegExp(`Continue the Task from its record \\(kalfa planner task show --brief --task ${task}\\)`));
-		assert.match((await dispatch(event({ name: 'session.start', source: 'startup' }), modules, context)).notice.join('\n'), new RegExp(`Task ${task} open in this session`));
+		assert.match(noticesOf(await dispatch(event({ name: 'session.start', source: 'startup' }), modules, context)).join('\n'), new RegExp(`Task ${task} open in this session`));
 	}
 
 	// One closes the Task of a worker that stopped: its own Task stays the one it works on, and its session stays open.

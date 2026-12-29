@@ -106,6 +106,7 @@ The event has the fields above, `event`, and the fields of its row.
   With `quiet`, kalfa answered the prompt itself, so do not keep it.
 - **`stop`** ends the turn, with the reason that the user reads.
 - **`notice`** is for the user alone.
+- **`summary`** says in one line what the context of `session.start` holds; leave it out where you show the Tasks yourself.
 - **`wake`** names events that a Module waits for in this session.
   Raise the next one of each, also where `events` does not have it.
 

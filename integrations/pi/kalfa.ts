@@ -37,6 +37,7 @@ interface Answer {
 	block: string[];
 	stop: string[];
 	notice: string[];
+	summary?: string;
 	wake: string[];
 }
 
@@ -106,7 +107,7 @@ export default function kalfa(pi: Pi): void {
 		try {
 			const answer = await ask<Answer>('event', said);
 			woken = new Set(answer.wake);
-			tell(context, answer.notice);
+			tell(context, [...(answer.summary ? [answer.summary] : []), ...answer.notice]);
 			return answer;
 		} catch (error) {
 			tell(context, [`kalfa: ${(error as Error).message}`], 'warning');

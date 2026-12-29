@@ -120,11 +120,13 @@ export interface EventAnswer {
 	/** Why the turn ends here. */
 	stop: string[];
 	notice: string[];
+	/** What the context of a session start holds, in one line for the user. */
+	summary?: string;
 	/** Events that a Module waits for in this session: raise the next one of each, also where the resources say that it needs no call. */
 	wake: CoreEventName[];
 }
 
-export const answerOf = ({ context, block, quiet, stop, notice }: DispatchResult, wake: CoreEventName[]): EventAnswer => ({ protocol: PROTOCOL, context, block, quiet, stop, notice, wake });
+export const answerOf = ({ context, block, quiet, stop, notice, summary }: DispatchResult, wake: CoreEventName[]): EventAnswer => ({ protocol: PROTOCOL, context, block, quiet, stop, notice, ...(summary && { summary }), wake });
 
 /** The words of `can` and `does`, each with what it says. */
 export const VOCABULARY = { can: CAPABILITIES, does: DUTIES } as const;

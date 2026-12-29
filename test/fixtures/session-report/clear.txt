@@ -21,6 +21,7 @@ The short id of this session is v3u5. The user can refer to it by that, and any 
 == the user sees
 
 kalfa: memory: 1 rule, 1 index line · 2 open Plans
+
 kalfa: Task feat-harbour: Build the harbour
   Done when: a ship docks
   Done: the wall

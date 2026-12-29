@@ -3,7 +3,7 @@ import { type Command, type CommandGroup, commandGroup } from '../src/cli/comman
 import type { ModuleBranch } from '../src/cli/module-commands.ts';
 import { CAPABILITIES, type Capability } from '../src/core/capabilities.ts';
 import { dispatch } from '../src/core/dispatcher.ts';
-import type { CoreEvent, CoreEventName, HandlerResult } from '../src/core/events.ts';
+import { type CoreEvent, type CoreEventName, type HandlerResult, noticesOf } from '../src/core/events.ts';
 import { type DispatchContext, type HandlerContext, type ModuleDefinition, moduleSettings } from '../src/core/modules.ts';
 import { modulesRoot } from '../src/core/package-root.ts';
 import { FolderModules, type Registry } from '../src/core/registry.ts';
@@ -67,7 +67,8 @@ type SessionStartEvent = Omit<EventOf<'session.start'>, 'name' | 'harness'>;
 
 /** What a session start says with these Modules on: their report and what their handlers add. */
 export async function sessionStart(event: SessionStartEvent, context: DispatchContext, modules = withModules('planner')): Promise<{ context?: string; notice?: string }> {
-	const { context: texts, notice } = await dispatch({ harness: 'fake', ...event, name: 'session.start' }, modules, context);
+	const result = await dispatch({ harness: 'fake', ...event, name: 'session.start' }, modules, context);
+	const [texts, notice] = [result.context, noticesOf(result)];
 	return { ...(texts.length && { context: texts.join('\n\n') }), ...(notice.length && { notice: notice.join('\n') }) };
 }
 

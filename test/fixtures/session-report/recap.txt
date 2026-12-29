@@ -49,6 +49,7 @@ The short id of this session is v3u5. The user can refer to it by that, and any 
 == the user sees
 
 kalfa: Recap after 4 days away · memory: 1 rule, 1 index line · 2 open Plans
+
 kalfa: 4 days since the last activity here.
 Task feat-harbour: Build the harbour
   Done when: a ship docks

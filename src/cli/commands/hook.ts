@@ -4,7 +4,7 @@
 // as "block".
 import type { Adapter } from '../../adapters/adapter.ts';
 import { KalfaError } from '../../core/errors.ts';
-import { isCoreEventName } from '../../core/events.ts';
+import { isCoreEventName, noticesOf } from '../../core/events.ts';
 import type { HomeSyncOf } from '../../core/home-sync.ts';
 import type { Registry } from '../../core/registry.ts';
 import { type EventSource, runEvent } from '../../core/run-event.ts';
@@ -32,7 +32,7 @@ async function runHook(args: string[], io: Io, adapters: ReadonlyMap<string, Ada
 	const source: EventSource = { name: adapter.name, capabilities: adapter.capabilities, usage: adapter.usage, contextCap: adapter.contextCap, rules: { user: adapter.user?.rules, project: adapter.project?.rules } };
 	const result = await runEvent(event, source, { env: io.env, registry, homeSyncOf, writesTables: true });
 
-	const out = adapter.render(event, result);
+	const out = adapter.render(event, { ...result, notice: noticesOf(result) });
 	if (out.stdout) io.out(out.stdout);
 	if (out.stderr) io.err(out.stderr);
 	for (const given of result.given) given();

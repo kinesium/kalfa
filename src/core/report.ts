@@ -94,7 +94,7 @@ const placeOfPart = ({ at = 'other' }: Pick<ReportPart, 'at'>): number => REPORT
 const lengthOf = ({ context }: ReportPart): number => (context ? context.length + 2 : 0);
 
 /** The report as the context and the notice of one hook; none when no part says anything. */
-export function composeReport(given: readonly (ReportPart | FillingPart)[], cap: number | undefined): Omit<ReportPart, 'at' | 'summary'> | undefined {
+export function composeReport(given: readonly (ReportPart | FillingPart)[], cap: number | undefined): Omit<ReportPart, 'at'> | undefined {
 	const used = given.reduce((sum, part) => sum + (isFilling(part) ? 0 : lengthOf(part)), 0);
 	let room = cap === undefined ? undefined : cap - ROOM_FOR_HANDLERS - used;
 	const parts = given
@@ -107,9 +107,9 @@ export function composeReport(given: readonly (ReportPart | FillingPart)[], cap:
 		.sort((a, b) => placeOfPart(a) - placeOfPart(b));
 	const context = parts.map((part) => part.context).filter(Boolean).join('\n\n');
 	const summary = parts.map((part) => part.summary).filter(Boolean).join(' · ');
-	const notice = [summary ? `kalfa: ${summary}` : undefined, ...parts.map((part) => part.notice)].filter(Boolean).join('\n');
-	if (!context && !notice) return undefined;
-	return { ...(context && { context }), gives: parts.flatMap((part) => part.gives ?? []), ...(notice && { notice }) };
+	const notice = parts.map((part) => part.notice).filter(Boolean).join('\n');
+	if (!context && !summary && !notice) return undefined;
+	return { ...(context && { context }), gives: parts.flatMap((part) => part.gives ?? []), ...(summary && { summary: `kalfa: ${summary}` }), ...(notice && { notice }) };
 }
 
 /** The Modules that read what more than one machine can have written. */

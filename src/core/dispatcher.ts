@@ -59,6 +59,7 @@ async function report(event: SessionStart, modules: readonly ModuleDefinition[],
 	}
 	const composed = composeReport(parts, context.contextCap);
 	if (composed?.context) contexts.push({ module: CORE_MODULE, context: composed.context, gives: composed.gives });
+	if (composed?.summary) result.summary = composed.summary;
 	if (composed?.notice) result.notice.push(composed.notice);
 }
 

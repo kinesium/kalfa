@@ -8,7 +8,7 @@ import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import { sectionCommand, taskCommand } from '../modules/planner/commands/task.ts';
 import { dispatch } from '../src/core/dispatcher.ts';
-import type { SessionStartSource } from '../src/core/events.ts';
+import { noticesOf, type SessionStartSource } from '../src/core/events.ts';
 import { personalLayer, projectLayerOfKey } from '../src/core/memory/home.ts';
 import { memoryHome } from '../src/core/memory/homes.ts';
 import { loadProject } from '../src/core/project.ts';
@@ -51,7 +51,7 @@ async function report({ root, home, env }: World, source: SessionStartSource, co
 	const context = { project: loadProject(root), machine: loadSettings(env), env, capabilities: fakeAdapter.capabilities, contextCap };
 	const result = await dispatch({ harness: 'fake', cwd: root, name: 'session.start', source, sessionId: 's' }, kalfaModules, context);
 	if (contextCap) assert.ok(result.context.join('\n\n').length <= contextCap, 'under the cap');
-	return `${[...result.context, '== the user sees', ...result.notice].join('\n\n')}\n`
+	return `${[...result.context, '== the user sees', ...noticesOf(result)].join('\n\n')}\n`
 		.replaceAll(root, '<repo>')
 		.replaceAll(basename(root), '<repo name>')
 		.replaceAll(home, '<home>')
