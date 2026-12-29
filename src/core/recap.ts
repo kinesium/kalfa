@@ -125,7 +125,8 @@ export function recapView(root: string, plans: readonly string[], env: NodeJS.Pr
 	blocks.push(taskLines(record));
 
 	const last = lastHandoff(root, record.id, env);
-	blocks.push([last ? `Last handoff: ${when(new Date(last.at))} (${last.trigger} compaction, ${ago(new Date(last.at), now)}): ${last.path}` : 'Last handoff: none']);
+	const from = last && (last.trigger === 'handoff' ? '' : `${last.trigger} compaction, `);
+	blocks.push([last ? `Last handoff: ${when(new Date(last.at))} (${from}${ago(new Date(last.at), now)}): ${last.path}` : 'Last handoff: none']);
 
 	const since = lastWrite(record);
 	const commits = commitsSince(root, since, COMMITS_MAX);

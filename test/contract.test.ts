@@ -79,6 +79,9 @@ test('the words of a compaction, and the wake that a Module asks for', async () 
 	assert.match((await ask('event', { event: 'compact.after', trigger: 'auto', summary: 'Half of it stands.' })).notice.join('\n'), /saved \(auto compaction\)/);
 	assert.match((await ask('event', { event: 'compact.before', trigger: 'handoff' })).context.join('\n'), /- Goal: Build the wall[^]*First bring the live part of its record up to date/);
 	assert.deepEqual((await ask('event', { event: 'compact.after', trigger: 'handoff', summary: 'It stands but for the gate.' })).notice, []);
+	const brief = async (session: string) => (await kalfa(['planner', 'task', 'show', '--brief', '--task', 'build-the-wall'], '', { KALFA_HARNESS: 'reef', KALFA_HARNESS_SESSION: session })).out;
+	assert.doesNotMatch(await brief('s1'), /Last handoff/, 'the session said it itself');
+	assert.match(readFileSync(/^Last handoff: (\S+\.md); read it/m.exec(await brief('s2'))![1]!, 'utf8'), /It stands but for the gate/);
 });
 
 test('what kalfa cannot read is refused in a document, and the check says so until it comes right', async () => {

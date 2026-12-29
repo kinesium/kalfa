@@ -9,11 +9,13 @@ import { agentHostOf, type HostOf } from '../../src/core/agent-host.ts';
 import type { ContextPart } from '../../src/core/context-fit.ts';
 import { KalfaError } from '../../src/core/errors.ts';
 import { hasCommit } from '../../src/core/git.ts';
+import { lastHandoff } from '../../src/core/handoff.ts';
 import { thisMachine } from '../../src/core/machine-name.ts';
 import { projectKey, projectLayerOfKey } from '../../src/core/memory/home.ts';
 import { homeOfKey, placeOf } from '../../src/core/memory/homes.ts';
 import { oneLine } from '../../src/core/one-line.ts';
 import { heldElsewhere } from '../../src/core/own-task.ts';
+import { HARNESS_SESSION_ENV } from '../../src/core/session-env.ts';
 import { briefView, nextLine, notPushed, type TaskRecord, type Verdict, verdictOf, type WorkPart } from '../../src/core/task-record.ts';
 import { taskShortId } from '../../src/core/short-id.ts';
 import { readRecord, readRecordOf, taskProject } from '../../src/core/task-store.ts';
@@ -135,10 +137,17 @@ function awayLines(record: TaskRecord, root: string, env: NodeJS.ProcessEnv): st
 	return [...(held ? [`${held}. ${GO_ON_HERE}.`] : []), ...originLines(record, root, env)];
 }
 
+/** What another session on the Task said last, where no Section has closed since: it has what the record does not. */
+function handoffLines({ id, sections }: TaskRecord, root: string, env: NodeJS.ProcessEnv): string[] {
+	const last = lastHandoff(root, id, env);
+	const isNews = last && last.session !== env[HARNESS_SESSION_ENV] && last.at > (sections.at(-1)?.closedAt ?? '');
+	return isNews ? [`Last handoff: ${last.path}; read it before you go on`] : [];
+}
+
 const shortIdLine = ({ id }: TaskRecord, root: string, env: NodeJS.ProcessEnv): string => `Short id: ${taskShortId(taskProject(root, env), id)}`;
 
-/** The brief of the Task `record` of the repository at `root`: its short id, who has it and where its last Section was made when on another machine, and for an orchestrator's Task the state of each part. */
-export const briefOf = (record: TaskRecord, root: string, env: NodeJS.ProcessEnv): string => briefView(record, [shortIdLine(record, root, env), ...awayLines(record, root, env), ...partLines(partsOf(record, root, env))]);
+/** The brief of the Task `record` of the repository at `root`: its short id, its last handoff, who has it and where its last Section was made when on another machine, and for an orchestrator's Task the state of each part. */
+export const briefOf = (record: TaskRecord, root: string, env: NodeJS.ProcessEnv): string => briefView(record, [shortIdLine(record, root, env), ...handoffLines(record, root, env), ...awayLines(record, root, env), ...partLines(partsOf(record, root, env))]);
 
 /** The least that each text of a brief keeps when it gives way to the harness's cap. */
 const BRIEF_TEXT_LEAST = 300;
@@ -156,7 +165,7 @@ function largest(least: number, most: number, fits: (n: number) => boolean): num
 
 /** The brief as a part of a hook's context: a goal and a Next of some thousand characters can pass the harness's cap, so then each text is cut and the first line sends the agent to the command that has them whole. */
 export function briefPart(record: TaskRecord, root: string, env: NodeJS.ProcessEnv): ContextPart {
-	const away = [shortIdLine(record, root, env), ...awayLines(record, root, env)];
+	const away = [shortIdLine(record, root, env), ...handoffLines(record, root, env), ...awayLines(record, root, env)];
 	const parts = partsOf(record, root, env);
 	const show = `kalfa planner task show --brief --task ${record.id}`;
 	const lead = `This brief is too long for this place, so a text that ends in … is cut. Read it whole before you go on: ${show}`;
