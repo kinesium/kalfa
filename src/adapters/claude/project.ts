@@ -1,7 +1,7 @@
 // Where Claude Code reads a Module's files in a repository: skills in
 // `.claude/skills/`, rules in `.claude/rules/` (with `paths:` for a scoped
 // rule), and command approvals in the `permissions` lists of
-// `.claude/settings.local.json`, next to the Operator's own entries.
+// `.claude/settings.local.json`, next to the user's own entries.
 import { stringify } from 'yaml';
 import type { ApprovalLayout, ProjectFiles } from '../adapter.ts';
 import { claudeRules } from './rules.ts';

@@ -40,7 +40,7 @@ export function remoteDefault(git: GitRun, main: string): string {
 
 export interface Worktree {
 	path: string;
-	/** What was done, for the Operator. */
+	/** What was done, for the user. */
 	note: string;
 }
 

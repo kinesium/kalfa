@@ -153,7 +153,7 @@ function mayBecomeOwn(record: TaskRecord | undefined, env: NodeJS.ProcessEnv): b
 	return role !== 'worker' || !isNamed || sameSession(record.header.session, hostSessionOf(env));
 }
 
-/** Moves this session's line of work to the Task it wrote to. That of a session with a named Task stays on this one, and a session that lost the line gets it back from its Task; the record names the session then. A Task that the Operator took to another machine stays there, also when the session it had here still writes to it. */
+/** Moves this session's line of work to the Task it wrote to. That of a session with a named Task stays on this one, and a session that lost the line gets it back from its Task; the record names the session then. A Task that the user took to another machine stays there, also when the session it had here still writes to it. */
 export function markWork(env: NodeJS.ProcessEnv, root: string, task: string): void {
 	const own = namedTask(env);
 	const record = readRecord(root, task, env);

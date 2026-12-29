@@ -1,4 +1,4 @@
-// `kalfa sync machines`: the Operator's machines, the one in use and what is in
+// `kalfa sync machines`: the user's machines, the one in use and what is in
 // work on each (ADR 0004). booster reads it too, to decide which machine starts
 // a card. It answers from this machine alone, so it never waits for the remote,
 // and it loads without the sync itself. `kalfa sync forget` is in command.ts.

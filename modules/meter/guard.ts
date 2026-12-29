@@ -7,26 +7,26 @@
 // expiry notices woke a 391k session for $3.13 (API-equivalent).
 //   Meter: from the compact point, then from the compact point plus
 //   COMPACT_NOW_AFTER and every REPEAT_EVERY tokens after it, the agent is told
-//   the size and to keep the Task Record current; it never asks the Operator to
-//   compact (Operator, 2026-12-04). `/meter off|on|<N>k` sets it for one
+//   the size and to keep the Task Record current; it never asks the user to
+//   compact (the user, 2026-12-04). `/meter off|on|<N>k` sets it for one
 //   session; the meter answers it itself, so the prompt never reaches the model.
 //   Auto mode (the `auto` setting or `/meter auto`, only in a session host,
 //   host.ts): no token count triggers anything. From RESET_FROM a logical
 //   point resets the session when its turn ends (reset.ts): a Section close
 //   with --switch, a Task close, `kalfa meter reset`; so the work, not the
 //   size, decides. The session always goes on by itself after it, and asks at
-//   once when the Next waits for the Operator. From LARGE_AT the agent gets a
+//   once when the Next waits for the user. From LARGE_AT the agent gets a
 //   note, nothing more.
 //   A conversation has no Task and no Section, so it gets no size note and no
 //   Reset: the harness compacts a long talk. The idle guard is there as elsewhere.
 //   Idle guard: after IDLE_MS without a request, from GUARD_FROM tokens,
 //   nothing writes the context again unasked: a typed prompt is held once; a
 //   Monitor expiry notice is dropped; a tool result that waited on the
-//   Operator ends the turn before the request. Some prompts pass: one kalfa
+//   user ends the turn before the request. Some prompts pass: one kalfa
 //   types for another session (a request's nudge, the result of work that
 //   ended, a worker's first prompt), since with no one there to send it again a
 //   held one is lost and its thread stands still; notifications, scheduled
-//   prompts and slash commands. The Operator's own words pass, a prompt and a
+//   prompts and slash commands. The user's own words pass, a prompt and a
 //   late answer or approval, in a session that waits for them (hearsOperator in
 //   src/core/delegation.ts): one they talk to, a conversation, and since 2026-12-14 a worker
 //   and an orchestrator, which ask them in their own session. So the hold and
@@ -43,13 +43,13 @@ import type { LastRequest } from '../../src/core/usage.ts';
 import { COMPACT_NOW_AFTER, GUARD_FROM, IDLE_MS, LARGE_AT, LARGE_EVERY, REPEAT_EVERY, RESET_FROM } from './budget.ts';
 import { rewriteCost } from './pricing.ts';
 
-/** Tools whose run time is the Operator's answer, not work. */
+/** Tools whose run time is the user's answer, not work. */
 const OPERATOR_TOOLS = new Set(['AskUserQuestion', 'ExitPlanMode']);
 
 export interface MeterState {
 	/** The meter level the agent was last told about. */
 	level: number;
-	/** The `at` of the last request when the idle guard last stopped something; the Operator has seen it. */
+	/** The `at` of the last request when the idle guard last stopped something; the user has seen it. */
 	guardedFor?: number;
 	/** When the last prompt that passed was submitted: the session works since then, also while the transcript does not show it yet. */
 	promptAt?: number;
@@ -78,10 +78,10 @@ export function largeLevel(context: number): number {
 }
 
 /** What Auto mode does, for the agent: at session start and in the note at a large context. */
-export const AUTO_RULE = `Close a Section (\`kalfa planner section close\`) at each logical end, with what the next work needs in Found and Next. Where the work moves to another subject or part, pass \`--switch\`: from ${k(RESET_FROM)} this session then resets (/clear) when your turn ends, without the Operator, and goes on by itself from the Next; a Task close resets it the same way, and \`kalfa meter reset\` at another break. When the next step waits for the Operator (a question, a yes, a test), write it in the Next: the new session asks it at once. Never ask the Operator to compact.`;
+export const AUTO_RULE = `Close a Section (\`kalfa planner section close\`) at each logical end, with what the next work needs in Found and Next. Where the work moves to another subject or part, pass \`--switch\`: from ${k(RESET_FROM)} this session then resets (/clear) when your turn ends, without the user, and goes on by itself from the Next; a Task close resets it the same way, and \`kalfa meter reset\` at another break. When the next step waits for the user (a question, a yes, a test), write it in the Next: the new session asks it at once. Never ask the user to compact.`;
 
 /** The rule in one short line for session start, where every character counts against the harness's hook cap. */
-export const AUTO_START = `Auto mode (kalfa meter): close a Section at each logical end; from ${k(RESET_FROM)}, \`--switch\` (the work moves on) or a Task close resets this session when your turn ends, and it goes on by itself from the Next, asking at once what waits for the Operator. Never ask the Operator to compact.`;
+export const AUTO_START = `Auto mode (kalfa meter): close a Section at each logical end; from ${k(RESET_FROM)}, \`--switch\` (the work moves on) or a Task close resets this session when your turn ends, and it goes on by itself from the Next, asking at once what waits for the user. Never ask the user to compact.`;
 
 /** Auto mode's note at a large context: the size, and the rule; nothing resets. */
 export function largeNote(context: number): string {
@@ -91,9 +91,9 @@ export function largeNote(context: number): string {
 /** The note at a new level, outside Auto mode: the size, and to keep the Task Record current. */
 export function meterNote(context: number, level: number, compactAt: number): string {
 	if (level === 1) {
-		return `Context: ${k(context)} tokens (compact point ${k(compactAt)}). Every request re-sends all of it. Close a Section at each logical end (\`kalfa planner section close\` if a Task is open), with what the next work needs in Found and Next. The Operator compacts when they choose: do not ask them to. Do not hand off.`;
+		return `Context: ${k(context)} tokens (compact point ${k(compactAt)}). Every request re-sends all of it. Close a Section at each logical end (\`kalfa planner section close\` if a Task is open), with what the next work needs in Found and Next. The user compacts when they choose: do not ask them to. Do not hand off.`;
 	}
-	return `Context: ${k(context)} tokens, past the compact point. Keep the Task Record current: close a Section at the next logical end. Do not ask the Operator to compact. Do not hand off.`;
+	return `Context: ${k(context)} tokens, past the compact point. Keep the Task Record current: close a Section at the next logical end. Do not ask the user to compact. Do not hand off.`;
 }
 
 const CONVERSATION_METER = 'Context meter: a conversation has no Task and no Section, so it has no size notes and no Auto mode; the harness compacts a long talk. The setting did not change.';
@@ -122,7 +122,7 @@ export function parseMeter(prompt: string, projectCompactAt: number): { compactA
 }
 
 function meterSetting(compactAt: number | null, auto?: boolean): string {
-	if (auto) return `Auto mode for this session: from ${k(RESET_FROM)} a Section close where the agent marks a work switch, a Task close or \`kalfa meter reset\` resets it (/clear) when its turn ends, without you, and your next prompt loads the Task's Handoff; no token count resets it, and from ${k(LARGE_AT)} the agent gets a note. /meter on or off ends Auto mode`;
+	if (auto) return `Auto mode for this session: from ${k(RESET_FROM)} a Section close where the agent marks a work switch, a Task close or \`kalfa meter reset\` resets it (/clear) when its turn ends, without you, and your next prompt loads the Task's brief; no token count resets it, and from ${k(LARGE_AT)} the agent gets a note. /meter on or off ends Auto mode`;
 	if (compactAt === null) return 'off for this session: no context notes to the agent. The idle guard stays on';
 	return `compact point ${k(compactAt)} for this session, then a note to the agent every ${k(REPEAT_EVERY)} from ${k(compactAt + COMPACT_NOW_AFTER)}`;
 }
@@ -149,9 +149,9 @@ export interface GuardInput {
 	state: MeterState;
 	/** The compact point of the project, when /meter did not move it. */
 	compactAt: number;
-	/** What the Operator can do instead of going on here; read only when the idle guard speaks. */
+	/** What the user can do instead of going on here; read only when the idle guard speaks. */
 	fresh: () => string;
-	/** This session waits for the Operator's words, so their prompt is not held and their late answer ends no turn; read only when the idle guard would do one of them. */
+	/** This session waits for the user's words, so their prompt is not held and their late answer ends no turn; read only when the idle guard would do one of them. */
 	withOperator: () => boolean;
 	/** The session runs in a session host (booster, Herdr), so Auto mode can type its Reset. */
 	host?: boolean;
@@ -166,7 +166,7 @@ export const autoOn = (state: MeterState, autoDefault: boolean | undefined, host
 
 export type Verdict = { action: 'allow'; note?: string } | { action: 'block'; reason: string; quiet: boolean } | { action: 'stop'; reason: string };
 
-/** How long the Operator kept the session waiting before this event, or 0 when it was work. */
+/** How long the user kept the session waiting before this event, or 0 when it was work. */
 function operatorWait(input: GuardInput): number {
 	const sinceWork = input.now - Math.max(input.last.at, input.state.promptAt ?? 0);
 	if (input.event === 'prompt') return sinceWork;

@@ -38,7 +38,7 @@ export interface RequestJson {
 	/** Its place in its chain of requests, 1 for the first. */
 	hops: number;
 	parent?: string;
-	/** `operator` while it waits for the Operator's release. */
+	/** `operator` while it waits for the user's release. */
 	waits?: 'operator';
 	/** The session that took it. */
 	taker?: HostSessionJson;
@@ -55,7 +55,7 @@ export interface RequestDetailJson extends RequestJson {
 	messages: RequestMessageJson[];
 }
 
-/** `kalfa agents find <short id> --json`: `{ schema, shortId, found: FoundJson[], problems: string[] }`, the open work first; more than one is a clash of two ids, and the Operator says which one is meant. */
+/** `kalfa agents find <short id> --json`: `{ schema, shortId, found: FoundJson[], problems: string[] }`, the open work first; more than one is a clash of two ids, and the user says which one is meant. */
 export interface FoundJson {
 	/** `task`: the Task that a session has as its own, which no other session gave to it. */
 	kind: 'worker' | 'orchestrator' | 'task' | 'request';
@@ -92,7 +92,7 @@ export interface AgentChangeJson {
 	agent: AgentJson;
 	/** The absolute path of the registry that has or had it. */
 	registry: string;
-	/** Whether that registry goes to the Operator's other machines. */
+	/** Whether that registry goes to the user's other machines. */
 	shared: boolean;
 	notes: string[];
 }
@@ -190,7 +190,7 @@ export interface ContinuedJson {
 		/** The ref that has what the checkout here had before. */
 		kept?: string;
 	};
-	/** What the Operator should know, each in one line. */
+	/** What the user should know, each in one line. */
 	notes: string[];
 }
 
@@ -221,7 +221,7 @@ export type ContinueReason =
 	| 'no-host'
 	/** The session here that had the Task is at work. */
 	| 'at-work'
-	/** That session has a question to the Operator open, from before the Task moved. */
+	/** That session has a question to the user open, from before the Task moved. */
 	| 'asks'
 	/** Another session works in the checkout that would take the code. */
 	| 'checkout-in-use'

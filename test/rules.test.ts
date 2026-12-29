@@ -160,7 +160,7 @@ test('the personal files: kalfa owns the rules folder, links its skills, and nev
 	assert.equal(readlinkSync(join(home, '.claude/skills/kernel-upgrade')), join(layer.dir, 'skills/kernel-upgrade'));
 	assert.equal(applyUserRules(home, claudeRules, planned, first.owned, false).changed, false, 'a second run changes nothing');
 
-	// The Operator's own skill of the same name stays; kalfa says so and does not own it.
+	// The user's own skill of the same name stays; kalfa says so and does not own it.
 	const other = machine();
 	mkdirSync(join(other.home, '.claude/skills/kernel-upgrade'), { recursive: true });
 	const blocked = applyUserRules(other.home, claudeRules, planned, undefined, false);

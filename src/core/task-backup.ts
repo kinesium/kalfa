@@ -3,7 +3,7 @@
 // has the files of `.kalfa/` that moved, with their times, and `home/` what the
 // Memory home held in their places. `backup.yaml` comes last, so a folder
 // without it is no backup. It stays after the move and after the way back: the
-// Operator removes it.
+// user removes it.
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

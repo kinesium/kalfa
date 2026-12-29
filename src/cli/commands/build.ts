@@ -59,7 +59,7 @@ function composeSkills(sources: ModuleSource[], cache: string, previous: BuildSt
 }
 
 export interface BuildRun {
-	/** For the Operator: pin changes, then per harness its changes. */
+	/** For the user: pin changes, then per harness its changes. */
 	report: string[];
 	/** Changes counted over all harnesses (unchanged files are not changes). */
 	changes: number;

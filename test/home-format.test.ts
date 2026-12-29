@@ -144,7 +144,7 @@ const rules: PackRule[] = [
 	{ id: 'on-one-by-path', form: 'path', text: 'A rule for some files there.', paths: ['src/**'], machine: 'one' },
 	{ id: 'on-one-a-skill', form: 'skill', text: 'The procedure there.', description: 'Use when it fits there.', machine: 'one' },
 ];
-// No command writes the registry; the Operator does.
+// No command writes the registry; the user does.
 const registry = 'schema: 1\nagents:\n  work:\n    store: example.org/team/app\n    systems:\n      - cluster\n';
 
 const notesOf = (layer: Layer): NotePlace => ({ layer: 'project', key: layer.label, home: layer.home, dir: join(layer.dir, 'notes'), deferred: deferredDir(layer), shared: false, label: layer.label });

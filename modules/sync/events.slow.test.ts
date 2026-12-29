@@ -234,7 +234,7 @@ test('a session start stays within its limit with a remote that is slow, does no
 		assert.match(how === 'slow' ? report.notice : 'kalfa: Shared home: last', /Shared home/);
 		assert.equal(filesOf(two.home)[two.path('own')], before);
 		if (how === 'slow') continue;
-		assert.match(report.notice, /^kalfa: Shared home: last synced/m, 'the Operator sees it too');
+		assert.match(report.notice, /^kalfa: Shared home: last synced/m, 'the user sees it too');
 		const again = Date.now();
 		assert.match(line(await start(two, repo))[0]!, says, 'a try that failed is shared too, and still told');
 		assert.ok(Date.now() - again < 2_000, how);
@@ -274,7 +274,7 @@ test('a merge that waits for a person is named at each session start and in doct
 	const repo = checkout();
 	for (const n of [1, 2]) {
 		const report = await start(two, repo);
-		assert.match(line(report)[0]!, new RegExp(`^Shared home: a merge waits for a person since .*: ${path} \\(both machines changed it\\)\\. Until it is repaired this machine neither sends nor receives; every session goes on reading and writing\\. Tell the Operator, and repair it together: kalfa sync now shows both texts and what to do\\.$`), `start ${n}`);
+		assert.match(line(report)[0]!, new RegExp(`^Shared home: a merge waits for a person since .*: ${path} \\(both machines changed it\\)\\. Until it is repaired this machine neither sends nor receives; every session goes on reading and writing\\. Tell the user, and repair it together: kalfa sync now shows both texts and what to do\\.$`), `start ${n}`);
 		assert.match(report.notice, /^kalfa: Shared home: a merge waits for a person/m);
 		assert.equal(two.read(path), recordText('Another text'));
 	}

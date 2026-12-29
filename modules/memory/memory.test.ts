@@ -218,7 +218,7 @@ test('task close gives the Cleanup of each Remember finding; the record stays wh
 	assert.match(close.out, /^- Rotation: The rotation needs kluster\.\n- Rotation: Envoy times out at 15 s\.\n- Task close: The close found the timeout\.$/m);
 	assert.ok(close.out.includes(`--source "Task feat-rotation (${KEY})"`), close.out);
 	assert.match(close.out, /Then mark the record: `kalfa planner task reconciled --task feat-rotation`\.$/);
-	assert.doesNotMatch(close.out, /Ask the Operator|inbox/);
+	assert.doesNotMatch(close.out, /Ask the user|inbox/);
 	assert.match(close.err + close.out, /kalfa: memory: the Cleanup has 3 findings/);
 });
 
@@ -244,7 +244,7 @@ test('the Cleanup holds the upkeep only of a layer over its budget: its duplicat
 	const close = await run(taskCommand(adapters, modules), repo, env, ['close'], '**Done when:** holds — the test ran.\n');
 	assert.equal(close.code, 0, close.error ?? close.err);
 	assert.match(close.out, /Its Sections have no finding in a Remember part\./);
-	assert.doesNotMatch(close.out, /Ask the Operator|the Operator's yes/, 'the agent decides the upkeep itself');
+	assert.doesNotMatch(close.out, /Ask the user|the user's yes/, 'the agent decides the upkeep itself');
 	assert.match(close.out, /Memory upkeep: [\s\S]*- the github\.com\/someone\/project layer holds \d+ B of index lines \(limit 120 B; \d Stored\)/);
 	assert.match(close.out, /likely a duplicate of github\.com\/someone\/project\/the-zeppelin-gateway-runs-on-envoy/);
 	assert.match(close.out, /open item github\.com\/someone\/project\/wire-the-zeppelin-gateway-to-envoy: Wire the zeppelin gateway to Envoy\./);

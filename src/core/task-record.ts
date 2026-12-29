@@ -75,7 +75,7 @@ const headerSchema = z.strictObject({
 	kind: workKind.optional(),
 	/** The request thread a worker session's Task does the work of (ADR 0005); its close reports there. */
 	thread: recordId.optional(),
-	/** The session that started the worker or the orchestrator of this Task for the Operator's own work (`kalfa agents worker`, `kalfa agents orchestrator`); its close reports there. */
+	/** The session that started the worker or the orchestrator of this Task for the user's own work (`kalfa agents worker`, `kalfa agents orchestrator`); its close reports there. */
 	starter: hostSessionSchema.optional(),
 	/** The session that has this Task as its own where the Task has no branch, an orchestrator's or that of a worker with a name: the last one where it started more than once; it stays after the close. For readers of the record: the session itself finds its Task by its line of work (own-task.ts). */
 	session: hostSessionSchema.optional(),
@@ -203,7 +203,7 @@ export function closeParts(text: string, modules: readonly string[]): Parts {
 
 /**
  * A Task with a finish line closes only when the close answers it, so the
- * agent checks the line and asks the Operator first. A Task from before the
+ * agent checks the line and asks the user first. A Task from before the
  * line existed closes as it did.
  */
 export function checkDoneWhen(header: TaskHeader, close: Parts | undefined): void {
@@ -211,7 +211,7 @@ export function checkDoneWhen(header: TaskHeader, close: Parts | undefined): voi
 	if (!line) return;
 	const answer = close?.get(DONE_WHEN_PART);
 	const how = [
-		'Check it, ask the Operator whether it holds, then close again with a part:',
+		'Check it, ask the user whether it holds, then close again with a part:',
 		`  **${DONE_WHEN_PART}:** holds — <proof>`,
 		`  **${DONE_WHEN_PART}:** not met — <why, and the open record or Plan that takes the rest>`,
 	].join('\n');
@@ -331,15 +331,15 @@ export interface TaskInShort {
 /**
  * The goal, the finish line and the Next step for a view that only points at
  * the Task, each at most `max` characters: a goal can be a page long, and a
- * harness cuts a report that is too long. The Handoff has them whole.
+ * harness cuts a report that is too long. The brief has them whole.
  */
 export function taskInShort(record: TaskRecord, max = SHORT_MAX): TaskInShort {
 	const short = (text: string | undefined) => (text ? oneLine(text, max) : undefined);
 	return { goal: oneLine(record.header.goal, max), doneWhen: short(record.header['done-when']), next: short(nextLine(record)) };
 }
 
-/** The few lines the Operator reads after /clear: what was done, where the work stands, what is next. */
-export function briefView(record: TaskRecord): string {
+/** The few lines the user reads after /clear: what was done, where the work stands, what is next. */
+export function fewLines(record: TaskRecord): string {
 	const { sections } = record;
 	const { goal, doneWhen, next } = taskInShort(record);
 	const last = sections.at(-1);
@@ -358,10 +358,10 @@ export function briefView(record: TaskRecord): string {
 const cutPart = (text: string, max: number): string => (text.length > max ? `${cutText(text, max - 2)} …` : text);
 
 /**
- * The short view a fresh session reads to go on with the Task. `more` is what the record alone does not say, the state of an orchestrator's parts and a last Section of another machine: `handoffOf` (src/modules/parts.ts) reads them and is what a command or a handler calls.
+ * The short view a fresh session reads to go on with the Task. `more` is what the record alone does not say, the state of an orchestrator's parts and a last Section of another machine: `briefOf` (src/modules/parts.ts) reads them and is what a command or a handler calls.
  * With `max`, each text of the record has at most that many characters.
  */
-export function handoffView(record: TaskRecord, more: readonly string[] = [], max = Number.POSITIVE_INFINITY): string {
+export function briefView(record: TaskRecord, more: readonly string[] = [], max = Number.POSITIVE_INFINITY): string {
 	const { header, sections } = record;
 	const cut = (text: string) => cutPart(text, max);
 	const last = sections.at(-1);
@@ -390,7 +390,7 @@ const FOCUS_TITLES_MAX = 1000;
  * What a context summary must keep so the session goes on with the Task: the
  * goal, the finish line, the Decisions of the Sections (the newest first when
  * they do not all fit) and the next step. A long text is cut: the session gets
- * the Handoff again after the compaction.
+ * the brief again after the compaction.
  */
 export function compactFocus(record: TaskRecord): string {
 	const { sections } = record;
@@ -403,7 +403,7 @@ export function compactFocus(record: TaskRecord): string {
 	];
 	const next = `- Next: ${cutPart(nextPart(record) ?? openStep(record) ?? 'not recorded; keep the step the session was on', FOCUS_NEXT_MAX)}`;
 	const live = isEmptyLive(record.live) ? [] : ['- The live part of its record (steps, decisions, questions, files) loads again by itself; leave it out.'];
-	const tail = [...live, next, 'Keep also what the Next step needs that the record does not hold: the files changed since the last Section, the commands run and their results, and open questions to the Operator.'];
+	const tail = [...live, next, 'Keep also what the Next step needs that the record does not hold: the files changed since the last Section, the commands run and their results, and open questions to the user.'];
 
 	const decisions = recentDecisions(sections, COMPACT_FOCUS_MAX - [...head, ...tail].join('\n').length - 30);
 	return [...head, ...(decisions.length ? ['- Decisions:', ...decisions] : []), ...tail].join('\n');

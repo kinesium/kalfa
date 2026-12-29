@@ -77,7 +77,7 @@ test('install adds a hook per Core event, wraps the status line and adds the app
 	assert.equal(backups(home).length, 1, 'no backup when nothing changes');
 });
 
-test("install takes over hand-written kalfa hooks without a second copy, and uninstall leaves the Operator's settings", async () => {
+test("install takes over hand-written kalfa hooks without a second copy, and uninstall leaves the user's settings", async () => {
 	const hand = { matcher: '^(startup|resume)$', hooks: [{ type: 'command', command: "'/old place/kalfa-hook' claude session.start", timeout: 10 }] };
 	const before = { ...OPERATOR, hooks: { ...OPERATOR.hooks, SessionStart: [{ hooks: [{ type: 'command', command: 'herdr-state' }] }, hand] } };
 	const home = machine(before);
@@ -90,7 +90,7 @@ test("install takes over hand-written kalfa hooks without a second copy, and uni
 	const removed = await run(uninstall, home);
 	assert.equal(removed.code, 0);
 	const left = settings(home);
-	// The hand-written kalfa hook is kalfa's too, so it goes; the Operator's approval that a Module also wants stays.
+	// The hand-written kalfa hook is kalfa's too, so it goes; the user's approval that a Module also wants stays.
 	assert.deepEqual(left, { ...OPERATOR, hooks: { ...OPERATOR.hooks, SessionStart: [{ hooks: [{ type: 'command', command: 'herdr-state' }] }] } });
 	assert.ok(!existsSync(join(home, '.config/kalfa/install.yaml')));
 });
@@ -116,7 +116,7 @@ test("install turns off the harness's own memory, and uninstall puts back the va
 	}
 });
 
-test('install sets the idle compaction size in env next to the Operator\'s variables; uninstall removes only it', async () => {
+test('install sets the idle compaction size in env next to the user\'s variables; uninstall removes only it', async () => {
 	const cases: Array<typeof OPERATOR & { env?: Record<string, string> }> = [OPERATOR, { ...OPERATOR, env: { MY_VAR: '1' } }, { ...OPERATOR, env: { CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: '300000' } }];
 	for (const operator of cases) {
 		const home = machine(operator);
@@ -139,7 +139,7 @@ test('an install.yaml from before the settings map still puts back the memory se
 	assert.equal(settings(home).autoMemoryEnabled, true);
 });
 
-test("the Operator's own memory setting stays theirs: already off, or changed after the install", async () => {
+test("the user's own memory setting stays theirs: already off, or changed after the install", async () => {
 	const already = machine({ ...OPERATOR, autoMemoryEnabled: false });
 	await run(install, already);
 	await run(uninstall, already);
@@ -198,7 +198,7 @@ test("the Claude user layout names the programs of kalfa's hooks once each, quot
 	assert.deepEqual(claudeUser.hookPrograms({ model: 'x' }), []);
 });
 
-test("a machine step's entries go into the agent's environment beside the Operator's; a Module switched off or uninstall puts back what was there", async () => {
+test("a machine step's entries go into the agent's environment beside the user's; a Module switched off or uninstall puts back what was there", async () => {
 	const dir = tempRepo(withStep('guardrails', "{ install: () => [], uninstall: () => [], agentEnv: ({ env }) => ({ GIT_CONFIG_COUNT: '1', GIT_CONFIG_VALUE_0: join(env.HOME, 'hooks') }) }"));
 	const [withEnv, without] = [installCommand(adapters, () => [dir], () => pkg), uninstallCommand(adapters, () => [dir])];
 	const operator = { ...OPERATOR, env: { MY_VAR: '1', GIT_CONFIG_COUNT: '2' } };

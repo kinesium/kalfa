@@ -1,7 +1,7 @@
 // The documents of `kalfa sync … --json` (src/cli/json.ts has the rules of their
 // number).
 
-/** A session in work on one of the Operator's machines. */
+/** A session in work on one of the user's machines. */
 export interface WorkSessionJson {
 	role: 'worker' | 'request' | 'orchestrator';
 	host: string;
@@ -17,7 +17,7 @@ export interface WorkSessionJson {
 
 /**
  * `kalfa sync machines --json`: `{ schema, syncs, machines: MachineJson[], problems: string[] }`,
- * this machine first. One of them is in use: the machine where the Operator typed
+ * this machine first. One of them is in use: the machine where the user typed
  * last (ADR 0004). On a machine that does not sync it is this one alone.
  */
 export interface MachineJson {
@@ -27,7 +27,7 @@ export interface MachineJson {
 	'in-use': boolean;
 	/** When its Shared home was last in step with the remote. */
 	synced?: string;
-	/** When the Operator last typed a prompt there. */
+	/** When the user last typed a prompt there. */
 	prompt?: string;
 	/** When another machine last said this of itself, by its own clock. */
 	said?: string;

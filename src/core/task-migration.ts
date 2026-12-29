@@ -1,4 +1,4 @@
-// The move of a repository's Task Records, Checkpoints and Active days from its
+// The move of a repository's Task Records, handoffs and Active days from its
 // `.kalfa/` into its layer in the Memory home (ADR 0004): `kalfa planner task migrate`.
 // The whole move is computed first and shown by --dry-run. It runs under the
 // home's lock, which every write to the old place takes too, so it needs no
@@ -59,7 +59,7 @@ export function planMove(env: NodeJS.ProcessEnv, main: string, nameThreads: Name
 	const ids = new Set(records.map((name) => name.slice(0, -'.md'.length)));
 
 	for (const id of ids) addRecord(move, old.tasks, id, context);
-	for (const file of filesBelow(old.checkpoints).filter((name) => CHECKPOINT.test(name))) addCheckpoint(move, old.checkpoints, file);
+	for (const file of filesBelow(old.checkpoints).filter((name) => CHECKPOINT.test(name))) addHandoff(move, old.checkpoints, file);
 	addDays(move, main);
 	addOthers(move, main);
 	addCopies(move, copiesIn(layer).filter((id) => !ids.has(id)));
@@ -126,7 +126,7 @@ function movedHeader(header: TaskHeader, { env, main, key, machine }: RecordCont
 	return { header: moved, notes };
 }
 
-function addCheckpoint(move: TaskMove, dir: string, file: string): void {
+function addHandoff(move: TaskMove, dir: string, file: string): void {
 	const from = join(dir, file);
 	const path = join(layerCheckpointsDir(move.layer), file);
 	const differs = existsSync(path) && !readFileSync(path).equals(readFileSync(from));
@@ -142,7 +142,7 @@ function addOthers(move: TaskMove, main: string): void {
 	for (const folder of new Set(others.map((file) => dirname(file)))) {
 		const files = others.filter((file) => dirname(file) === folder);
 		const [first] = files;
-		move.lines.push(files.length === 1 ? `${first} stays: it is no Task Record and no Checkpoint` : `${folder}/ keeps ${files.length} other files, from ${basename(first!)}: they are no Task Records and no Checkpoints`);
+		move.lines.push(files.length === 1 ? `${first} stays: it is no Task Record and no handoff` : `${folder}/ keeps ${files.length} other files, from ${basename(first!)}: they are no Task Records and no handoffs`);
 	}
 }
 
@@ -185,7 +185,7 @@ export function moveTasks(env: NodeJS.ProcessEnv, main: string, nameThreads: Nam
 		const move = planMove(env, main, nameThreads);
 		if (!move) return undefined;
 		const backup = backUp(env, main, move);
-		commitHome(move.layer.home, move.change, `move the Task Records of ${move.layer.label} into the Memory home: ${plural(move.records, 'record')}, ${plural(move.checkpoints, 'Checkpoint')}`);
+		commitHome(move.layer.home, move.change, `move the Task Records of ${move.layer.label} into the Memory home: ${plural(move.records, 'record')}, ${plural(move.checkpoints, 'handoff')}`);
 		writePlace(env, { checkout: main, key: move.layer.label, since: new Date().toISOString(), backup: backup.dir });
 		return { move, backup, stayed: removeMoved(main, backup), stopped };
 	});
@@ -224,7 +224,7 @@ export function finishMove(env: NodeJS.ProcessEnv, main: string): string[] {
 	return backup ? withTasksLock(env, main, () => removeMoved(main, backup)) : [];
 }
 
-/** The records and Checkpoints in the old place of a repository whose records are in the home: no command reads them. */
+/** The records and handoffs in the old place of a repository whose records are in the home: no command reads them. */
 export const strayFiles = (main: string): string[] => ['tasks', 'checkpoints'].flatMap((folder) => filesBelow(statePath(main, folder)).map((file) => join(folder, file))).filter((file) => file.endsWith('.md'));
 
 /** The move of a repository's records from the layer of its old project key to that of the one it has now. */

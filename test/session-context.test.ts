@@ -33,11 +33,11 @@ function machine() {
 /** The instruction file an earlier kalfa wrote with the Personal layer's index; retired with ADR 0003. */
 const file = (home: string) => join(home, '.claude/rules/kalfa-memory.md');
 const statePath = (home: string) => join(home, '.config/kalfa/install.yaml');
-/** The machine as an earlier `kalfa setup install` left it: the instruction file, recorded in install.yaml, next to one of the Operator's rule files. */
+/** The machine as an earlier `kalfa setup install` left it: the instruction file, recorded in install.yaml, next to one of the user's rule files. */
 function earlierInstall(home: string) {
 	mkdirSync(join(home, '.claude/rules'), { recursive: true });
 	writeFileSync(file(home), '# Standing memory (kalfa)\n');
-	writeFileSync(join(home, '.claude/rules/own.md'), 'The Operator\'s own rule.\n');
+	writeFileSync(join(home, '.claude/rules/own.md'), 'The user\'s own rule.\n');
 	const claude = { approvals: { allow: [], ask: [], deny: [] }, instructions: '.claude/rules/kalfa-memory.md' };
 	writeFileSync(statePath(home), `${JSON.stringify({ schema: 1, harnesses: { claude }, steps: [] })}\n`);
 }
@@ -52,7 +52,7 @@ const start = (repo: string, env: NodeJS.ProcessEnv, capabilities: string[], con
 		withModules('memory'),
 	);
 
-test('install writes no instruction file; install removes the retired one that install.yaml records and keeps the Operator\'s files', async () => {
+test('install writes no instruction file; install removes the retired one that install.yaml records and keeps the user\'s files', async () => {
 	const fresh = machine();
 	seedRecord(personalLayer(memoryHome(fresh.env)), 'never-push-to-main', { type: 'fact', summary: 'Never push to main.' });
 	await install.run([], captureIo(fresh.home, fresh.env));
@@ -65,10 +65,10 @@ test('install writes no instruction file; install removes the retired one that i
 	await install.run([], io);
 	assert.match(io.stdout.join('\n'), /instructions: remove .*kalfa-memory\.md \(retired: the Personal layer loads in the session report\)/);
 	assert.ok(!existsSync(file(home)), 'install left the retired file');
-	assert.ok(existsSync(join(home, '.claude/rules/own.md')), "install removed the Operator's rule file");
+	assert.ok(existsSync(join(home, '.claude/rules/own.md')), "install removed the user's rule file");
 	assert.doesNotMatch(readFileSync(statePath(home), 'utf8'), /instructions/, 'install.yaml still records the file');
 
-	writeFileSync(file(home), 'The Operator wrote this one.\n');
+	writeFileSync(file(home), 'The user wrote this one.\n');
 	await install.run([], captureIo(home, env));
 	assert.ok(existsSync(file(home)), 'install removed a file install.yaml does not record');
 });
@@ -197,7 +197,7 @@ test('the hook warns from 90% of the cap, says what the context lost above it, a
 	assert.match(await notice(1200, 1000), /the context for session\.start was too long for fake\. Cut here to stay under the harness's cap of 1000 characters: the end of what the Module core says\. .* close finished Tasks/);
 });
 
-test('a session start with goals, finish lines and Next steps of 5,000 characters stays under the cap, and the Handoff has them whole', async () => {
+test('a session start with goals, finish lines and Next steps of 5,000 characters stays under the cap, and the brief has them whole', async () => {
 	const { repo, env } = machine();
 	writeFileSync(join(repo, '.gitignore'), '.kalfa/\n');
 	execFileSync('git', ['-C', repo, 'checkout', '-q', '-b', 'feat/own']);
@@ -219,7 +219,7 @@ test('a session start with goals, finish lines and Next steps of 5,000 character
 	const cap = claudeAdapter.contextCap!;
 	const startup = await startOf('startup');
 	assert.ok(startup.context.length < cap, `${startup.context.length} characters`);
-	assert.match(startup.context, /^Open Tasks in this repository \(a text that ends in … is cut; kalfa planner task show --handoff --task <id> has it whole\):\n- feat-own: goal feat-own .{500,}… \(1 Section\(s\)\)\n {2}Done when: finish feat-own .{500,}…\n {2}Next: next feat-own .{500,}…\n- other-\d: goal other-\d .{150,250}…\n {2}Next: next other-\d .{150,250}…\n/m);
+	assert.match(startup.context, /^Open Tasks in this repository \(a text that ends in … is cut; kalfa planner task show --brief --task <id> has it whole\):\n- feat-own: goal feat-own .{500,}… \(1 Section\(s\)\)\n {2}Done when: finish feat-own .{500,}…\n {2}Next: next feat-own .{500,}…\n- other-\d: goal other-\d .{150,250}…\n {2}Next: next other-\d .{150,250}…\n/m);
 	assert.match(startup.context, /^- … and 1 more open \(kalfa planner task list\)$/m);
 	assert.doesNotMatch(startup.context, /END\./);
 	const clear = await startOf('clear');
@@ -231,11 +231,11 @@ test('a session start with goals, finish lines and Next steps of 5,000 character
 	utimesSync(join(repo, '.kalfa', 'last-session'), old, old);
 	const recap = await startOf('startup');
 	assert.ok(recap.context.length < cap && recap.notice.length < cap, `${recap.context.length} and ${recap.notice.length} characters`);
-	assert.match(recap.context, /^The Operator comes back to this repository after 10 days[^]*Goal: goal feat-own .{500,}…\n {2}Done when: finish feat-own .*…\n/);
+	assert.match(recap.context, /^The user comes back to this repository after 10 days[^]*Goal: goal feat-own .{500,}…\n {2}Done when: finish feat-own .*…\n/);
 
 	const handoff = captureIo(repo, env);
 	await task.run(['show', '--handoff', '--task', 'feat-own'], handoff);
-	for (const text of [long('goal feat-own'), long('finish feat-own'), long('next feat-own')]) assert.ok(handoff.stdout.join('\n').includes(text), `the Handoff lacks ${text.slice(0, 20)}`);
+	for (const text of [long('goal feat-own'), long('finish feat-own'), long('next feat-own')]) assert.ok(handoff.stdout.join('\n').includes(text), `the brief lacks ${text.slice(0, 20)}`);
 });
 
 test('the session report shows the branch Task in full and only the three most recent others, in one line each', async () => {

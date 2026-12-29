@@ -1,4 +1,4 @@
-// A Note (ADR 0006): one piece of work that the Operator or an agent wrote down
+// A Note (ADR 0006): one piece of work that the user or an agent wrote down
 // and that is no Task yet; and a topic, which groups some of them. Each is one
 // JSON file in the folder `notes/` of its layer. A file has one field per line
 // and always the same order, so git joins two changes of fields that do not
@@ -23,7 +23,7 @@ export type NoteState = (typeof NOTE_STATES)[number];
 /** Whether work in this state is over. */
 export const isClosed = (state: NoteState): boolean => state === 'done' || state === 'dropped';
 
-/** What of a Note the Operator can have given it themselves; `place` is its topic and whether it is deferred. */
+/** What of a Note the user can have given it themselves; `place` is its topic and whether it is deferred. */
 export const NOTE_PARTS = ['title', 'goal', 'doneWhen', 'kind', 'place'] as const;
 export type NotePart = (typeof NOTE_PARTS)[number];
 export const TOPIC_PARTS = ['name', 'about'] as const;
@@ -73,7 +73,7 @@ const noteSchema = z
 		key: projectKeyField.optional(),
 		state: z.enum(NOTE_STATES),
 		title: line.optional(),
-		/** The Operator's own words, the newest first: never an agent's to write. */
+		/** The user's own words, the newest first: never an agent's to write. */
 		words: z.array(z.strictObject({ text, written: noteTime })).min(1).optional(),
 		/** What an agent wrote beside them; Markdown. */
 		body: longText.optional(),
@@ -87,7 +87,7 @@ const noteSchema = z
 		yours: noteParts.optional(),
 		/** The Task that it became. */
 		task: taskField.optional(),
-		/** The Operator's yes; the machine where they gave it is the one that starts the work. */
+		/** The user's yes; the machine where they gave it is the one that starts the work. */
 		ready: z.strictObject({ at: noteTime, machine: machine.optional() }).optional(),
 		closed: z.strictObject({ at: dayOrTime, result: longText.optional() }).optional(),
 		made: z.strictObject({ at: dayOrTime, machine: machine.optional() }),
@@ -112,7 +112,7 @@ const topicSchema = z.strictObject({
 
 export type Topic = z.infer<typeof topicSchema>;
 
-/** What a list calls a Note: a raw one by the Operator's newest words, as on the board. */
+/** What a list calls a Note: a raw one by the user's newest words, as on the board. */
 export const nameOfNote = ({ title, words }: Pick<Note, 'title' | 'words'>): string => title ?? oneLine(words?.[0]?.text ?? '', 80);
 
 /** For the snapshot of the home's formats. */

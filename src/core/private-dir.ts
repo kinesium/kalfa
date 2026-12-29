@@ -1,5 +1,5 @@
 // `<repo>/.kalfa/` holds what belongs to a checkout and generated state, and
-// the Task Records, Checkpoints and Active days of a repository that has not
+// the Task Records, handoffs and Active days of a repository that has not
 // moved them into the Memory home (task-store.ts). The repositories are public,
 // so kalfa writes there only when git ignores the folder. A worktree is a
 // second checkout of one repository: the repository's state (the session stamp
@@ -42,7 +42,7 @@ const mains = new Map<string, string>();
  * worktree the checkout its `.git` file points back to. A `.git` file that is
  * not a worktree's (a submodule's) keeps `root`. It has the name it has on
  * disk, as git gives it, whatever name the caller has (a session host's
- * Project list, a folder the Operator typed): a worktree's folder is made from
+ * Project list, a folder the user typed): a worktree's folder is made from
  * it, and booster finds a session's worktree by that name.
  */
 export function mainCheckout(root: string): string {

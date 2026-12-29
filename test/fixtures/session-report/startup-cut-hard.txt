@@ -1,10 +1,10 @@
-Standing memory
+Standing memory (kalfa
 … cut here; whole: kalfa memory list
 
 Open Plans in this repository (kalfa planner plan list):
 … cut here; whole: kalfa planner plan list
 
-Open Tasks in this repository (a text that ends in … is cut; kalfa planner task show --handoff --task <id> has it whole):
+Open Tasks in this repository (a text that ends in … is cut; kalfa planner task show --brief --task <id> has it whole):
 - feat-harbour: Build the harbour (1 Section(s))
   Done when: a ship docks
   Next: the gate.
@@ -12,10 +12,10 @@ Open Tasks in this repository (a text that ends in … is cut; kalfa planner tas
 … cut here; whole: kalfa planner task list
 Keep where it stands current with `kalfa planner task update` and `kalfa planner task step <n>`; record each closed Section with `kalfa planner section close "<title>"` (parts on stdin); close the Task with `kalfa planner task close` once its Done when line holds.
 
-The short id of this session is v3u5. The Operator can refer to it by that, and any agent finds it with kalfa agents find v3u5.
+The short id of this session is v3u5. The user can refer to it by that, and any agent finds it with kalfa agents find v3u5.
 
 Cut here to stay under the harness's cap of 1100 characters: the open Plans (kalfa planner plan list); the other open Tasks (kalfa planner task list); the Standing memory (kalfa memory list). Run the command when the work needs the rest.
 
-== the Operator sees
+== the user sees
 
-kalfa: memory: 1 rule, 0 index lines, 1 Stored · 2 open Plans · Task feat-harbour open on this branch (after /clear, "continue" loads its Handoff) · 4 other open Tasks
+kalfa: memory: 1 rule, 0 index lines, 1 Stored · 2 open Plans · Task feat-harbour open on this branch (after /clear, "continue" loads its brief) · 4 other open Tasks

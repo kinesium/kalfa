@@ -22,7 +22,7 @@
 # there: without the hook's input and output, and in a process group of its own,
 # which goes on when the harness or its terminal ends. `set -m` gives it that
 # group, since macOS has no setsid.
-# On a machine that syncs, a prompt that the Operator typed makes this the
+# On a machine that syncs, a prompt that the user typed makes this the
 # machine in use (ADR 0004; modules/sync/machines.ts): its time is the time of one small file,
 # which is written here, without Node and without a process. kalfa makes the
 # file where it syncs, so elsewhere a prompt costs one look for it.

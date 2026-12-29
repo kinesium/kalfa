@@ -8,12 +8,12 @@ import { elsewhereWords } from './elsewhere.ts';
 import { sessionWords } from '../../src/core/host-session.ts';
 import { isFromConversation, type Thread } from './threads.ts';
 
-export const waitLine = (t: Thread): string => `it waits for the Operator (hop ${t.hops} of a chain): the Operator runs kalfa agents request release ${t.id}, or a side drops it`;
+export const waitLine = (t: Thread): string => `it waits for the user (hop ${t.hops} of a chain): the user runs kalfa agents request release ${t.id}, or a side drops it`;
 
 /** One line: id, status, the two Agents, the hop when past the first, the machine it is in work on when that is another one, and the summary. */
 export function threadLine(t: Thread, env: NodeJS.ProcessEnv): string {
 	const hop = t.hops > 1 ? `, hop ${t.hops}` : '';
-	const waits = t.waits ? ' [waits for the Operator]' : '';
+	const waits = t.waits ? ' [waits for the user]' : '';
 	const elsewhere = elsewhereWords(t, env);
 	return `- ${t.id} (${t.status}, ${t.from.agent} → ${t.to}${hop})${waits}${elsewhere ? ` [${elsewhere}]` : ''}: ${t.summary}`;
 }

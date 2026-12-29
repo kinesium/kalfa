@@ -1,5 +1,5 @@
 // What `kalfa setup install` writes into `~/.claude/settings.json`: one hook per Core
-// event, the status-tap wrapped around the Operator's status line, the
+// event, the status-tap wrapped around the user's status line, the
 // machine Modules' approvals and the settings kalfa owns. Every other entry stays as it is, and the order
 // of the other tools' hooks is kept.
 import { basename } from 'node:path';
@@ -120,7 +120,7 @@ export const claudeUser: UserFiles = {
 			module: 'planner',
 			path: ['env', 'CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS'],
 			value: '100000',
-			why: 'an idle session from 100k tokens is compacted before its prompt cache ends, and the Task gets a Checkpoint',
+			why: 'an idle session from 100k tokens is compacted before its prompt cache ends, and the Task gets a handoff',
 		},
 	],
 };

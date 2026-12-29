@@ -70,7 +70,7 @@ export function applyUserRules(home: string, layout: RuleLayout, planned: Planne
 		for (const d of dirs) removeEmptyDirs(home, d);
 	}
 	const skills = applyLinks(home, planned?.skills ?? [], owned?.skills ?? [], dryRun);
-	// A parent folder kalfa's files were the last thing in goes too; one with the Operator's files stays.
+	// A parent folder kalfa's files were the last thing in goes too; one with the user's files stays.
 	if (!dryRun && !planned) for (const path of [...dirs, ...(owned?.skills ?? [])]) removeIfEmpty(dirname(join(home, path)));
 	return { report: [...report, ...skills.report], changed: writes.length + removals.length > 0 || skills.changed, owned: planned ? { dir, skills: skills.links } : undefined };
 }

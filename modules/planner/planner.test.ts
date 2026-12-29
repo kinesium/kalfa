@@ -70,7 +70,7 @@ test('defer list and show --json pin the contract of src/cli/json.ts', async () 
 	};
 	assert.deepEqual(await json('list'), { schema: 2, items: [], problems: [] });
 
-	await defer(repo, env, ['add', '--layer', 'personal', '--summary', 'Quiz feature'], 'Why: later.\nSource: the Operator.');
+	await defer(repo, env, ['add', '--layer', 'personal', '--summary', 'Quiz feature'], 'Why: later.\nSource: the user.');
 	await defer(repo, env, ['add', '--layer', 'project', '--summary', 'DNS writes', '--when', 'a second domain is needed']);
 	await defer(repo, env, ['add', '--layer', 'project', '--summary', 'Fork the parser']);
 	await defer(repo, env, ['drop', 'fork-the-parser', 'fixed upstream']);
@@ -82,7 +82,7 @@ test('defer list and show --json pin the contract of src/cli/json.ts', async () 
 	assert.deepEqual(await json('list'), { schema: 2, items: [quiz, dns], problems: [] });
 	assert.deepEqual(await json('list', '--all'), { schema: 2, items: [quiz, dns, fork], problems: [] });
 	assert.deepEqual(await json('list', '--layer', 'project'), { schema: 2, items: [dns], problems: [] });
-	assert.deepEqual(await json('show', 'quiz-feature'), { schema: 2, item: { ...quiz, body: 'Why: later.\nSource: the Operator.' } });
+	assert.deepEqual(await json('show', 'quiz-feature'), { schema: 2, item: { ...quiz, body: 'Why: later.\nSource: the user.' } });
 	assert.deepEqual(await json('show', 'dns-writes'), { schema: 2, item: { ...dns, body: '' } });
 
 	writeFileSync(itemPath(projectLayerOfKey(memoryHome(env), KEY), 'broken'), 'no header\n');
@@ -118,7 +118,7 @@ test('the session start counts the open items per layer, not lists them; a broke
 	const { repo, env } = machine();
 	const start = () => raise('planner', { name: 'session.start', harness: 'fake', cwd: repo, source: 'startup' }, contextOf(repo, env));
 	assert.equal(await start(), undefined);
-	await defer(repo, env, ['add', '--layer', 'personal', '--summary', 'Quiz feature', '--when', 'the Operator asks']);
+	await defer(repo, env, ['add', '--layer', 'personal', '--summary', 'Quiz feature', '--when', 'the user asks']);
 	await defer(repo, env, ['add', '--layer', 'project', '--summary', 'Fork the parser']);
 	await defer(repo, env, ['add', '--layer', 'project', '--summary', 'Deploy action']);
 	await defer(repo, env, ['drop', 'deploy-action', 'not', 'needed']);
@@ -126,7 +126,7 @@ test('the session start counts the open items per layer, not lists them; a broke
 	const result = await start();
 	assert.equal(
 		result?.context,
-		'Deferred items: 2 open (personal 1, project 1; 1 with a condition). The list: kalfa defer list. The Operator takes one on; a condition is only something to report, it never starts the work.',
+		'Deferred items: 2 open (personal 1, project 1; 1 with a condition). The list: kalfa defer list. The user takes one on; a condition is only something to report, it never starts the work.',
 	);
 	assert.doesNotMatch(result?.context ?? '', /quiz-feature|fork-the-parser|when:/, 'no item lines');
 	assert.match(result?.notice ?? '', /^kalfa: planner: 2 deferred items\nkalfa: deferred items left out: .*broken\.md/);

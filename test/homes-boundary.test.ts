@@ -228,7 +228,7 @@ const everyCommand = (): string[] => entriesOf(commands).map(({ name }) => name)
 test('every command of kalfa is in a table of this file, so none is without a check of the boundary', () => {
 	const known = new Set([WRITES, WRITES_SOMETIMES, CROSSES, READS, CARRIES, NO_HOME].flatMap(Object.keys));
 	const all = everyCommand();
-	assert.deepEqual(all.filter((name) => !known.has(name)), [], 'a new command: put it in WRITES, WRITES_SOMETIMES, READS, CARRIES or NO_HOME; only the Operator adds a way across to CROSSES');
+	assert.deepEqual(all.filter((name) => !known.has(name)), [], 'a new command: put it in WRITES, WRITES_SOMETIMES, READS, CARRIES or NO_HOME; only the user adds a way across to CROSSES');
 	assert.deepEqual([...known].filter((name) => !all.includes(name)), [], 'a command that is gone');
 });
 

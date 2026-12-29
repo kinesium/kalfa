@@ -42,7 +42,7 @@ function codeLines(from: string, { branch, brought, ahead }: CodeHere): string[]
 }
 
 const partLines = (parts: readonly string[]): string[] =>
-	parts.length ? [`These parts are still on another machine: ${parts.join(', ')}. The Operator's step for this Task is the yes for them too: bring each one here with kalfa agents continue <part>, which starts its worker.`] : [];
+	parts.length ? [`These parts are still on another machine: ${parts.join(', ')}. The user's step for this Task is the yes for them too: bring each one here with kalfa agents continue <part>, which starts its worker.`] : [];
 
 /** The prompt that has the session go on. */
 export function continuePrompt({ work, agent, starter, isBack, code, partsAway }: PromptOf): string {
@@ -50,8 +50,8 @@ export function continuePrompt({ work, agent, starter, isBack, code, partsAway }
 	const where = code ? `, in this checkout on branch ${code.branch}` : '';
 	return [
 		isBack
-			? `kalfa ${role}: Task ${id} is back in this session${where}: ${machine} had it since you last worked on it, and the Operator has it go on here now. What you know of it is old, and files that you read can be others now.`
-			: `kalfa ${role}: this session of Agent ${agent} goes on with Task ${id}, which ${machine} had until now${where}. The Operator asked for that.`,
+			? `kalfa ${role}: Task ${id} is back in this session${where}: ${machine} had it since you last worked on it, and the user has it go on here now. What you know of it is old, and files that you read can be others now.`
+			: `kalfa ${role}: this session of Agent ${agent} goes on with Task ${id}, which ${machine} had until now${where}. The user asked for that.`,
 		readTask(id),
 		...kindLine(header.kind),
 		...(code ? codeLines(work.codeOn, code) : []),

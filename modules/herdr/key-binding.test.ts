@@ -22,7 +22,7 @@ test('Herdr config path: HERDR_CONFIG_PATH, then XDG_CONFIG_HOME, then ~/.config
 	assert.equal(herdrConfigPath({ HOME: '/h' }), '/h/.config/herdr/config.toml');
 });
 
-test('the block: appended once after the Operator\'s text, replaced in place of an old one, removed to the same text', () => {
+test('the block: appended once after the user\'s text, replaced in place of an old one, removed to the same text', () => {
 	const once = withKeyBlock(OWN);
 	assert.ok(once.startsWith(`${OWN}\n# >>> kalfa`));
 	assert.match(once, /type = "plugin_action"\ncommand = "kalfa\.space"\n/);
@@ -38,7 +38,7 @@ test('the block: appended once after the Operator\'s text, replaced in place of 
 	assert.equal(withoutKeyBlock(withKeyBlock('')), '');
 });
 
-test('the key is taken only when the Operator binds it outside kalfa\'s block', () => {
+test('the key is taken only when the user binds it outside kalfa\'s block', () => {
 	assert.equal(keyTakenOutside(withKeyBlock(OWN)), false);
 	assert.equal(keyTakenOutside(`${OWN}[[keys.command]]\nkey = "${KEY}"\ntype = "shell"\ncommand = "y"\n`), true);
 });
@@ -71,7 +71,7 @@ test('install writes the block after a passing check; a failing check writes not
 	assert.match(step.uninstall({ env, moduleDir: '/m', dryRun: false })[0]!, /nothing to change/);
 });
 
-test('a key the Operator bound stays; no herdr on PATH, nothing runs', () => {
+test('a key the user bound stays; no herdr on PATH, nothing runs', () => {
 	const path = join(tempDir(), 'config.toml');
 	const taken = `${OWN}[[keys.command]]\nkey = "${KEY}"\ntype = "shell"\ncommand = "y"\n`;
 	writeFileSync(path, taken);

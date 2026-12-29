@@ -35,7 +35,7 @@ test('each approval is for a command of kalfa, and one of an old name has its ne
 	assert.deepEqual(found.filter(({ name, isOld }) => isOld && !today.has(name)), []);
 });
 
-test("no approval reaches the release of a request, which is the Operator's", () => {
+test("no approval reaches the release of a request, which is the user's", () => {
 	const patterns = allowed.map((line) => new RegExp(`^${line.split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`));
 	for (const command of ['agents request release x', 'request release x']) assert.ok(!patterns.some((pattern) => pattern.test(command)), command);
 });

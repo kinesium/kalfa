@@ -38,7 +38,7 @@ export interface StartDeps {
 	place: Place;
 	git?: GitRun;
 	now: string;
-	/** Go on here with a Task that a session on another machine holds; the Operator said so. */
+	/** Go on here with a Task that a session on another machine holds; the user said so. */
 	here?: boolean;
 }
 

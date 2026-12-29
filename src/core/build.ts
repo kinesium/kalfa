@@ -3,7 +3,7 @@
 // reads, and nothing else. `.kalfa/build.yaml` records every
 // file and approval entry kalfa wrote, with a hash, so a later build removes
 // what a Module no longer produces and never overwrites or removes a file
-// kalfa did not write or the Operator changed by hand. Every target must be
+// kalfa did not write or the user changed by hand. Every target must be
 // ignored by git: the repositories are public, and generated files are not
 // committed.
 import { spawnSync } from 'node:child_process';
@@ -24,7 +24,7 @@ const entries = z.array(z.string()).default([]);
 const harnessState = z.strictObject({
 	/** Path → sha256 of what kalfa wrote. */
 	files: z.record(z.string(), z.string()).default({}),
-	/** The approval entries kalfa added; the Operator's own entries are never listed. */
+	/** The approval entries kalfa added; the user's own entries are never listed. */
 	approvals: z.strictObject({ allow: entries, ask: entries, deny: entries }).default({ allow: [], ask: [], deny: [] }),
 });
 
@@ -140,7 +140,7 @@ export interface BuildOptions {
 }
 
 export interface HarnessResult {
-	/** One line per change, for the Operator. */
+	/** One line per change, for the user. */
 	report: string[];
 	state: HarnessState;
 }

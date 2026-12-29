@@ -1,4 +1,4 @@
-// `kalfa sync away`: the Operator leaves this machine (ADR 0004). It syncs at once,
+// `kalfa sync away`: the user leaves this machine (ADR 0004). It syncs at once,
 // with the result, sends the unfinished code of every checkout of the Shared
 // projects, and names what goes along and what does not: code that could not go
 // out, the files that git does not know, and the branches of open Tasks that

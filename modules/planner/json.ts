@@ -37,7 +37,7 @@ export interface TaskJson {
 	kind?: WorkKind;
 	/** The request thread a worker session's Task does the work of. */
 	thread?: string;
-	/** The session that started the Task's worker or orchestrator for the Operator's own work. For a Task that went on on another machine (`kalfa agents continue`), a session there: the main one of its Agent, whose `id` is `main` when none lived, or its orchestrator's; one with a `thread` has it only then. */
+	/** The session that started the Task's worker or orchestrator for the user's own work. For a Task that went on on another machine (`kalfa agents continue`), a session there: the main one of its Agent, whose `id` is `main` when none lived, or its orchestrator's; one with a `thread` has it only then. */
 	starter?: HostSessionJson;
 	/** The session that has the Task as its own where the Task has no `branch`: an orchestrator (the Task has `parts`) or a worker that was started with a name (it has none). The last one where it started more than once, also after the Task closed. Absent for any other Task, whose session is the one on its branch, and for an orchestrator's Task from before 2026-12-13 that its session has not written since. */
 	session?: HostSessionJson;
@@ -91,7 +91,7 @@ export interface WorkPartJson {
 	next?: string;
 	/** A thread: the Agent that received the request. */
 	to?: string;
-	/** A thread: `operator` while it waits for the Operator's release. */
+	/** A thread: `operator` while it waits for the user's release. */
 	waits?: 'operator';
 	/** Why the record cannot be read; `kind` and `id` are all that is known then. */
 	problem?: string;
@@ -190,7 +190,7 @@ export interface NotesPlaceJson {
 	key?: string;
 	/** The absolute path of the folder for the notes, one JSON file each; it may not be there yet. */
 	dir: string;
-	/** Whether what is written there goes to the Operator's other machines. */
+	/** Whether what is written there goes to the user's other machines. */
 	shared: boolean;
 }
 
@@ -211,10 +211,10 @@ export interface NoteJson {
 	layer: NoteLayer;
 	/** The project key; on a Note of no project's layer only where the file says it. */
 	key?: string;
-	/** Whether it goes to the Operator's other machines. */
+	/** Whether it goes to the user's other machines. */
 	shared: boolean;
 	state: NoteState;
-	/** The Operator's own words, the newest first. Each time is as it was written, also one with nine digits behind the second. */
+	/** The user's own words, the newest first. Each time is as it was written, also one with nine digits behind the second. */
 	words: { text: string; written: string }[];
 	title?: string;
 	/** Markdown. */
@@ -227,10 +227,10 @@ export interface NoteJson {
 	topic?: string;
 	/** What brings it back: only reported, it never starts the work. */
 	condition?: string;
-	/** What the Operator gave it themselves. */
+	/** What the user gave it themselves. */
 	yours: NotePart[];
 	task?: { id: string; key?: string };
-	/** The Operator's yes, and the machine that starts the work. */
+	/** The user's yes, and the machine that starts the work. */
 	ready?: { at: string; machine?: string };
 	/** A day where no time is known, as in `made`. */
 	closed?: { at: string; result?: string };

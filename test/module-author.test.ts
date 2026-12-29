@@ -113,6 +113,6 @@ test('a name that is there already, a folder with no Module and a folder that is
 });
 
 test("an agent's shell is refused to add and to remove Modules, and free to write and to check one", () => {
-	for (const command of ['kalfa setup modules add .', 'kalfa setup modules remove x']) assert.match(refusedToAgent(command) ?? '', /the Operator's alone/, command);
+	for (const command of ['kalfa setup modules add .', 'kalfa setup modules remove x']) assert.match(refusedToAgent(command) ?? '', /the user's alone/, command);
 	for (const command of ['kalfa setup modules new x', 'kalfa setup modules check .', 'kalfa setup modules add . --dry-run', 'git submodule add x']) assert.equal(refusedToAgent(command), undefined, command);
 });

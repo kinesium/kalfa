@@ -104,7 +104,7 @@ export function machine(list = `[github.com/o/${SHARED}*]`) {
 	mkdirSync(join(root, 'outside'));
 	const settings = join(root, 'home', '.config', 'kalfa');
 	mkdirSync(settings, { recursive: true });
-	writeFileSync(join(settings, 'config.yaml'), `# the Operator's own line\nschema: 1\nmodules: [memory, plans, agents, herdr]\nmachine: box\n${list ? `sync-list: ${list}\n` : ''}`);
+	writeFileSync(join(settings, 'config.yaml'), `# the user's own line\nschema: 1\nmodules: [memory, plans, agents, herdr]\nmachine: box\n${list ? `sync-list: ${list}\n` : ''}`);
 	writeFileSync(join(root, 'sessions.json'), '[]');
 	return open(root);
 }

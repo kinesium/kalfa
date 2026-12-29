@@ -12,7 +12,7 @@ const DRY_RUN = 'Nothing is changed yet';
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const indented = (lines: readonly string[]) => lines.map((line) => `  ${line}`);
-const contents = ({ records, checkpoints }: TaskMove) => `${plural(records, 'Task Record')} and ${plural(checkpoints, 'Checkpoint')}`;
+const contents = ({ records, checkpoints }: TaskMove) => `${plural(records, 'Task Record')} and ${plural(checkpoints, 'handoff')}`;
 
 export async function migrateTasks(nameThreads: NameThreadSessions, args: string[], io: Io): Promise<number> {
 	const { values } = parseCommandArgs(args, { 'dry-run': { type: 'boolean' }, back: { type: 'boolean' } });

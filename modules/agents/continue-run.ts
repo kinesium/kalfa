@@ -184,7 +184,7 @@ async function bring(work: AwayWork, ground: Ground, view: View, { adapters }: C
 function starterOf({ partOf, role }: Work, { agent, host, own, sessions }: Ground, env: NodeJS.ProcessEnv): HostSession {
 	const whole = partOf?.record.header.session;
 	if (whole && !isElsewhere(whole, env)) return whole;
-	// A Task that the Operator's own session works on has no other one to tell.
+	// A Task that the user's own session works on has no other one to tell.
 	const teller = role === 'worker' && own && own.role !== 'worker' ? own : sessions.find((session) => session.role === 'main' && session.agent === agent.name);
 	return sessionHere(host.name, teller?.id ?? 'main', env);
 }
@@ -246,7 +246,7 @@ function moveHere(work: Work, session: HostSession, dir: string, starter: HostSe
 	rmSync(goingOnPath(view.home), { force: true });
 }
 
-/** What the Operator should know of the other machine. */
+/** What the user should know of the other machine. */
 function thereNotes({ record, project, from }: AwayWork, { news }: View, offline: string | undefined): string[] {
 	const session = from.said?.state?.sessions?.find((each) => each.task === record.id && each.project === project);
 	const loose = news.find(({ machine, held }) => machine === from.machine && held?.project === project && !held.branch && !held.task);

@@ -1,6 +1,6 @@
 ---
 name: orchestrator
-description: How an orchestrator session holds one piece of the Operator's work with several parts together - workers of its own repository and requests to other Agents - up to the test of the whole and the close (ADR 0005). Use when a prompt starts with "kalfa orchestrator:", when the session start names this an orchestrator session, or when a result or an answer comes as a prompt in such a session.
+description: How an orchestrator session holds one piece of the user's work with several parts together - workers of its own repository and requests to other Agents - up to the test of the whole and the close (ADR 0005). Use when a prompt starts with "kalfa orchestrator:", when the session start names this an orchestrator session, or when a result or an answer comes as a prompt in such a session.
 ---
 
 # Orchestrator session
@@ -13,7 +13,7 @@ lookups stay here.
 
 ## Plan the parts
 
-1. Read the Task: `kalfa planner task show --handoff`. It names the goal, the Done when
+1. Read the Task: `kalfa planner task show --brief`. It names the goal, the Done when
    line and the Plan page where there is one; after a `/clear` or a Reset it
    also lists the parts with their state, so begin there each time.
 2. Split the work by owner (`kalfa agents list`), then by what can be merged and
@@ -25,11 +25,11 @@ lookups stay here.
    A part that is not started yet stands only there, so name it in **Next**.
 
 When the Task came from another machine, the first prompt names the parts that
-are still there. The Operator's yes for the Task holds for them too: bring each
+are still there. The user's yes for the Task holds for them too: bring each
 one here with `kalfa agents continue <part>`, which starts its worker or has the
-one of before go on. A part that it refuses waits; tell the Operator the reason.
+one of before go on. A part that it refuses waits; tell the user the reason.
 
-What only the Operator can decide is asked here, in this session: booster shows
+What only the user can decide is asked here, in this session: booster shows
 it as waiting. Ask before the part that needs the answer starts, and let the
 other parts go on.
 
@@ -61,11 +61,11 @@ wakes the session (the skill `wait-for-ci`, where there is one).
 
 ## Act on a result
 
-- "kalfa worker result: Task <task> closed …": read its Handoff and check the
+- "kalfa worker result: Task <task> closed …": read its brief and check the
   proof with read-only commands; for research, that it answers the question.
   When its Done when did not hold, start another worker for what is left.
 - "kalfa request <id>: Agent … asks …": answer with `kalfa agents request reply <id>`,
-  from the goal and the decisions here. Ask the Operator first when the answer
+  from the goal and the decisions here. Ask the user first when the answer
   is theirs.
 - "kalfa request <id>: Agent … answered …": check the proof (the commit is on
   the default branch, the live object holds the change), then `kalfa agents request
@@ -78,12 +78,12 @@ close "<title>"`) at each logical end, such as a part that is merged: the state
 of a part is read from its own record, but what it means for the others, and
 what comes next, stands only in the Sections.
 
-## Name a part to the Operator
+## Name a part to the user
 
-The Operator refers to a part by the short id of its session, such as `m3e3`.
+The user refers to a part by the short id of its session, such as `m3e3`.
 When you get one, run `kalfa agents find <short id>`: it gives the work, its state
 and its session, also for work that is no part of this Task. When two have the
-id, ask the Operator which one is meant. In text for the Operator name a session
+id, ask the user which one is meant. In text for the user name a session
 by its name in the session host (`find` gives it) and its short id, never by the
 host's id of the session.
 
@@ -97,11 +97,11 @@ host's id of the session.
    holds it.
 3. Close the Task: `kalfa planner task close`, with the proof of the whole and the commit
    of each part under **Done when**. The result goes as a prompt to the session
-   that started this one, which checks that proof and tells the Operator, so
+   that started this one, which checks that proof and tells the user, so
    name there what it can check with read-only commands. Do the Cleanup in the
    same turn, then end it: the session closes by itself, and its row in booster
-   stays, with the proof, until the Operator has seen the result. When the Done
+   stays, with the proof, until the user has seen the result. When the Done
    when line cannot hold, close with "not met", the reason and what is left; the
-   session then stays open for the Operator.
+   session then stays open for the user.
 
 An orchestrator starts no other orchestrator, and takes no work beside its Task.

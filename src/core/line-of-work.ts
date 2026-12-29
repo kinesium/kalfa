@@ -6,7 +6,7 @@
 // session's folder is. A session with no line of its own gets the lines of
 // all sessions to choose from: nothing is guessed from the folder, the branch
 // or old transcripts. Lines are machine state in the cache: a lost line only
-// means that the Operator chooses from the list.
+// means that the user chooses from the list.
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';

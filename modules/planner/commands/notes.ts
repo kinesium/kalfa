@@ -1,4 +1,4 @@
-// `kalfa notes`: where booster keeps the Operator's notes, so that they travel
+// `kalfa notes`: where booster keeps the user's notes, so that they travel
 // with the memory of their project or stay with it (ADR 0004). It only names the
 // folders; booster writes the files, and kalfa never reads them. It is a command
 // of the Core, which places everything in one of the two homes, so it answers in

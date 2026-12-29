@@ -84,7 +84,7 @@ test('install links the plugin from the Module folder; a second install changes 
 
 	const same = fakeHerdr([local(root, false)]);
 	assert.deepEqual(herdrPluginStep(same.exec).install({ env, moduleDir: '/pkg/modules/herdr', dryRun: false }), [`plugin: linked from ${root} (disabled in Herdr); nothing to change`]);
-	assert.deepEqual(same.calls, [LIST], 'no second link, and a plugin the Operator disabled stays disabled');
+	assert.deepEqual(same.calls, [LIST], 'no second link, and a plugin the user disabled stays disabled');
 
 	const moved = fakeHerdr([local('/old/pkg/modules/herdr/herdr-plugin')]);
 	assert.match(herdrPluginStep(moved.exec).install({ env, moduleDir: '/pkg/modules/herdr', dryRun: false })[0]!, /\(was \/old\/pkg\/modules\/herdr\/herdr-plugin\)/);

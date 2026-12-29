@@ -2,7 +2,7 @@
 // report that measures against them. A fresh session starts at about 65k
 // tokens, and the cost of every request keeps rising with the context
 // (measured 2026-10-04). The meter tells the agent the size and never asks
-// the Operator to compact (Operator, 2026-12-04); Auto mode resets at logical
+// the user to compact (the user, 2026-12-04); Auto mode resets at logical
 // points; it never hands off.
 
 /** The default compact point: the meter first tells the agent the size and to keep the Task Record current. */

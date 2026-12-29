@@ -39,7 +39,7 @@ const FREE = [
 ];
 
 test('an agent is refused the four commands, and neither the lists nor what writes nothing for sure', () => {
-	for (const command of REFUSED) assert.match(refusedToAgent(command) ?? '', /^kalfa refused: .* is the Operator's alone/, command);
+	for (const command of REFUSED) assert.match(refusedToAgent(command) ?? '', /^kalfa refused: .* is the user's alone/, command);
 	for (const command of FREE) assert.equal(refusedToAgent(command), undefined, command);
 });
 
@@ -50,7 +50,7 @@ test('the hook refuses with the Module agents off too', async () => {
 	const cwd = tempDir();
 	const io = captureIo(cwd, env, JSON.stringify({ session_id: 's', hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'kalfa agents add .' }, cwd }));
 	await main(['setup', 'hook', 'claude', 'command.before'], io);
-	assert.match([...io.stdout, ...io.stderr].join('\n'), /kalfa refused: 'agents add' is the Operator's alone/);
+	assert.match([...io.stdout, ...io.stderr].join('\n'), /kalfa refused: 'agents add' is the user's alone/);
 });
 
 test('the shim starts Node for each refused command and for no other of kalfa', () => {

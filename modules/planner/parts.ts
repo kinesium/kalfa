@@ -14,7 +14,7 @@ import { projectKey, projectLayerOfKey } from '../../src/core/memory/home.ts';
 import { homeOfKey, placeOf } from '../../src/core/memory/homes.ts';
 import { oneLine } from '../../src/core/one-line.ts';
 import { heldElsewhere } from '../../src/core/own-task.ts';
-import { handoffView, nextLine, notPushed, type TaskRecord, type Verdict, verdictOf, type WorkPart } from '../../src/core/task-record.ts';
+import { briefView, nextLine, notPushed, type TaskRecord, type Verdict, verdictOf, type WorkPart } from '../../src/core/task-record.ts';
 import { taskShortId } from '../../src/core/short-id.ts';
 import { readRecord, readRecordOf, taskProject } from '../../src/core/task-store.ts';
 import { readThread } from '../agents/api.ts';
@@ -38,7 +38,7 @@ export interface PartState {
 	next?: string;
 	/** The Agent that received the request. */
 	to?: string;
-	/** Set while the request waits for the Operator's release. */
+	/** Set while the request waits for the user's release. */
 	waits?: 'operator';
 	/** Why the record cannot be read. */
 	problem?: string;
@@ -91,7 +91,7 @@ export const partsOf = (record: TaskRecord, root: string, env: NodeJS.ProcessEnv
 function partLine({ kind, id, status, title, verdict, next, to, waits, problem }: PartState, short: boolean): string {
 	const name = kind === 'task' ? `Task ${id}` : `Request ${id}${to ? ` to Agent ${to}` : ''}`;
 	if (problem) return `- ${name}: its record cannot be read (${problem})`;
-	const state = [status, ...(verdict ? [`Done when ${verdict}`] : []), ...(waits ? ['waits for the Operator'] : [])].join(', ');
+	const state = [status, ...(verdict ? [`Done when ${verdict}`] : []), ...(waits ? ['waits for the user'] : [])].join(', ');
 	if (short) return `- ${name} (${state})`;
 	return `- ${name} (${state}): ${oneLine(title ?? '', TITLE_MAX)}${next ? `\n  Next: ${oneLine(next, NEXT_MAX)}` : ''}`;
 }
@@ -99,7 +99,7 @@ function partLine({ kind, id, status, title, verdict, next, to, waits, problem }
 function partLines(parts: readonly PartState[] | undefined, short = false): string[] {
 	if (!parts) return [];
 	if (!parts.length) return ['Parts: none started yet'];
-	return ['Parts, each with its state from its own record now (kalfa planner task show --handoff --task <id>; kalfa agents request show <id>):', ...parts.map((part) => partLine(part, short))];
+	return ['Parts, each with its state from its own record now (kalfa planner task show --brief --task <id>; kalfa agents request show <id>):', ...parts.map((part) => partLine(part, short))];
 }
 
 /** The characters of a commit in a line for people. */
@@ -127,7 +127,7 @@ export function heldWords(record: TaskRecord, env: NodeJS.ProcessEnv): string | 
 }
 
 /** How a Task that is held on another machine goes on here. */
-export const GO_ON_HERE = 'A Task that is held on another machine goes on here only when the Operator says so (kalfa agents continue <task>)';
+export const GO_ON_HERE = 'A Task that is held on another machine goes on here only when the user says so (kalfa agents continue <task>)';
 
 /** What the record of a Task does not say itself, where it is of another machine: who has it there, and where its last Section was made. */
 function awayLines(record: TaskRecord, root: string, env: NodeJS.ProcessEnv): string[] {
@@ -137,11 +137,11 @@ function awayLines(record: TaskRecord, root: string, env: NodeJS.ProcessEnv): st
 
 const shortIdLine = ({ id }: TaskRecord, root: string, env: NodeJS.ProcessEnv): string => `Short id: ${taskShortId(taskProject(root, env), id)}`;
 
-/** The Handoff of the Task `record` of the repository at `root`: its short id, who has it and where its last Section was made when on another machine, and for an orchestrator's Task the state of each part. */
-export const handoffOf = (record: TaskRecord, root: string, env: NodeJS.ProcessEnv): string => handoffView(record, [shortIdLine(record, root, env), ...awayLines(record, root, env), ...partLines(partsOf(record, root, env))]);
+/** The brief of the Task `record` of the repository at `root`: its short id, who has it and where its last Section was made when on another machine, and for an orchestrator's Task the state of each part. */
+export const briefOf = (record: TaskRecord, root: string, env: NodeJS.ProcessEnv): string => briefView(record, [shortIdLine(record, root, env), ...awayLines(record, root, env), ...partLines(partsOf(record, root, env))]);
 
-/** The least that each text of a Handoff keeps when it gives way to the harness's cap. */
-const HANDOFF_TEXT_LEAST = 300;
+/** The least that each text of a brief keeps when it gives way to the harness's cap. */
+const BRIEF_TEXT_LEAST = 300;
 
 /** The largest whole number from `least` up to `most` that `fits`, or `least` when none does. */
 function largest(least: number, most: number, fits: (n: number) => boolean): number {
@@ -154,20 +154,20 @@ function largest(least: number, most: number, fits: (n: number) => boolean): num
 	return low;
 }
 
-/** The Handoff as a part of a hook's context: a goal and a Next of some thousand characters can pass the harness's cap, so then each text is cut and the first line sends the agent to the command that has them whole. */
-export function handoffPart(record: TaskRecord, root: string, env: NodeJS.ProcessEnv): ContextPart {
+/** The brief as a part of a hook's context: a goal and a Next of some thousand characters can pass the harness's cap, so then each text is cut and the first line sends the agent to the command that has them whole. */
+export function briefPart(record: TaskRecord, root: string, env: NodeJS.ProcessEnv): ContextPart {
 	const away = [shortIdLine(record, root, env), ...awayLines(record, root, env)];
 	const parts = partsOf(record, root, env);
-	const show = `kalfa planner task show --handoff --task ${record.id}`;
-	const lead = `This Handoff is too long for this place, so a text that ends in … is cut. Read it whole before you go on: ${show}`;
+	const show = `kalfa planner task show --brief --task ${record.id}`;
+	const lead = `This brief is too long for this place, so a text that ends in … is cut. Read it whole before you go on: ${show}`;
 	return {
-		kind: 'handoff',
-		text: handoffView(record, [...away, ...partLines(parts)]),
-		what: `the Handoff of Task ${record.id}`,
+		kind: 'brief',
+		text: briefView(record, [...away, ...partLines(parts)]),
+		what: `the brief of Task ${record.id}`,
 		show,
 		shorten(room) {
-			const within = (max: number) => `${lead}\n${handoffView(record, [...away, ...partLines(parts, true)], max)}`;
-			return within(largest(HANDOFF_TEXT_LEAST, Math.max(HANDOFF_TEXT_LEAST, room), (max) => within(max).length <= room));
+			const within = (max: number) => `${lead}\n${briefView(record, [...away, ...partLines(parts, true)], max)}`;
+			return within(largest(BRIEF_TEXT_LEAST, Math.max(BRIEF_TEXT_LEAST, room), (max) => within(max).length <= room));
 		},
 	};
 }

@@ -2,7 +2,7 @@
 // sessions with the Agent and role each was started with, starts a session for
 // an Agent with its first prompt, types a prompt into a live session, and
 // closes a session once its turn has ended, one that finished its Task with a
-// line on what came of it. It also tells the Operator that a result waits for a
+// line on what came of it. It also tells the user that a result waits for a
 // session (waiting-results.ts). The nudge of a request thread and the close of
 // its request sessions go through it. booster is one, and so is each program that
 // speaks the contract (src/contract/host.ts). Herdr knows no Agents, so a session
@@ -17,7 +17,7 @@ import { onPath } from './path-lookup.ts';
 import { HOST_ENV } from './session-env.ts';
 import { resultOfPrompt } from './waiting-results.ts';
 
-/** What the agent of a session does: its turn has ended and nothing that it started runs on, it asks the Operator something, or anything else. */
+/** What the agent of a session does: its turn has ended and nothing that it started runs on, it asks the user something, or anything else. */
 export type Doing = 'idle' | 'asking' | 'working';
 
 /** One live session of the host. */
@@ -30,11 +30,11 @@ export interface HostAgentSession {
 	/** The Agent and role the session was started with; none for a session started without. */
 	agent?: string;
 	role?: Role;
-	/** A shell of the Operator's, where a prompt would be typed as a command. */
+	/** A shell of the user's, where a prompt would be typed as a command. */
 	shell?: boolean;
 	/** None where the host does not say it. */
 	doing?: Doing;
-	/** Its agent's program ended, and the host only keeps its place for the Operator. */
+	/** Its agent's program ended, and the host only keeps its place for the user. */
 	ended?: boolean;
 }
 
@@ -49,16 +49,16 @@ export interface AgentHost {
 	folderOf(key: string): string | undefined;
 	/** Starts an agent session for `agent` in `dir` with `prompt` as its first; returns its id. Throws UnknownRole when the host is older than `role`. */
 	start(dir: string, agent: string, role: Role, prompt: string): string;
-	/** Sends `text` to the session `id` as its agent's next turn: booster keeps it while the agent works or asks, and while the Operator's unsent text stands in the input. Throws why, in a few words, when the host did not take it. */
+	/** Sends `text` to the session `id` as its agent's next turn: booster keeps it while the agent works or asks, and while the user's unsent text stands in the input. Throws why, in a few words, when the host did not take it. */
 	prompt(id: string, text: string): void;
 	/** Sends `text` only when the agent of the session `id` takes it at once: else nothing is sent, and it returns why, in a few words. Throws as `prompt` does. */
 	promptIfReady(id: string, text: string): string | undefined;
 	/** Ends the session `id` once its agent's turn has ended, after the prompts that wait in it; so a session may close itself. */
 	closeWhenIdle(id: string): void;
-	/** Ends the session `id` as closeWhenIdle does, as one that did its Task: the host keeps showing it, with `text`, until the Operator has seen the result. A host older than this only ends it. `text` is one line with words in it. Throws why, in a few words, when the host does not end it. */
+	/** Ends the session `id` as closeWhenIdle does, as one that did its Task: the host keeps showing it, with `text`, until the user has seen the result. A host older than this only ends it. `text` is one line with words in it. Throws why, in a few words, when the host does not end it. */
 	closeFinished(id: string, task: string, text: string): void;
 	/**
-	 * Tells the Operator that a result waits: for the session `session`, or for the
+	 * Tells the user that a result waits: for the session `session`, or for the
 	 * main session of `agent` when that one does not live or none is given; a
 	 * conversation has no `agent`. `line`
 	 * says what ended. Throws why, in a few words, when the host tells no one.
@@ -66,7 +66,7 @@ export interface AgentHost {
 	resultWaits(agent: string | undefined, session: string | undefined, line: string): void;
 }
 
-/** Whether kalfa typed `prompt` into the session through its host: a request thread's nudge, the first prompt of a worker or an orchestrator, or the result of work that ended, with its id where the Operator talks to the session. Another session's work waits on it. */
+/** Whether kalfa typed `prompt` into the session through its host: a request thread's nudge, the first prompt of a worker or an orchestrator, or the result of work that ended, with its id where the user talks to the session. Another session's work waits on it. */
 export const isAgentPrompt = (prompt: string): boolean => /^kalfa (request \S+|worker|worker result|orchestrator): /.test(prompt) || !!resultOfPrompt(prompt);
 
 const isRole = (value: unknown): value is Role => ROLES.some((role) => role === value);

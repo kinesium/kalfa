@@ -4,7 +4,7 @@
 // this Module says when that integration is missing or old for the harness.
 // At session start, Section close and Task close it shows the repository's
 // Task on its agent panes and marks the workspaces whose Tasks are all closed
-// (board.ts); Task close also tells the Operator about them.
+// (board.ts); Task close also tells the user about them.
 import type { CoreEventName } from '../../src/core/events.ts';
 import type { Handler, HandlerContext, Handlers } from '../../src/core/modules.ts';
 import { diskLookups, refreshLabels } from './board.ts';
@@ -37,7 +37,7 @@ function labelNotice(exec: HerdrExec, event: CoreEventName, { project, env }: Ha
 		return `kalfa herdr: the Task labels failed: ${errorText(error)}`;
 	}
 	if (event !== 'task.close' || !finished.length) return undefined;
-	return `kalfa herdr: workspace ${finished.join(', ')} has no open Task left. Tell the Operator; \`kalfa herdr board --clean\` lists it, and it closes only after their yes.`;
+	return `kalfa herdr: workspace ${finished.join(', ')} has no open Task left. Tell the user; \`kalfa herdr board --clean\` lists it, and it closes only after their yes.`;
 }
 
 /** The handlers with Herdr's command line `exec`; the tests give a fake one. */

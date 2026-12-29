@@ -1,8 +1,8 @@
 // The successor: a new session that continues an open Task from its Task
 // Record, so the work goes on with a clean context. Inside Herdr it starts in
-// a new tab the Operator sees (launcher.ts); elsewhere as a background session
+// a new tab the user sees (launcher.ts); elsewhere as a background session
 // of the harness. The prompt names the Task only: the new session reads the
-// Handoff view itself, so nothing is copied that can go stale.
+// brief view itself, so nothing is copied that can go stale.
 import { execFileSync } from 'node:child_process';
 import type { Adapter, SessionStart } from '../../src/adapters/adapter.ts';
 import { KalfaError } from '../../src/core/errors.ts';
@@ -21,7 +21,7 @@ export type Launcher = (launch: Launch) => string;
 
 export function successorPrompt(task: string): string {
 	return [
-		`Continue the kalfa Task ${task}: run \`kalfa planner task show --handoff --task ${task}\` and do the work its Next part gives, under its rules.`,
+		`Continue the kalfa Task ${task}: run \`kalfa planner task show --brief --task ${task}\` and do the work its Next part gives, under its rules.`,
 		'Record each logical Section with `kalfa planner section close`; close the Task with `kalfa planner task close` when its Done when line holds.',
 	].join(' ');
 }

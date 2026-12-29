@@ -78,7 +78,7 @@ function refreshEventTables(force: boolean, context: DispatchContext, registry: 
 	}
 }
 
-/** Tells the Operator what the context lost to the harness's cap, or that it nears it, and records the session start's size for `kalfa setup doctor`. */
+/** Tells the user what the context lost to the harness's cap, or that it nears it, and records the session start's size for `kalfa setup doctor`. */
 function checkContextSize(event: CoreEventName, { name, contextCap: cap }: EventSource, root: string | undefined, result: DispatchResult, env: NodeJS.ProcessEnv): void {
 	const chars = contextText(result.context).length;
 	const upkeep = 'close finished Tasks and Plans, or run the memory upkeep (kalfa setup doctor)';

@@ -35,7 +35,7 @@ export interface RuleLayouts {
 export interface RulesPart {
 	context?: string;
 	notice?: string;
-	/** How many rules the report holds, for the Operator's summary line. */
+	/** How many rules the report holds, for the user's summary line. */
 	inReport: number;
 	/** Whether a rule was left out because it holds on another machine. */
 	elsewhere: boolean;

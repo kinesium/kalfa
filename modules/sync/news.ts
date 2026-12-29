@@ -1,8 +1,8 @@
-// What became of a Shared project's work on another machine while the Operator
+// What became of a Shared project's work on another machine while the user
 // was away from this one (ADR 0004): the Tasks of workers and orchestrators that
 // closed there since the last session here. A record can come in long after it
 // closed, so what is new is found from the commit that the Shared home was at
-// in that session, and not from a clock. Only a session that the Operator talks
+// in that session, and not from a clock. Only a session that the user talks
 // to counts as one, or a worker's start would use the news up.
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -61,5 +61,5 @@ export function closedElsewhere(env: NodeJS.ProcessEnv, home: string, project: s
 	const closed = seen ? closedBetween(git, seen, head, project, thisMachine(env)) : [];
 	if (!closed.length) return [];
 	const lines = closed.slice(0, SHOWN).map((record) => `- ${record.id} on ${machineOf(record)} (Done when ${verdictOf(record)}): ${oneLine(record.header.goal, GOAL_MAX)}`);
-	return [`Closed on another machine since the last session here (kalfa planner task show --handoff --task <id>):`, ...lines, ...(closed.length > SHOWN ? [`- … and ${closed.length - SHOWN} more`] : [])];
+	return [`Closed on another machine since the last session here (kalfa planner task show --brief --task <id>):`, ...lines, ...(closed.length > SHOWN ? [`- … and ${closed.length - SHOWN} more`] : [])];
 }

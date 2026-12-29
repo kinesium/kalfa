@@ -1,7 +1,7 @@
 // The commands that an agent's shell refuses, since they change what the
-// Operator set up: the Agents of the registry, the Modules of the machine and
+// user set up: the Agents of the registry, the Modules of the machine and
 // where these come from.
-// booster runs them from its core after the Operator's yes, which no hook sees.
+// booster runs them from its core after the user's yes, which no hook sees.
 // It is the Core's, because the Module agents can be off and setup has no
 // Module folder. It guards against a mistake, as the planner's refusal does
 // (modules/planner/operators-alone.ts): the text is read as it stands.
@@ -30,7 +30,7 @@ function writesNothing(rest: string): boolean {
 export function refusedToAgent(command: string): string | undefined {
 	const found = [...command.matchAll(COMMAND)].find((match) => !writesNothing(command.slice(match.index + match[0].length)));
 	if (!found) return undefined;
-	return `kalfa refused: '${found[0].replace(new RegExp(GAP, 'g'), ' ')}' is the Operator's alone, as is each of kalfa agents add, kalfa agents remove, kalfa setup enable, kalfa setup disable, kalfa setup modules add and kalfa setup modules remove. Tell the Operator what to run and why; --dry-run right behind the command shows the change and is free. A text that only names the command goes in a file (Write tool), not on the command line.`;
+	return `kalfa refused: '${found[0].replace(new RegExp(GAP, 'g'), ' ')}' is the user's alone, as is each of kalfa agents add, kalfa agents remove, kalfa setup enable, kalfa setup disable, kalfa setup modules add and kalfa setup modules remove. Tell the user what to run and why; --dry-run right behind the command shows the change and is free. A text that only names the command goes in a file (Write tool), not on the command line.`;
 }
 
 export const refuseOperatorsCommands: Handler = (event) => {

@@ -27,7 +27,7 @@ writeFileSync(
 );
 chmodSync(join(bin, 'adapters', 'fake', 'context-probe'), 0o755);
 
-// No machine settings unless a test makes them: the Operator's own must not leak in, nor the session the tests run in.
+// No machine settings unless a test makes them: the user's own must not leak in, nor the session the tests run in.
 const machine = { XDG_CONFIG_HOME: join(tempDir(), 'config'), XDG_CACHE_HOME: join(tempDir(), 'cache'), XDG_DATA_HOME: join(tempDir(), 'data') };
 // The machine table that the first event of a machine makes, for no event.
 mkdirSync(join(machine.XDG_CACHE_HOME, 'kalfa'), { recursive: true });
@@ -261,7 +261,7 @@ test('the prompts that nobody typed are the ones that kalfa or the harness makes
 	assert.deepEqual(UNTYPED.slice(0, 6).filter((prompt) => !isAgentPrompt(prompt)), [], 'and each that the host types is one of these');
 });
 
-test('where a machine syncs, a prompt that the Operator typed leaves its time in one file, without Node; no other one does, and no file is made elsewhere', () => {
+test('where a machine syncs, a prompt that the user typed leaves its time in one file, without Node; no other one does, and no file is made elsewhere', () => {
 	const note = join(tempDir(), 'kalfa', 'memory-shared.sync', 'typed');
 	const dirs = { XDG_DATA_HOME: join(note, '..', '..', '..') };
 	const submit = (prompt: string, event = 'prompt.submit') => execFileSync('bash', [shim, 'fake', event], { cwd: tempDir(), input: JSON.stringify({ session_id: 's', prompt }), env: { ...env, ...dirs } }).toString();

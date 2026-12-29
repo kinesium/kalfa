@@ -51,7 +51,7 @@ async function report({ root, home, env }: World, source: SessionStartSource, co
 	const context = { project: loadProject(root), machine: loadSettings(env), env, capabilities: fakeAdapter.capabilities, contextCap };
 	const result = await dispatch({ harness: 'fake', cwd: root, name: 'session.start', source, sessionId: 's' }, kalfaModules, context);
 	if (contextCap) assert.ok(result.context.join('\n\n').length <= contextCap, 'under the cap');
-	return `${[...result.context, '== the Operator sees', ...result.notice].join('\n\n')}\n`
+	return `${[...result.context, '== the user sees', ...result.notice].join('\n\n')}\n`
 		.replaceAll(root, '<repo>')
 		.replaceAll(basename(root), '<repo name>')
 		.replaceAll(home, '<home>')

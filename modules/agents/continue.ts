@@ -1,7 +1,7 @@
 // `kalfa agents continue`: goes on here with the work of another machine (ADR
 // 0004). Without a Task it lists what there is, from this machine alone, so it
 // never waits for the remote; with one it goes on with it in one step
-// (continue-run.ts). booster runs both, and the Operator's click there is the
+// (continue-run.ts). booster runs both, and the user's click there is the
 // yes that `--here` stands for in kalfa agents worker.
 import type { Adapter } from '../../src/adapters/adapter.ts';
 import { parseCommandArgs, UsageError } from '../../src/cli/command.ts';
@@ -63,7 +63,7 @@ function codeText({ state, same, commits = 0, edits = false, untracked, why }: C
 	return state === 'none' ? 'nothing unfinished is known there' : `does not come: ${why}`;
 }
 
-/** A Task for the Operator: on which machine, what comes and what goes on with it. */
+/** A Task for the user: on which machine, what comes and what goes on with it. */
 function itemOf(work: AwayWork, json: ContinueJson, now: Date): Item {
 	const { machine, said, inWork } = work.from;
 	return {

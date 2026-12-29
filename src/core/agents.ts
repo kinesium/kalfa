@@ -21,9 +21,9 @@ import { parseVersioned, readVersioned, type VersionedFormat, yamlText } from '.
 export const REGISTRY_FILE = 'agents.yaml';
 
 /**
- * main: the Agent's way in for the Operator, kept live by its session host; orchestrator: one piece of the
- * Operator's work with several parts; request: one session per request thread; worker: a session for one Task, of a
- * thread or of the session that started it; conversation: a talk with the Operator about one subject, of no Agent.
+ * main: the Agent's way in for the user, kept live by its session host; orchestrator: one piece of the
+ * user's work with several parts; request: one session per request thread; worker: a session for one Task, of a
+ * thread or of the session that started it; conversation: a talk with the user about one subject, of no Agent.
  * modules/agents starts all but the first and the last.
  */
 export const ROLES = ['main', 'orchestrator', 'request', 'worker', CONVERSATION] as const;
@@ -196,7 +196,7 @@ export interface SessionAgent {
 	agent: Agent;
 	/** `owner`: it owns the repository the session runs in; `host`: the session host named it for a free folder. */
 	by: 'owner' | 'host';
-	/** Absent when the session host named none (a session the Operator started). */
+	/** Absent when the session host named none (a session the user started). */
 	role?: Role;
 }
 

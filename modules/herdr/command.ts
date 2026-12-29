@@ -1,6 +1,6 @@
 // The herdr Module's commands. `kalfa herdr continue` starts the successor of
 // this session on an open Task (see successor.ts); the `successor` skill asks
-// the Operator before it runs it, and exit 3 means a usage limit is near and
+// the user before it runs it, and exit 3 means a usage limit is near and
 // nothing started. `kalfa herdr board` shows every agent session across the Herdr
 // workspaces and closes the finished ones (see board.ts). `kalfa herdr space open`
 // opens a repository's Workspace from a Preset, and with `--task` a worktree
@@ -135,10 +135,10 @@ export interface SpaceCommandDeps {
 	prompter?: Prompter;
 }
 
-/** The answer @inquirer/prompts gives when the Operator presses Ctrl+C. */
+/** The answer @inquirer/prompts gives when the user presses Ctrl+C. */
 const cancelled = (error: unknown) => error instanceof Error && error.name === 'ExitPromptError';
 
-/** The exit code of a form the Operator cancelled (as for SIGINT), so a popup closes at once. */
+/** The exit code of a form the user cancelled (as for SIGINT), so a popup closes at once. */
 export const CANCEL_EXIT = 130;
 
 /** `--model <model>` (every agent tab) and `--model <tab>=<model>` (one tab, by its label or Adapter). */
@@ -278,7 +278,7 @@ async function spaceForm(args: string[], io: Io, context: SpaceContext, given: P
 			return CANCEL_EXIT;
 		}
 		if (!values['hold-on-error']) throw error;
-		// A popup closes when its command exits: any error stays until the Operator has read it.
+		// A popup closes when its command exits: any error stays until the user has read it.
 		io.err(`kalfa herdr space: ${error instanceof Error ? error.message : String(error)}`);
 		await prompter.input('Press Enter to close').catch(() => '');
 		return 1;

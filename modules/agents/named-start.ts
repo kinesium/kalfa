@@ -49,7 +49,7 @@ const branchOfTask = (main: string, task: string, git = gitRun): string | undefi
 		.split('\n')
 		.find((branch) => branch && taskIdOf(branch) === task);
 
-/** Whether an earlier start for the same thread, or for a session of the Operator's, made the Task. */
+/** Whether an earlier start for the same thread, or for a session of the user's, made the Task. */
 const isFrom = ({ header }: TaskRecord, source: WorkSource): boolean => ('thread' in source ? header.thread === source.thread : !!header.starter);
 
 /** The open Task that an earlier start of this kind made, if any, with what is known of it when a session on another machine holds it; a name that another Task has is refused. */

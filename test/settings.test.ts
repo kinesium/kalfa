@@ -21,7 +21,7 @@ test('a settings file is read and checked', () => {
 	assert.throws(() => loadSettings({ HOME: home }), { name: 'KalfaError', message: /machine settings is not valid/ });
 });
 
-test('the machine settings name the Operator\'s own Modules', () => {
+test('the machine settings name the user\'s own Modules', () => {
 	const home = tempDir();
 	mkdirSync(join(home, '.config', 'kalfa'), { recursive: true });
 	writeFileSync(join(home, '.config', 'kalfa', 'config.yaml'), 'schema: 2\nmodules: [meter, guardrails]\n');

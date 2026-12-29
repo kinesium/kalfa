@@ -36,7 +36,7 @@ const record = (id: string, header: Partial<TaskHeader> = {}): Omit<TaskRecord, 
 });
 const CLOSED = { status: 'closed', closed: '2026-12-02' } as const;
 
-/** A machine and a repository from before the move: open and closed records, the copies of closed ones in the layer, Checkpoints, Active days and a request thread. */
+/** A machine and a repository from before the move: open and closed records, the copies of closed ones in the layer, handoffs, Active days and a request thread. */
 function world() {
 	const env = machineNamed('desk');
 	const { main: root } = cloned();
@@ -119,15 +119,15 @@ test('the dry run shows each file with its changes and writes nothing', async ()
 	const before = stateOf(on);
 	const out = await migrate(on, '--dry-run');
 	assert.deepEqual(out.split('\n'), [
-		`4 Task Records and 1 Checkpoint of ${on.root} go to ${on.layer.dir}:`,
+		`4 Task Records and 1 handoff of ${on.root} go to ${on.layer.dir}:`,
 		'  tasks/feat-closed.md: closed; its copy in the Memory home has another text, and this one is taken',
 		'  tasks/feat-open.md: open; its starter s1 is on desk',
 		'  tasks/feat-same.md: closed',
 		'  tasks/whole.md: open; its session s2 is on desk; part feat-open is in this repository; part feat-lib is in github.com/o/lib; part feat-gone keeps its folder /gone/repo, where no repository is',
 		`  checkpoints/feat-open/${CHECKPOINT}`,
 		'  active-days: 2 days, to active-days/desk',
-		'  tasks/notes.txt stays: it is no Task Record and no Checkpoint',
-		'  tasks/pictures/ keeps 2 other files, from 1.png: they are no Task Records and no Checkpoints',
+		'  tasks/notes.txt stays: it is no Task Record and no handoff',
+		'  tasks/pictures/ keeps 2 other files, from 1.png: they are no Task Records and no handoffs',
 		'  in the Memory home, tasks/feat-left.md: the copy of a closed Task that left this repository, to archive/tasks/',
 		`  in the Memory home, request thread ${THREAD}: 3 sessions are on desk`,
 		'Nothing is changed yet. To move them, with a backup that stays: kalfa planner task migrate',
@@ -141,7 +141,7 @@ test('the move: every file in the layer, the new fields, the old place empty, an
 	const { env, root, lib, home, layer } = on;
 	const before = await outputs(on);
 	const out = await migrate(on);
-	assert.match(out, /^Moved 4 Task Records and 1 Checkpoint of /);
+	assert.match(out, /^Moved 4 Task Records and 1 handoff of /);
 	assert.deepEqual(filesBelow(oldPlace(root)), OTHERS);
 	assert.deepEqual(filesBelow(layer.dir), [
 		'a-fact.md',

@@ -218,7 +218,7 @@ export async function lookAtCheckouts(home: string, env: NodeJS.ProcessEnv, othe
 	});
 }
 
-/** How many checkouts are looked at side by side: enough that forty quick looks take part of a second, and few enough to leave the machine to the Operator. */
+/** How many checkouts are looked at side by side: enough that forty quick looks take part of a second, and few enough to leave the machine to the user. */
 const AT_ONCE = 4;
 
 /** What `work` gives for each of `items`, in their order. */

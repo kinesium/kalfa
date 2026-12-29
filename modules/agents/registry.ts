@@ -1,7 +1,7 @@
 // `kalfa agents add` / `remove`: an Agent for a repository, written to the
 // registry of the home that holds the repository's layer (ADR 0004, 0005), and
 // the way back, which takes the entry out and leaves the records and the ended
-// threads. Both are the Operator's: an agent's shell is refused them
+// threads. Both are the user's: an agent's shell is refused them
 // (src/modules/operators-commands.ts). They run with the Module off too, since
 // the memory layers and the session start read the registry there. A refusal
 // names no repository but the one that was asked for: the two registries of a
@@ -37,7 +37,7 @@ function isFolder(path: string): boolean {
 /** Whether `key` names a repository as git's remote does, or as a folder without one: more than the form, since `src/web` has that too. */
 const namesRepository = (key: string): boolean => isProjectKey(key) && key.split('/').length >= shortestKey(key.split('/')[0]) && /^(local$|[^/]*\.)/.test(key.split('/')[0]!);
 
-/** The project key of what the Operator named: a folder in a repository, or the key itself. */
+/** The project key of what the user named: a folder in a repository, or the key itself. */
 function keyOf(named: string, cwd: string): { key: string; notes: string[] } {
 	const folder = resolve(cwd, named);
 	if (!isFolder(folder)) {

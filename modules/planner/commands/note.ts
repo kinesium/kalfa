@@ -1,7 +1,7 @@
 // `kalfa planner note`: the Notes (ADR 0006), for people, agents and booster. What a
 // change may do is the store's to say (src/core/planner); here are the options,
 // and what is printed. An agent's shell refuses --operator (the planner Module);
-// without it the store refuses what is the Operator's alone.
+// without it the store refuses what is the user's alone.
 import { resolve } from 'node:path';
 import { KalfaError } from '../../../src/core/errors.ts';
 import { thisMachine } from '../../../src/core/machine-name.ts';
@@ -50,7 +50,7 @@ interface Seen {
 	here: Place;
 	places: NotePlace[];
 	inRepository: boolean;
-	/** Whether it may write to both homes: the Operator or booster, outside every repository. */
+	/** Whether it may write to both homes: the user or booster, outside every repository. */
 	everyHome: boolean;
 	/** The layer of a new Note that names none. */
 	newLayer: LayerChoice;
@@ -120,7 +120,7 @@ function noteText(kept: Kept<Note>): string {
 		['Ready', ready && `${ready.at}${ready.machine ? ` on ${ready.machine}` : ''}`],
 		['Closed', closed && `${closed.at}${closed.result ? `: ${closed.result}` : ''}`],
 		['Made', `${made.at}${made.machine ? ` on ${made.machine}` : ''}`],
-		["The Operator's", yours?.join(', ')],
+		["The user's", yours?.join(', ')],
 		['For the board', booster && Object.keys(booster).filter((field) => field !== 'schema').join(', ')],
 		['Version', version],
 	];
@@ -201,7 +201,7 @@ const addCommand: Command = {
 	name: 'add',
 	audience: 'agent',
 	summary: 'Write down work that is no Task yet',
-	usage: '[--layer project|personal|agent|machine] [--title "<one line>"] [--state inbox|deferred] [--when "<what brings it back>"] [--goal …] [--done-when …] [--kind small|screen|structure|direction|research] [--topic <id>] [--task <id> [--task-project <key>]] [--id <id>] [--json]   (the body on stdin; for the Operator alone: --operator with --state ready or --words "<their words>")',
+	usage: '[--layer project|personal|agent|machine] [--title "<one line>"] [--state inbox|deferred] [--when "<what brings it back>"] [--goal …] [--done-when …] [--kind small|screen|structure|direction|research] [--topic <id>] [--task <id> [--task-project <key>]] [--id <id>] [--json]   (the body on stdin; for the user alone: --operator with --state ready or --words "<their words>")',
 	async run(args, io) {
 		const { values } = parseCommandArgs(args, { ...layerOption, ...operatorOption, ...jsonOption, ...fieldOptions, id: { type: 'string' }, words: { type: 'string' } });
 		const seen = seenFrom(io);
@@ -219,7 +219,7 @@ const changeCommand: Command = {
 	name: 'change',
 	audience: 'agent',
 	summary: 'Set fields of a Note, close it, or move it',
-	usage: '<id> [the fields of add; "" takes one away] [--body (on stdin)] [--state done|dropped --result "<what came of it, or why not>"] [--to <layer>|<project key>] [--base <version>] [--layer …] [--json]   (for the Operator alone: --operator, for --state ready, what they gave it, and a move between this machine and the Shared home)',
+	usage: '<id> [the fields of add; "" takes one away] [--body (on stdin)] [--state done|dropped --result "<what came of it, or why not>"] [--to <layer>|<project key>] [--base <version>] [--layer …] [--json]   (for the user alone: --operator, for --state ready, what they gave it, and a move between this machine and the Shared home)',
 	async run(args, io) {
 		const { values, positionals } = parseCommandArgs(args, { ...layerOption, ...operatorOption, ...jsonOption, ...fieldOptions, to: { type: 'string' }, body: { type: 'boolean' }, result: { type: 'string' }, base: { type: 'string' } }, true);
 		const id = oneId(positionals);
@@ -229,7 +229,7 @@ const changeCommand: Command = {
 		if (set.state && isClosed(set.state) && !set.result) throw new UsageError(`give --result "<${set.state === 'done' ? 'what came of it, such as the Plan or the Task that it became' : 'why it will not be done'}>"`);
 		if (!Object.values(set).some((value) => value !== undefined)) throw new UsageError('name a field to change');
 		const note = noteNamed(io, seen, id, layer);
-		// The Operator moves a Note between the homes from outside every repository, the one place that reads both and is in none.
+		// The user moves a Note between the homes from outside every repository, the one place that reads both and is in none.
 		const run = { ...runOf(io, seen, values.operator), first: [note.place], everyHome: values.operator === true && seen.everyHome };
 		if (values.base === undefined && values.operator && leavesMachine(io, note, set)) {
 			io.out(noteText(note));

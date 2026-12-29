@@ -268,7 +268,7 @@ function nothingFound(shortId: string, { kind }: Place, problems: readonly strin
 			`no worker, orchestrator, Task or request session has the short id ${shortId}`,
 			...(kind === 'shared' ? ['Only the Shared projects were searched, since this folder is in one of them'] : []),
 			...(problems.length ? ['These records cannot be read here:', ...problems] : []),
-			'Ask the Operator to read the id again',
+			'Ask the user to read the id again',
 		].join('\n'),
 	);
 }
@@ -291,7 +291,7 @@ export async function runFind(args: string[], io: Io, hostOf: HostOf): Promise<n
 		printJson(io, { shortId, found, problems });
 		return 0;
 	}
-	if (found.length > 1) say(io, `${found.length} pieces of work have the short id ${shortId}. Ask the Operator which one is meant, by their names, before you act on one.`, '');
+	if (found.length > 1) say(io, `${found.length} pieces of work have the short id ${shortId}. Ask the user which one is meant, by their names, before you act on one.`, '');
 	found.forEach((each, i) => {
 		if (i) say(io, '');
 		printDetail(io, detailOf(shortId, each, look));

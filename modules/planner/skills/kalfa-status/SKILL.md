@@ -1,6 +1,6 @@
 ---
 name: kalfa-status
-description: Shows a summary of the open work of the current kalfa repository - active and proposed Plans with their next step, open Tasks, Notes (work that is no Task yet) by state with the deferred ones, and the Plan faults that `kalfa planner plan check` finds. Use when the Operator types /kalfa-status, or asks what is open, what is deferred, what Plans or Tasks are active, or where the work stands.
+description: Shows a summary of the open work of the current kalfa repository - active and proposed Plans with their next step, open Tasks, Notes (work that is no Task yet) by state with the deferred ones, and the Plan faults that `kalfa planner plan check` finds. Use when the user types /kalfa-status, or asks what is open, what is deferred, what Plans or Tasks are active, or where the work stands.
 ---
 
 # kalfa status
@@ -67,13 +67,13 @@ A read-only summary. It changes nothing: no `task start`, `task close`,
   Its notes go into one more line with the paths, such as "Too long to read:
   docs/plans/billing-move-to-a-new-provider.md. No statements:
   docs/plans/exports-csv-for-every-report.md."
-- A Task whose Next step waits for the Operator comes first, and its first
+- A Task whose Next step waits for the user comes first, and its first
   line starts with **Waits for you:**. Other Tasks show "Next:" in that place.
 - A Task's Next step can be out of date (for example, a PR it waits for is
   already merged). Show what the Task Record says; do not check it.
 - A state with no Note is left out. With more than ten Notes in the inbox,
   show the ten newest and the number of the others.
 - Change no Note here. An agent alone may add one, shape it and tie it to a
-  Task; it is closed (`done`, `dropped`) or deferred only on the Operator's word,
-  and `ready` is the Operator's alone, also for a Note whose condition holds.
+  Task; it is closed (`done`, `dropped`) or deferred only on the user's word,
+  and `ready` is the user's alone, also for a Note whose condition holds.
 - Do not add advice or start work. End after the summary.

@@ -1,6 +1,6 @@
 // `kalfa herdr space open`: a repository's Workspace in Herdr, set up from a Preset.
 // The Workspace is the one labelled with the main checkout's folder name, as
-// the successor and the board find it. A Preset is the Operator's own: an
+// the successor and the board find it. A Preset is the user's own: an
 // ordered list of tabs in the machine settings (`settings.herdr.presets`),
 // never in `kalfa.yaml`. An existing Workspace is only focused, unless a
 // Preset is named, so running it again adds nothing. With `--task` the work
@@ -145,7 +145,7 @@ export function focusOnly(exec: HerdrExec, label: string, workspace: string): st
 	return `Workspace ${label} (${workspace}) is open: ${focus(exec, { workspace })}; no tabs added (--preset <name> adds a Preset's tabs).`;
 }
 
-/** The first agent tab's start: the default (the successor prompt for a Task, else none), no prompt, or the Operator's text. */
+/** The first agent tab's start: the default (the successor prompt for a Task, else none), no prompt, or the user's text. */
 export type FirstPrompt = 'default' | 'none' | { text: string };
 
 /** Models for this run: `all` for every agent tab, `tabs` by tab key (see tabKey), which wins. */
@@ -259,7 +259,7 @@ export function openSpace(request: SpaceRequest, ctx: SpaceContext): string[] {
 	return [...lines, ...herdrStep(() => openTabs(ctx.exec, sessions, label, workspace, plans))];
 }
 
-/** A Herdr step: its failure names Herdr, so the Operator knows which tool failed. */
+/** A Herdr step: its failure names Herdr, so the user knows which tool failed. */
 function herdrStep<T>(step: () => T): T {
 	try {
 		return step();

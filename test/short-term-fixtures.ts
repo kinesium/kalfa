@@ -5,7 +5,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { writeCheckpoint } from '../src/core/checkpoint.ts';
+import { writeHandoff } from '../src/core/handoff.ts';
 import { projectLayerOfKey } from '../src/core/memory/home.ts';
 import { memoryHome } from '../src/core/memory/homes.ts';
 import { loadProject, type Project } from '../src/core/project.ts';
@@ -64,7 +64,7 @@ export function setup(settings = '', place: Place = 'home') {
 	const write = (id: string, fields: Partial<TaskHeader> = {}, next = 'Nothing.') =>
 		put({ id, header: header(fields), sections: [{ title: `Work on ${id}`, parts: new Map([['Done', `The zeppelin work of ${id}.`], ['Next', next]]) }] });
 	const put = (record: Parameters<typeof putRecord>[1]) => (place === 'home' ? putRecord(root, record, env) : putOldRecord(root, record));
-	const checkpoint = (task: string, at: string) => writeCheckpoint(root, { task, trigger: 'auto', at, summary: `Where ${task} stood at ${at}.` }, env);
+	const checkpoint = (task: string, at: string) => writeHandoff(root, { task, trigger: 'auto', at, summary: `Where ${task} stood at ${at}.` }, env);
 	const home = memoryHome(env);
 	const layer = projectLayerOfKey(home, KEY);
 	const recordOf = (id: string) => join(taskStore(root, env).tasks, `${id}.md`);

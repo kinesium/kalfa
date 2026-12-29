@@ -54,7 +54,7 @@ test('a Task id is named only as a whole word', () => {
 });
 
 for (const place of PLACES) {
-	test(`the records outside the window move with their Checkpoints to the archive in one commit; the others stay (${place})`, () => {
+	test(`the records outside the window move with their handoffs to the archive in one commit; the others stay (${place})`, () => {
 		const { env, home, project, write, checkpoint, recordOf, checkpointsOf, archive } = setup('', place);
 		write('feat-old');
 		checkpoint('feat-old', '2026-03-01T10:00:00.000Z');
@@ -81,7 +81,7 @@ for (const place of PLACES) {
 		const written = homeLog(home).length;
 		assert.deepEqual(homeLog(home).slice(0, 1), [`archive 3 Task Records (${KEY}): feat-old, feat-plan-done, feat-plan-gone`]);
 		for (const id of ['feat-old', 'feat-plan-done', 'feat-plan-gone']) assert.ok(!existsSync(recordOf(id)), `${id} left the repository`);
-		assert.ok(!existsSync(checkpointsOf('feat-old')), 'its Checkpoints left with it');
+		assert.ok(!existsSync(checkpointsOf('feat-old')), 'its handoffs left with it');
 		for (const id of ['feat-recent', 'feat-unreconciled', 'feat-planned', 'feat-plan-broken', 'feat-named', 'feat-now']) assert.ok(existsSync(recordOf(id)), `${id} stays`);
 		assert.deepEqual(archiveOutsideWindow(project, 5, env), [], 'a second run finds nothing to move');
 		assert.equal(homeLog(home).length, written);

@@ -1,6 +1,6 @@
 // The Notes on a machine with a Shared and a Local home (ADR 0004, ADR 0006): a
 // session in a Shared project neither reads nor names one of the Local home, and
-// nothing goes from this machine to the others without the Operator, who saw it.
+// nothing goes from this machine to the others without the user, who saw it.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -88,12 +88,12 @@ test('a Note in the Shared home names no project that is not shared', async () =
 	assert.match(await refusal(outside, ['apply', '--operator'], document([{ add: { id: 'cc01', key: SHARED, title: 'x', topic: 'b1' } }])), /no topic b1 in the home/);
 });
 
-test('a move into the Shared home needs the Operator, the version whose text was shown, and a run of its own', async () => {
+test('a move into the Shared home needs the user, the version whose text was shown, and a run of its own', async () => {
 	const { refusal, apply, run, outside, shared, local, get } = await twoSides();
 	const { version, words, made } = await get('bb01');
 	const before = [stateOf(shared), stateOf(local)];
 	const move = { change: 'bb01', base: version, set: { key: SHARED, topic: null } };
-	assert.match(await refusal(outside, ['apply'], document([{ ...move, set: { key: SHARED } }])), /bb01: a move between the Shared home and this machine is the Operator's alone/);
+	assert.match(await refusal(outside, ['apply'], document([{ ...move, set: { key: SHARED } }])), /bb01: a move between the Shared home and this machine is the user's alone/);
 	assert.match(await refusal(outside, ['apply', '--operator'], document([{ change: 'bb01', base: version, set: { key: SHARED } }])), /no topic b1 in the home/);
 	const second = { change: 'bb02', base: (await get('bb02')).version, set: { goal: 'x' } };
 	assert.match(await refusal(outside, ['apply', '--operator'], document([move, second])), /no commit spans both/);

@@ -1,5 +1,5 @@
 // `kalfa defer`: the planner Module's deferred list (see deferred.ts). The
-// `defer` skill adds an item at the Operator's word; the Operator takes an
+// `defer` skill adds an item at the user's word; the user takes an
 // item on (it becomes a Plan or a Task) or drops it. Each change is one
 // commit in the Memory home, so the history says when and why. In a home with
 // Notes (ADR 0006) it writes them, through the one way that there is.

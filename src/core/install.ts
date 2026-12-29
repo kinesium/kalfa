@@ -1,8 +1,8 @@
 // `kalfa setup install` / `uninstall`: kalfa's entries in each harness's user
-// settings, next to the Operator's own and other tools'. The hooks and the
+// settings, next to the user's own and other tools'. The hooks and the
 // status-tap are kalfa's by the program they run; the approvals are kalfa's
 // only when `install.yaml` in the machine config folder says kalfa added them,
-// so an entry the Operator wrote is never taken away. The same holds for the
+// so an entry the user wrote is never taken away. The same holds for the
 // settings kalfa sets (the Adapter's `owned` list): kalfa owns one only when it
 // changed it, and puts back the earlier value. The entries a machine step
 // wants in the environment of the agent's commands are such settings too,
@@ -140,8 +140,8 @@ function setAt(data: Data, path: readonly string[], ...value: [unknown?]): Data 
 
 /**
  * Sets or puts back one setting. kalfa owns it only when kalfa changed it: a
- * setting that already had kalfa's value stays the Operator's, and one the
- * Operator changed after the install is left as it is.
+ * setting that already had kalfa's value stays the user's, and one the
+ * user changed after the install is left as it is.
  */
 function applySetting(data: Data, setting: Setting, set: boolean, owned: SettingState | undefined, report: string[]): { data: Data; owned: SettingState | undefined } {
 	const where = setting.path.join('.');
@@ -225,7 +225,7 @@ function removeRetiredInstructions(home: string, owned: string | undefined, repo
 	report.push(`instructions: remove ${old} (retired: the Personal layer loads in the session report)`);
 	if (!dryRun) {
 		rmSync(old);
-		// A folder kalfa's file was the last thing in goes too; one with the Operator's files stays.
+		// A folder kalfa's file was the last thing in goes too; one with the user's files stays.
 		if (!readdirSync(dirname(old)).length) rmdirSync(dirname(old));
 	}
 	return true;

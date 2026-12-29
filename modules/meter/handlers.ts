@@ -5,7 +5,7 @@
 // Reset (reset.ts) through the session's host (host.ts): a Section close with
 // --switch, a Task close, or `kalfa meter reset`. The session then always goes
 // on by itself (the host types the continue word, and the Core loads the
-// Handoff); a Next that waits for the Operator is asked by the new session at
+// brief); a Next that waits for the user is asked by the new session at
 // once. A prompt or a compaction that comes before the /clear ends that Reset
 // (claim.ts). At session start the agent is told the rule.
 import { taskRoleOf } from '../../src/core/agents.ts';
@@ -19,7 +19,7 @@ import type { Project } from '../../src/core/project.ts';
 import { readRecord } from '../../src/core/task-store.ts';
 import { isConversation } from '../../src/core/session-env.ts';
 import type { UsageSource } from '../../src/core/usage.ts';
-import { handoffPart } from '../planner/api.ts';
+import { briefPart } from '../planner/api.ts';
 import { RESET_FROM } from './budget.ts';
 import { claimReset, endClaimOf } from './claim.ts';
 import { AUTO_START, autoOn, decide, type Verdict } from './guard.ts';
@@ -36,10 +36,10 @@ export interface MeterSettings {
 
 type Context = HandlerContext<MeterSettings>;
 
-/** What the Operator can do instead of writing the whole context again. */
+/** What the user can do instead of writing the whole context again. */
 export function freshStart(project: Project | undefined, env: NodeJS.ProcessEnv): string {
 	const record = project && ownOpenTask(project.root, env);
-	if (record) return `Task ${record.id} is open: record the Section with \`kalfa planner section close\`, then /clear shows its brief and \"continue\" loads its Handoff in a fresh, small session.`;
+	if (record) return `Task ${record.id} is open: record the Section with \`kalfa planner section close\`, then /clear shows its brief and \"continue\" loads its brief in a fresh, small session.`;
 	return '/clear starts a fresh, small session.';
 }
 
@@ -79,7 +79,7 @@ function meter(event: EventOf<'prompt.submit' | 'tool.after'>, context: Context,
 	return toResult(verdict);
 }
 
-/** The first prompt after a Reset (the meter's wake): the Task's Handoff, unless a continue word already brings it (the Core). */
+/** The first prompt after a Reset (the meter's wake): the Task's brief, unless a continue word already brings it (the Core). */
 function afterReset(event: EventOf<'prompt.submit'>, context: Context): HandlerResult | undefined {
 	const task = context.wake?.task;
 	const repo = context.wake?.repo;
@@ -87,11 +87,11 @@ function afterReset(event: EventOf<'prompt.submit'>, context: Context): HandlerR
 	const record = readRecord(repo, task, context.env);
 	if (!record) return undefined;
 	const state = record.header.status === 'open' ? 'open' : 'closed';
-	const handoff = handoffPart(record, repo, context.env);
+	const handoff = briefPart(record, repo, context.env);
 	return {
-		context: `Auto mode reset this session at a logical point of Task ${task} (${state}); its record, with the question or report the Operator may answer in Next (${handoff.show}):\n\n${handoff.text}`,
+		context: `Auto mode reset this session at a logical point of Task ${task} (${state}); its record, with the question or report the user may answer in Next (${handoff.show}):\n\n${handoff.text}`,
 		gives: [handoff],
-		notice: `kalfa: Handoff of Task ${task} loaded`,
+		notice: `kalfa: brief of Task ${task} loaded`,
 	};
 }
 
@@ -102,7 +102,7 @@ function endReset(event: CoreEvent, context: Context): void {
 }
 
 /**
- * Every prompt: the Handoff after a Reset, else the meter and the idle guard. One that begins a turn ends the Reset
+ * Every prompt: the brief after a Reset, else the meter and the idle guard. One that begins a turn ends the Reset
  * that waits; a notification does not, since it is the agent's own work, which a Reset waits for.
  */
 function promptSubmit(event: EventOf<'prompt.submit'>, context: Context): HandlerResult | undefined {
@@ -161,8 +161,8 @@ const pointOf = (event: CoreEvent, context: Context, task: string, trigger: Rese
 	trigger,
 });
 
-/** What the agent does before a Reset: the new session goes on from the Next, so a question for the Operator goes there, not into this turn's report. */
-const GOES_ON = 'The Next part must name the next work, or the question or yes the Operator must give, because the new session goes on from it and asks that at once. Stop the monitors and background tasks you started, report in a few lines, and end your turn; start no new work and ask the Operator nothing in this turn: the /clear hides it.';
+/** What the agent does before a Reset: the new session goes on from the Next, so a question for the user goes there, not into this turn's report. */
+const GOES_ON = 'The Next part must name the next work, or the question or yes the user must give, because the new session goes on from it and asks that at once. Stop the monitors and background tasks you started, report in a few lines, and end your turn; start no new work and ask the user nothing in this turn: the /clear hides it.';
 
 /** Auto mode at a Section close: --switch starts the Reset from RESET_FROM; a close without --switch is a keep. */
 export function sectionClose(event: EventOf<'section.close'>, context: Context, deps: ResetDeps): HandlerResult | undefined {
@@ -179,11 +179,11 @@ export function sectionClose(event: EventOf<'section.close'>, context: Context, 
 	const { refused } = startReset(pointOf(event, context, event.task, 'switch'), deps);
 	switch (refused) {
 		case undefined:
-			return { context: `Auto mode: this session resets when your turn ends: /clear, then the host types "continue", which loads the Task's Handoff. ${GOES_ON}` };
+			return { context: `Auto mode: this session resets when your turn ends: /clear, then the host types "continue", which loads the Task's brief. ${GOES_ON}` };
 		case 'pending':
 			return { context: 'Auto mode: a Reset of this session already waits for your turn to end.' };
 		case 'no-host':
-			return { context: 'Auto mode is on, but no session host (booster or Herdr) runs this session, so it cannot reset itself. Go on; Claude Code compacts when it needs to. Do not ask the Operator to compact.' };
+			return { context: 'Auto mode is on, but no session host (booster or Herdr) runs this session, so it cannot reset itself. Go on; Claude Code compacts when it needs to. Do not ask the user to compact.' };
 		default:
 			return undefined;
 	}
@@ -209,7 +209,7 @@ const POINT_NAMES: Record<ResetTrigger, (task: string) => string> = {
 /** The notice after a Reset: where it came from, and that the session goes on. */
 const resetNotice = (mark: HandoffMark): string => `kalfa: Auto mode reset this session ${POINT_NAMES[mark.trigger](mark.task)}; it goes on by itself.`;
 
-/** Auto mode at session start: the agent learns the rule once; after a Reset the first prompt brings the Handoff. */
+/** Auto mode at session start: the agent learns the rule once; after a Reset the first prompt brings the brief. */
 function sessionStart(event: EventOf<'session.start'>, context: Context, now = Date.now()): HandlerResult | undefined {
 	if (event.subagent) return undefined;
 	if (event.source === 'compact') endReset(event, context);

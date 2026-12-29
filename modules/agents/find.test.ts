@@ -184,7 +184,7 @@ test('of work that another machine holds it says which one, and not whether the 
 	assert.deepEqual([asker!.elsewhere, asker!.session], ['one', named('w1')]);
 });
 
-test('when two pieces of work have one short id, both are shown, the open one first, and the Operator says which', async () => {
+test('when two pieces of work have one short id, both are shown, the open one first, and the user says which', async () => {
 	const { base, infra, app } = machine();
 	const [closed, open] = twoTasksWithOneShortId(INFRA);
 	const shortId = taskShortId(INFRA, open);
@@ -193,7 +193,7 @@ test('when two pieces of work have one short id, both are shown, the open one fi
 	putRecord(infra, { id: open, header: { ...header, goal: 'The open work', status: 'open' }, sections: [] }, base);
 	assert.deepEqual((await findJson(app, base, shortId)).map(({ open, agent, task }) => [open, agent, task!.goal]), [[true, 'infra', 'The open work'], [false, 'infra', 'The ended work']]);
 	const { out } = await find(app, base, [shortId]);
-	assert.match(out, new RegExp(`^2 pieces of work have the short id ${shortId}\\. Ask the Operator which one is meant[^]*Task ${open}\\n[^]*Task ${closed}\\n`));
+	assert.match(out, new RegExp(`^2 pieces of work have the short id ${shortId}\\. Ask the user which one is meant[^]*Task ${open}\\n[^]*Task ${closed}\\n`));
 });
 
 test('a text of another form is refused with the form, and an id that nothing has is an error', async () => {

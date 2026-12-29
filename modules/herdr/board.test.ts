@@ -105,7 +105,7 @@ test('clean lists the finished workspaces; with yes it closes them, but keeps on
 	const listed = fakeHerdr(snapshot);
 	const list = cleanWorkspaces(listed.exec, snapshot, finished, false);
 	assert.deepEqual(list.slice(0, 2), ['- space-w1 (w1; claude idle)', '- space-w2 (w2; claude working)']);
-	assert.match(list.at(-1)!, /After the Operator's yes: kalfa herdr board --clean --yes/);
+	assert.match(list.at(-1)!, /After the user's yes: kalfa herdr board --clean --yes/);
 	assert.equal(listed.calls.length, 0, 'listing closes nothing');
 
 	const closing = fakeHerdr(snapshot);

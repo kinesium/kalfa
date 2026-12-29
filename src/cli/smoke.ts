@@ -1,5 +1,5 @@
 // `kalfa setup doctor --smoke`: the clean-state smoke. It installs this kalfa into a
-// throw-away HOME, uses it on a throw-away repository the way an Operator and a
+// throw-away HOME, uses it on a throw-away repository the way a user and a
 // harness would, then takes it away again and checks that nothing is left.
 // Every kalfa call is a new process that runs the built files through the
 // links, so the smoke proves the bundle and the shim, not the source. Nothing
@@ -28,7 +28,7 @@ const PROJECT_RULE = 'Smoke project rule.';
 const PERSONAL_RULES = '.claude/rules/kalfa-personal/always.md';
 /** The instruction file an earlier kalfa wrote with the Personal layer's index; retired with ADR 0003, so nothing writes it. */
 const RETIRED_INSTRUCTIONS = '.claude/rules/kalfa-memory.md';
-/** The Memory home kalfa memory creates, the Operator's data: kalfa setup uninstall keeps it. */
+/** The Memory home kalfa memory creates, the user's data: kalfa setup uninstall keeps it. */
 const MEMORY_HOME = '.local/share/kalfa/memory';
 /** Which repository has its Task Records there (src/core/task-store.ts). */
 const TASK_PLACES = '.local/share/kalfa/task-places';
@@ -40,7 +40,7 @@ const REMEMBERED = 'Smoke remembered finding.';
 const ROOT_HUB = 'Smoke map of the project layer.';
 const GOAL = 'smoke goal';
 
-/** The Operator's own settings: an approval and a hook that kalfa must keep. */
+/** The user's own settings: an approval and a hook that kalfa must keep. */
 /** The session report's summary line (src/modules/core.ts), and the count of the planner. */
 const SUMMARY = /^kalfa: (planner: \d+ (deferred items?|open Notes?)|memory: \d+ (rules?|index lines?)|\d+ open Plans?|Task \S+ open|\d+ (other )?open Tasks?|continuing Task)/;
 
@@ -49,7 +49,7 @@ const OPERATOR_SETTINGS = {
 	hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'operator-own-hook' }] }] },
 };
 
-/** The Operator's own user settings: a hook of another tool, a status line and a key that kalfa setup install must keep. */
+/** The user's own user settings: a hook of another tool, a status line and a key that kalfa setup install must keep. */
 const USER_SETTINGS = '.claude/settings.json';
 const OPERATOR_USER_SETTINGS = {
 	model: 'smoke-model',
@@ -239,11 +239,11 @@ const steps: Array<{ name: string; run: (world: World) => void }> = [
 		},
 	},
 	{
-		name: "install: kalfa setup install writes its hooks, the status-line tap and the approvals next to the Operator's own",
+		name: "install: kalfa setup install writes its hooks, the status-line tap and the approvals next to the user's own",
 		run(world) {
 			kalfa(world, ['setup', 'install'], world.home);
 			const settings = userSettings(world);
-			expect(settings.model === OPERATOR_USER_SETTINGS.model, 'the Operator key is not kept');
+			expect(settings.model === OPERATOR_USER_SETTINGS.model, 'the user key is not kept');
 			expect(settings.hooks.SessionStart[0].hooks[0].command === 'other-tool-hook', "the other tool's hook is not kept first");
 			for (const hook of ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse']) installedHook(world, hook);
 			expect(/status-tap operator-status-line --short$/.test(settings.statusLine.command), `the status line is ${settings.statusLine.command}`);
@@ -274,13 +274,13 @@ const steps: Array<{ name: string; run: (world: World) => void }> = [
 		},
 	},
 	{
-		name: "build writes the Module's files and keeps the Operator's settings",
+		name: "build writes the Module's files and keeps the user's settings",
 		run(world) {
 			kalfa(world, ['setup', 'build']);
 			for (const skill of ['smoke-skill', ...CORE_SKILLS]) expect(existsSync(join(world.repo, '.claude/skills', skill, 'SKILL.md')), `the skill ${skill} is not written`);
 			expect(existsSync(join(world.repo, '.claude/rules/kalfa-smoke-always.md')), 'the rule is not written');
 			const settings = JSON.parse(read(world, SETTINGS));
-			expect(isDeepStrictEqual(settings.hooks, OPERATOR_SETTINGS.hooks), "the Operator's hook is not kept");
+			expect(isDeepStrictEqual(settings.hooks, OPERATOR_SETTINGS.hooks), "the user's hook is not kept");
 			const allowed: string[] = settings.permissions?.allow ?? [];
 			expect(['Bash(git status)', 'Bash(smoke-check *)', 'Bash(kalfa defer list*)'].every((entry) => allowed.includes(entry)), `the approvals are ${JSON.stringify(settings.permissions)}`);
 			expect(doctor(world).includes('build up to date'), 'kalfa setup doctor does not see the build as up to date');
@@ -293,7 +293,7 @@ const steps: Array<{ name: string; run: (world: World) => void }> = [
 			const start = exec(world, 'sh', ['-c', installedHook(world, 'SessionStart')], { input: hookPayload(world, 'SessionStart', { source: 'startup' }) });
 			expect(start.status === 0, `session.start exited ${start.status}: ${start.stderr.trim()}`);
 			const output = JSON.parse(start.stdout || '{}');
-			// The one-line summary for the Operator is expected; any other notice is a fault.
+			// The one-line summary for the user is expected; any other notice is a fault.
 			const faults = String(output.systemMessage ?? '').split('\n').filter((line) => line && !SUMMARY.test(line));
 			expect(!faults.length, `session.start gave a notice: ${faults.join(' / ')}`);
 			const context = String(output.hookSpecificOutput?.additionalContext ?? '');
@@ -519,16 +519,16 @@ const steps: Array<{ name: string; run: (world: World) => void }> = [
 			rmSync(join(world.root, 'modules', 'planner'), { recursive: true });
 			kalfa(world, ['setup', 'build']);
 			// kalfa rewrites the settings file with its own JSON layout; compare its content.
-			expect(isDeepStrictEqual(JSON.parse(read(world, SETTINGS)), OPERATOR_SETTINGS), "the settings file is not the Operator's own again");
+			expect(isDeepStrictEqual(JSON.parse(read(world, SETTINGS)), OPERATOR_SETTINGS), "the settings file is not the user's own again");
 			const left = differences(world.afterInit!, snapshot(world.repo, ['.git', '.kalfa'])).filter((d) => d !== `${SETTINGS} changed` && d !== 'kalfa.yaml changed');
 			expect(!left.length, `the repository differs from right after init: ${left.join('; ')}`);
 			kalfa(world, ['setup', 'uninstall'], world.home);
-			expect(isDeepStrictEqual(userSettings(world), OPERATOR_USER_SETTINGS), "the user settings are not the Operator's own again");
+			expect(isDeepStrictEqual(userSettings(world), OPERATOR_USER_SETTINGS), "the user settings are not the user's own again");
 			kalfa(world, ['setup', 'unlink'], world.home);
 			// The bin and cache folders are the user's own; kalfa leaves them, empty. Its backups stay.
 			const backup = new RegExp(`^${USER_SETTINGS.replace(/\./g, '\\.')}\\.bak-kalfa-\\S+ is new$`);
 			const userFolders = ['.local', relative(world.home, world.bin), '.cache'].map((path) => `${path} is new`);
-			// The Memory home holds the Operator's records, not kalfa's install: it stays, with the files of its lock and the place of each repository's Task Records in it.
+			// The Memory home holds the user's records, not kalfa's install: it stays, with the files of its lock and the place of each repository's Task Records in it.
 			const memory = (d: string) => MEMORY_HOME.split('/').some((_, i, parts) => d === `${parts.slice(0, i + 1).join('/')} is new`) || d.startsWith(`${MEMORY_HOME}/`) || d === `${homeLockPath(MEMORY_HOME)} is new` || d.startsWith(homeLinePath(MEMORY_HOME)) || d.startsWith(TASK_PLACES);
 			const home = differences(world.homeBefore!, snapshot(world.home)).filter((d) => !userFolders.includes(d) && d !== `${USER_SETTINGS} changed` && !backup.test(d) && !memory(d));
 			expect(!home.length, `left in HOME: ${home.join(', ')}`);

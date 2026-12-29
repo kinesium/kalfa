@@ -51,7 +51,7 @@ function linkedPlugin(exec: HerdrExec): LinkedPlugin | undefined {
  * The herdr Module's part of `kalfa setup install`: Herdr links the plugin from the
  * package, so a new kalfa brings its new manifest at once. A link from another
  * folder (the package moved) is linked again; Herdr replaces it. A plugin with
- * kalfa's id that Herdr installed from elsewhere is the Operator's and stays.
+ * kalfa's id that Herdr installed from elsewhere is the user's and stays.
  */
 export function herdrPluginStep(exec: HerdrExec = herdrCli): MachineStep {
 	const withHerdr = (env: NodeJS.ProcessEnv, run: () => string[]) => (herdrOnPath(env) ? run() : ['plugin: herdr is not on PATH; nothing to do']);

@@ -16,7 +16,7 @@ import { scanDeferred } from './deferred.ts';
 /** What one form of the work has to say. */
 interface Report {
 	context?: string;
-	/** How much is open, for the Operator's line. */
+	/** How much is open, for the user's line. */
 	open?: string;
 	/** The files that were left out. */
 	problems: string[];
@@ -35,7 +35,7 @@ function deferredReport(context: HandlerContext, isOld: (home: string) => boolea
 	if (!open.length) return { problems };
 	const perLayer = scans.flatMap(({ layer, open }) => (open.length ? [`${layer} ${open.length}`] : [])).join(', ');
 	const conditions = withCondition(open.filter(({ header }) => header.condition).length);
-	return { context: `Deferred items: ${open.length} open (${perLayer}${conditions}). The list: kalfa defer list. The Operator takes one on; ${A_CONDITION}`, open: plural(open.length, 'deferred item'), problems };
+	return { context: `Deferred items: ${open.length} open (${perLayer}${conditions}). The list: kalfa defer list. The user takes one on; ${A_CONDITION}`, open: plural(open.length, 'deferred item'), problems };
 }
 
 const OPEN_STATES = NOTE_STATES.filter((state) => !isClosed(state));
@@ -54,7 +54,7 @@ function notesReport(context: HandlerContext, isOld: (home: string) => boolean):
 		return states.length ? [`${place.layer === 'project' ? 'project' : place.label}: ${states.join(', ')}`] : [];
 	});
 	const conditions = withCondition(open.filter(({ value }) => value.state === 'deferred' && value.condition).length);
-	return { context: `Notes, work that is no Task yet: ${open.length} open (${perPlace.join('; ')}${conditions}). The list: kalfa planner note list. The Operator alone makes one ready, and it is closed (done, dropped) on their word; ${A_CONDITION}`, open: plural(open.length, 'open Note'), problems };
+	return { context: `Notes, work that is no Task yet: ${open.length} open (${perPlace.join('; ')}${conditions}). The list: kalfa planner note list. The user alone makes one ready, and it is closed (done, dropped) on their word; ${A_CONDITION}`, open: plural(open.length, 'open Note'), problems };
 }
 
 /** The open work of what the session sees, and the files that are none. */

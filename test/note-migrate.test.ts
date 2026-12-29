@@ -83,7 +83,7 @@ test('the dry run shows counts and changes nothing; --yes gives the same Notes, 
 	assert.match(shown, /keeps something on this machine for 3 cards, 2 of them/);
 	assert.match(shown, /No commit says what became of everywhere/);
 	assert.match(shown, /Nothing is changed\.\nTo move them.* --yes$/);
-	assert.ok(!/Dark mode|Idea|Later on/.test(shown), 'no text of the Operator');
+	assert.ok(!/Dark mode|Idea|Later on/.test(shown), 'no text of the user');
 	assert.match(await ok(world, '--titles'), /3f9a01bc \(done\): Dark mode/);
 	assert.deepEqual([stateOf(home), filesOf(home)], [before, files]);
 	assert.ok(!existsSync(join(world.env.HOME!, '.local/share/kalfa/note-backups')));
@@ -297,7 +297,7 @@ test('a ready card keeps its machine when booster and kalfa name it differently,
 	assert.equal((await get('cc03')).ready!.machine, 'laptop');
 });
 
-test('a ready card of a machine that kalfa does not know waits for the Operator to name it, and gets the old name back', async () => {
+test('a ready card of a machine that kalfa does not know waits for the user to name it, and gets the old name back', async () => {
 	const world = unmoved({ [at('notes/aa01.json')]: rawCard('aa01', { column: 'ready', approved: NINE, readyOn: 'old-host' }) });
 	const { home, json, outside } = world;
 	await refused(world, /the machine old-host of the ready card aa01 is not known to kalfa, so nothing would start it: say which one it is with --machine old-host=/);

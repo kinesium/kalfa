@@ -1,4 +1,4 @@
-// `kalfa agents list`: the Agents of the registry (ADR 0005), for the Operator and
+// `kalfa agents list`: the Agents of the registry (ADR 0005), for the user and
 // for programs such as booster. This command reads and
 // checks the registry; kalfa agents add and remove change it (modules/agents/registry.ts).
 import { type Agent, placementProblems, readRegistries, registryPath, registryProblems, sessionAgentLine } from '../../src/core/agents.ts';

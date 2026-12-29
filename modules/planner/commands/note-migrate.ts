@@ -2,7 +2,7 @@
 // items to Notes, and with --back out of them again (ADR 0006,
 // src/core/planner/note-move.ts). Without --yes it shows what would move and
 // changes nothing. It prints counts and ids; the titles, which are the
-// Operator's, only with --titles.
+// user's, only with --titles.
 import { KalfaError } from '../../../src/core/errors.ts';
 import { type Place, placeOfProject } from '../../../src/core/memory/homes.ts';
 import { oneLine } from '../../../src/core/one-line.ts';

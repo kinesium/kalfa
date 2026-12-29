@@ -1,7 +1,7 @@
-// Before a compaction (the Operator's /compact, or the harness's own near the
+// Before a compaction (the user's /compact, or the harness's own near the
 // limit or after idle time) the summary is told what the session's own Task
-// needs; after it, the summary is kept as the Task's Checkpoint.
-import { writeCheckpoint } from '../../src/core/checkpoint.ts';
+// needs; after it, the summary is kept as the Task's handoff.
+import { writeHandoff } from '../../src/core/handoff.ts';
 import type { EventOf, HandlerResult } from '../../src/core/events.ts';
 import type { HandlerContext } from '../../src/core/modules.ts';
 import { ownOpenTask } from '../../src/core/own-task.ts';
@@ -14,11 +14,11 @@ export function compactBefore(event: EventOf<'compact.before'>, { project, env }
 	return own ? { context: compactFocus(own) } : undefined;
 }
 
-/** The summary becomes the Task's newest Checkpoint. */
+/** The summary becomes the Task's newest handoff. */
 export function compactAfter(event: EventOf<'compact.after'>, { project, env }: HandlerContext): HandlerResult | undefined {
 	if (event.subagent || !project || !event.summary.trim()) return undefined;
 	const own = ownOpenTask(project.root, env);
 	if (!own) return undefined;
-	const path = writeCheckpoint(project.root, { task: own.id, trigger: event.trigger, at: new Date().toISOString(), session: event.sessionId, summary: event.summary }, env);
-	return { notice: `kalfa: checkpoint of Task ${own.id} saved (${event.trigger} compaction): ${path}` };
+	const path = writeHandoff(project.root, { task: own.id, trigger: event.trigger, at: new Date().toISOString(), session: event.sessionId, summary: event.summary }, env);
+	return { notice: `kalfa: handoff of Task ${own.id} saved (${event.trigger} compaction): ${path}` };
 }

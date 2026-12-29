@@ -78,7 +78,7 @@ function bringsOld({ path, read }: Brought): boolean {
 	return holds !== undefined && isOldIn({ dir: dirname(path), holds }, path, read);
 }
 
-/** Whether a Note names its kind of work, or that the Operator gave it. */
+/** Whether a Note names its kind of work, or that the user gave it. */
 function hasNoteKind(text: string): boolean {
 	if (isOldNote(text)) return false;
 	const { kind, yours } = JSON.parse(text) as { kind?: unknown; yours?: unknown };

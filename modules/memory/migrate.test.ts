@@ -63,7 +63,7 @@ for (const place of PLACES) {
 }
 
 for (const place of PLACES) {
-	test(`the Migration marks each closed record that has no mark reconciled, then moves the records outside the window with their Checkpoints (${place})`, () => {
+	test(`the Migration marks each closed record that has no mark reconciled, then moves the records outside the window with their handoffs (${place})`, () => {
 		const world = repository(place);
 		const { env, home, project, recordOf, checkpointsOf, archive } = world;
 		const result = migrate(project, 5, env, MIGRATION_DAY);
@@ -117,14 +117,14 @@ for (const place of PLACES) {
 		assert.equal(dry.code, 0);
 		assert.equal(
 			dry.out,
-			'Would mark 3 closed Task Records reconciled: feat-old, feat-planned, feat-recent\nWould move 3 Task Records with their Checkpoints to the archive in the Memory home: feat-done, feat-old, feat-recent',
+			'Would mark 3 closed Task Records reconciled: feat-old, feat-planned, feat-recent\nWould move 3 Task Records with their handoffs to the archive in the Memory home: feat-done, feat-old, feat-recent',
 		);
 		assert.deepEqual(stateFiles(root, env), before, 'the dry run writes nothing');
 		assert.deepEqual(logOf(home), commits);
 
 		const done = await run(root, env);
 		assert.equal(done.code, 0);
-		assert.equal(done.out, 'Marked 3 closed Task Records reconciled: feat-old, feat-planned, feat-recent\nMoved 3 Task Records with their Checkpoints to the archive in the Memory home: feat-done, feat-old, feat-recent');
+		assert.equal(done.out, 'Marked 3 closed Task Records reconciled: feat-old, feat-planned, feat-recent\nMoved 3 Task Records with their handoffs to the archive in the Memory home: feat-done, feat-old, feat-recent');
 		assert.deepEqual(await run(root, env), { code: 0, out: 'No closed Task Record waits for its mark.\nNo Task Record is outside the Short-term window.' });
 	});
 }

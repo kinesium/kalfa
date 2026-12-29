@@ -74,7 +74,7 @@ const settingsSchema = z.strictObject({
 		})
 		.optional(),
 	/**
-	 * Per Module, the Operator's own settings on this machine. Each Module
+	 * Per Module, the user's own settings on this machine. Each Module
 	 * checks its part; a key in `kalfa.yaml` overrides the same key here.
 	 */
 	settings: z.record(moduleName, z.unknown()).optional(),

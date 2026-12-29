@@ -8,7 +8,7 @@ description: Asks another Agent for work it owns, and works the requests of this
 An Agent changes only what it owns (`kalfa agents list` shows who owns what).
 A change in another Agent's repository or live system, or a decision that
 needs its context, goes to that Agent as a request; a lookup stays local, since
-any repository may be read. Never carry such work through the Operator as a
+any repository may be read. Never carry such work through the user as a
 brief to paste, and never use the harness's own cross-session messages for it:
 the thread is the record.
 
@@ -24,14 +24,14 @@ EOF
 ```
 
 Do not wait in the turn: the answer arrives as a later prompt. Go on with other
-work, or end the turn. In a session the Operator talks to (a main session, or
+work, or end the turn. In a session the user talks to (a main session, or
 one with no role) no question and no answer is typed: a request session of this
 Agent answers the questions and checks the answer, and it has only the thread,
 so write down what it needs for that. Only the end of the thread comes here (the
 end of a request, below). A request made while this session works on a taken
 thread is one hop further in its chain; if the session works on more than one,
 name the one it serves with `--for <id>`. The fourth request in a chain waits for
-the Operator; tell the Operator its id, never release it.
+the user; tell the user its id, never release it.
 
 An orchestrator session asks for the parts of its work that other Agents own.
 Each request becomes a part of its Task and is the first of its chain, and the
@@ -40,20 +40,20 @@ reply in the same thread, not a new request (the orchestrator skill).
 
 ## In a conversation
 
-A conversation is a talk with the Operator that belongs to no Agent; its session
+A conversation is a talk with the user that belongs to no Agent; its session
 start says so. It asks with the same command, one request for each Agent that
-owns a part, and only after the Operator said yes to that request. No request
+owns a part, and only after the user said yes to that request. No request
 session stands in for it: each question, each answer and a drop come here, as a
 prompt "kalfa request result <id>: Request <thread> to Agent … asks a question …"
-(or "is answered", or "was dropped by …"), or as background with the Operator's
+(or "is answered", or "was dropped by …"), or as background with the user's
 next prompt.
 
 1. Read the thread: `kalfa agents request show <thread>`.
 2. A question: answer it with `kalfa agents request reply <thread>`, the answer
-   on stdin. When it is the Operator's to give, ask them first.
+   on stdin. When it is the user's to give, ask them first.
 3. An answer: check its proof yourself, then `kalfa agents request done
    <thread>`, or `reply` with what is still missing.
-4. Tell the Operator the outcome in a few lines, and end the turn.
+4. Tell the user the outcome in a few lines, and end the turn.
 
 Only the conversation that asked can reply, say done or drop. It starts no
 workers and takes no request.
@@ -62,33 +62,33 @@ workers and takes no request.
 
 Each thread has sessions of its own. A nudge goes to a live session on the
 thread for its side (the asking session, the session that took it, or the
-request session kalfa started for that side), but never to one the Operator
+request session kalfa started for that side), but never to one the user
 talks to; when no other lives, kalfa starts a request session in the Agent's
 store with the nudge as its first prompt. So a request never lands in a session
 that works on other work.
 
 - On machines that share their memory a new request session starts on the
-  machine in use only, the one where the Operator typed last. `kalfa agents request new`
+  machine in use only, the one where the user typed last. `kalfa agents request new`
   says so when the thread waits for that; nothing is wrong then.
 - A thread that a session on another machine has ("taken on …" in the list) goes
-  on there. To go on with it here, after the Operator's yes: `kalfa agents request nudge
+  on there. To go on with it here, after the user's yes: `kalfa agents request nudge
   <id> --here` starts a request session for that side, and `kalfa agents worker --for
   <id> … --here` a worker on the Task it has. Without `--here` both change
   nothing and say what is known of the other side.
 - A request session works its side of its one thread and nothing else. When
   the thread is done or dropped, kalfa closes it once its turn has ended.
 - A main session, or a session with no role, takes or works a thread only when
-  the Operator asks, and the nudges of that thread still go to a request
-  session. Its session start lists the Agent's threads for the Operator's view;
+  the user asks, and the nudges of that thread still go to a request
+  session. Its session start lists the Agent's threads for the user's view;
   their own sessions are nudged again.
 
 ## Short ids
 
 Each side of a thread has a short id, such as `m3e3`, which names the request
-session of that side (`kalfa agents request list` shows both). The Operator refers
+session of that side (`kalfa agents request list` shows both). The user refers
 to the session by it. When you get one, run `kalfa agents find <short id>`: it
 gives the thread or the Task, its state and its session. When two have the id,
-ask the Operator which one is meant. In text for the Operator name a session by
+ask the user which one is meant. In text for the user name a session by
 its name in the session host (`find` gives it) and its short id, never by the
 host's id of the session.
 
@@ -110,11 +110,11 @@ Agent, in a request session started for it.
    request session may share: check the checkout before a change there.
 5. Note each step in the thread: `kalfa agents request note <id>` with the step on
    stdin (what you found, the worker you started, what waits for the
-   Operator). A note nudges no one; the asker and booster read it there. A
+   user). A note nudges no one; the asker and booster read it there. A
    step that comes after the answer goes there too, also once the thread is done.
-6. Do the work under this Agent's own rules: a step that needs the Operator's
+6. Do the work under this Agent's own rules: a step that needs the user's
    yes (infrastructure, payments, secrets, a push or a merge) still waits for
-   it. Note that it waits, and tell the Operator.
+   it. Note that it waits, and tell the user.
 7. Answer with the proof: `kalfa agents request answer <id>` with what was done and
    its proof on stdin (the merged commit, the live object, the command and its
    output). When the proof waits for CI, start the wait as a background command
@@ -147,8 +147,8 @@ rules still hold (the worker skill says how it works).
 When the worker's Task closes, its result is noted in the thread and a prompt
 "kalfa request <id>: the worker's Task <task> closed …" comes to this session
 (or to a request session for the thread, when this one has ended or is one the
-Operator talks to).
-Read the result (`kalfa agents request show <id>`, and the Task's Handoff), check its
+user talks to).
+Read the result (`kalfa agents request show <id>`, and the Task's brief), check its
 proof yourself, then answer the thread with that proof. When its Done when did
 not hold, start another worker for what is left, ask the asker, or drop the
 thread with the reason. When the thread is answered already, the prompt says so:
@@ -159,28 +159,28 @@ the thread has no session any more.
 ## Check
 
 A question or an answer comes to the asking session, or to a request session
-of the asking Agent when the asking session has ended or is one the Operator
+of the asking Agent when the asking session has ended or is one the user
 talks to; the thread holds what was asked and why.
 
 A prompt "kalfa request <id>: Agent … answered …": read the answer, then check
 its proof yourself (the commit is on the default branch, the live object holds
 the change). Then `kalfa agents request done <id>`, or `kalfa agents request reply <id>` with
-what is still missing. The done tells the session that asked, where the Operator
+what is still missing. The done tells the session that asked, where the user
 talks to it, and that session checks no more. A question: `kalfa agents request reply
 <id>` with the answer.
 
 ## The end of a request
 
-In a session the Operator talks to, the end of a request it sent, done or
+In a session the user talks to, the end of a request it sent, done or
 dropped, comes as a prompt "kalfa request result <id>: Request <thread> to Agent
-… is done …" once the session is free. The Operator did not start that turn and
+… is done …" once the session is free. The user did not start that turn and
 waits while it runs, so keep it short: read the thread (`kalfa agents request show
-<thread>`) and tell the Operator the outcome in a few lines, or the reason of a
+<thread>`) and tell the user the outcome in a few lines, or the reason of a
 drop. A done request needs no second check, since the request session of this
-Agent checked its proof. Start the next step only where the Operator already
+Agent checked its proof. Start the next step only where the user already
 approved it; otherwise ask, and end the turn. A session that took a thread for
-the Operator learns of a drop in the same way, and stops its work first.
+the user learns of a drop in the same way, and stops its work first.
 
-It comes once. When the Operator writes before that prompt, or no session lived
+It comes once. When the user writes before that prompt, or no session lived
 to take it, their next prompt brings it as background: act on their prompt
 first. A session that marks a thread done or drops it itself is told nothing.

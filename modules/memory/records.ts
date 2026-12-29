@@ -2,7 +2,7 @@
 // Memory record (ADR 0002, 0003). Each write is checked, dated and committed in
 // the Memory home, which the Core owns with the record format. A write is
 // never refused for space: a budget decides only what loads, and a record
-// past it is Stored (amendment 2026-11-08). What the Operator states and what
+// past it is Stored (amendment 2026-11-08). What the user states and what
 // the agent finds are written at once and active; a rule goes to its Rule pack
 // through `kalfa rules` (ADR 0003).
 import { existsSync } from 'node:fs';
@@ -155,7 +155,7 @@ const recordSubcommands = {
 			// Read only to refuse it with its reason: an older instruction may still name it.
 			proposed: { type: 'boolean' },
 		});
-		if (values.proposed) throw new UsageError('--proposed is gone (ADR 0003): the agent writes what it finds as an active record, and the Operator does not review it');
+		if (values.proposed) throw new UsageError('--proposed is gone (ADR 0003): the agent writes what it finds as an active record, and the user does not review it');
 		const type = recordType(values.type);
 		const name = layerName(values.layer);
 		if (!name) throw new UsageError('give --layer personal, project or agent');
@@ -252,7 +252,7 @@ const recordSubcommands = {
 
 	/**
 	 * Proposed records become active: the named ones, or every proposed record
-	 * of the layers in scope. The Operator's review is the check, so the
+	 * of the layers in scope. The user's review is the check, so the
 	 * confirmed date is today. One commit per layer.
 	 */
 	async activate(args, io) {

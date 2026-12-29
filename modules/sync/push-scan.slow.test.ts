@@ -1,6 +1,6 @@
 // The secret scan of what leaves a Shared home (ADR 0004): a value in a file, in
 // a message or in a commit that was put right later sends nothing of the branch,
-// while what comes in and the unfinished code go on; the Operator's own
+// while what comes in and the unfinished code go on; the user's own
 // `kalfa sync now` then sends the work, and no object of the remote has the value.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -199,7 +199,7 @@ test('a session start, doctor, kalfa sync now and kalfa sync away say the same o
 	const start = JSON.parse((await kalfa(one, ['setup', 'hook', 'claude', 'session.start'], { cwd: one.app, stdin: payload })).out);
 	const said = {
 		'the session start': start.hookSpecificOutput.additionalContext,
-		'what the Operator sees of it': start.systemMessage,
+		'what the user sees of it': start.systemMessage,
 		doctor: (await kalfa(one, ['setup', 'doctor'], { cwd: one.app })).out,
 		'kalfa sync now': (await kalfa(one, ['sync', 'now'], { cwd: one.app })).err,
 		'kalfa sync away': (await kalfa(one, ['sync', 'away'], { cwd: one.app })).err,

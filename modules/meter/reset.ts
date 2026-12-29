@@ -1,20 +1,20 @@
 // Auto mode's Reset: at a logical point (a Section close the agent marks as a
 // work switch, a Task close, `kalfa meter reset`), a /clear typed into the
-// session by its host (host.ts: booster or Herdr) without the Operator, once
+// session by its host (host.ts: booster or Herdr) without the user, once
 // the agent's turn has ended by itself; the Reset never cuts a turn short.
 // The point starts a detached waiter (`kalfa meter reset-wait`), because the
 // session cannot clear itself while its turn runs: the waiter waits for the
-// turn to end, leaves the Handoff marker for the new session, types /clear,
+// turn to end, leaves the brief marker for the new session, types /clear,
 // waits for a new agent session id (the proof that it cleared) and carries
 // the meter state to it. Then it waits until the new session's start has
 // taken the marker, so the session's wakes are written, and types the
-// continue word that names the Task; the Core loads the Handoff from the
-// session's line of work. Every Reset goes on by itself (Operator,
-// 2026-12-11): a session cleared to wait showed the Operator nothing to go on
-// with until they typed "continue", so a Next that waits for the Operator is
+// continue word that names the Task; the Core loads the brief from the
+// session's line of work. Every Reset goes on by itself (the user,
+// 2026-12-11): a session cleared to wait showed the user nothing to go on
+// with until they typed "continue", so a Next that waits for the user is
 // asked by the new session at once (handlers.ts).
 //   /clear is typed at once or not at all. A host that keeps it until the
-// Operator's unsent text is gone would deliver it after their next prompt and
+// user's unsent text is gone would deliver it after their next prompt and
 // clear the conversation they are in. So the host refuses a /clear that it
 // cannot type at this moment (host.ts), and the waiter takes the marker back
 // and tries again, up to READY_WAIT_MS after the turn's end. Once the
@@ -44,7 +44,7 @@ export const TURN_WAIT_MS = CLAIM_MS;
 /**
  * How long after the turn's end /clear may still be typed. Long enough for a
  * text written beside other work, and shorter than the pause after which a
- * /clear in a session the Operator comes back to would surprise them.
+ * /clear in a session the user comes back to would surprise them.
  */
 export const READY_WAIT_MS = 30 * 60_000;
 /** The pause after a refused /clear: it doubles from the first (the host wants a moment of quiet after a turn) to the last, since each try starts two programs. */
@@ -96,7 +96,7 @@ const entrySchema = z.object({
 	reason: z.string().optional(),
 	/** What started it (entries from 2026-12-04 on); a keep: a Section close without --switch. */
 	trigger: z.enum(RESET_TRIGGERS).optional(),
-	/** Entries until 2026-12-11, when a Reset could wait for the Operator: whether it went on by itself. */
+	/** Entries until 2026-12-11, when a Reset could wait for the user: whether it went on by itself. */
 	goOn: z.boolean().optional(),
 });
 
@@ -130,7 +130,7 @@ export function readResets(dir: string): ResetEntry[] {
 
 const handoffPath = (dir: string, host: HostName, id: string) => join(dir, `reset-${hostTag({ host, id })}.handoff`);
 
-/** What the new session's first prompt loads: the Task's Handoff; `trigger` names the point in the notice. */
+/** What the new session's first prompt loads: the Task's brief; `trigger` names the point in the notice. */
 const handoffMarkSchema = z.object({ task: z.string(), repo: z.string(), trigger: z.enum(RESET_TRIGGERS) });
 
 export type HandoffMark = z.infer<typeof handoffMarkSchema>;
@@ -190,9 +190,9 @@ export function runReset(job: ResetJob, deps: WaiterDeps): ResetEntry {
 		if (!next) return fail('/clear showed no new session id');
 		const { level: _, ...carried } = readState(dir, job.session);
 		writeState(dir, next, { ...carried, level: 0 });
-		// Typed before the new session's start has run, the prompt would find no wake and load no Handoff.
+		// Typed before the new session's start has run, the prompt would find no wake and load no brief.
 		if (!waitFor(() => !existsSync(mark), (taken) => taken)) {
-			return { ...fail('the new session did not take the Handoff marker; nothing typed, so it waits for the Operator'), to: next };
+			return { ...fail('the new session did not take the brief marker; nothing typed, so it waits for the user'), to: next };
 		}
 		const prompt = continuePrompt(job.task, job.repo);
 		try {

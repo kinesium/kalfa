@@ -12,7 +12,7 @@ export type OpenAnswer = 'refused' | 'open' | 'none';
 /** Asks it; a test gives its own. */
 export type AskWithoutLogin = (web: string, waitMs: number) => Promise<OpenAnswer>;
 
-/** The first request of a git read over HTTPS, with no login, cookie or setting of the Operator. */
+/** The first request of a git read over HTTPS, with no login, cookie or setting of the user. */
 export const askWithoutLogin: AskWithoutLogin = async (web, waitMs) => {
 	try {
 		const answer = await fetch(`${web}/info/refs?service=git-upload-pack`, { redirect: 'manual', credentials: 'omit', signal: AbortSignal.timeout(waitMs) });

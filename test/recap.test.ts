@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { NO_DECISIONS, sectionCommand, taskCommand } from '../modules/planner/commands/task.ts';
 import { main } from '../src/cli/main.ts';
-import { writeCheckpoint } from '../src/core/checkpoint.ts';
+import { writeHandoff } from '../src/core/handoff.ts';
 import { ago, lastActivity, markSession, recapView } from '../src/core/recap.ts';
 import { coreModule } from '../src/modules/core.ts';
 import { fakeAdapter, machineWith, ownModule, registry, sessionStart } from './fakes.ts';
@@ -27,7 +27,7 @@ const PLAN = [
 	'status: active',
 	'---',
 	'',
-	'## 1. Checkpoint',
+	'## 1. handoff',
 	'',
 	'**Done when:** it is kept.',
 	'',
@@ -70,13 +70,13 @@ function age(root: string, id: string, ms: number): void {
 	setWritten(root, id, env, new Date(Date.now() - ms));
 }
 
-test('the Recap: Plan parts, Task, recent Decisions, Next, Checkpoint, commits since, other Tasks', async () => {
+test('the Recap: Plan parts, Task, recent Decisions, Next, handoff, commits since, other Tasks', async () => {
 	const root = repo(2 * 60 * 60 * 1000);
 	await task.run(['start', '--plan', 'docs/plan.md', '--done-when', 'the Recap shows', 'Plan part 2: the recap'], captureIo(root, env));
 	await sectionOf(root, 's1', '**Done:** a\n**Decisions:** first choice.\n');
 	await sectionOf(root, 's2', '**Done:** b\n**Decisions:** keep the view plain.\n**Next:** show it at session start.\n');
 	await task.run(['start', '--task', 'other', '--done-when', 'x', 'Other work'], captureIo(root, env));
-	writeCheckpoint(root, { task: 'feat-recap', trigger: 'auto', at: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(), summary: 'The summary.' }, env);
+	writeHandoff(root, { task: 'feat-recap', trigger: 'auto', at: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(), summary: 'The summary.' }, env);
 	age(root, 'feat-recap', 60 * 60 * 1000);
 	writeFileSync(join(root, 'a.txt'), 'a');
 	git(root, ['add', 'a.txt']);
@@ -84,17 +84,17 @@ test('the Recap: Plan parts, Task, recent Decisions, Next, Checkpoint, commits s
 
 	const view = recapView(root, ['docs/*.md'], env);
 	assert.match(view, /^Recap of \S+: last work/);
-	assert.match(view, /Plan: Sessions \(active; docs\/plan\.md\)\n {2}1\. Checkpoint: done\n {2}2\. Recap: 1 of 2 steps done; next: Show it at session start\./);
+	assert.match(view, /Plan: Sessions \(active; docs\/plan\.md\)\n {2}1\. handoff: done\n {2}2\. Recap: 1 of 2 steps done; next: Show it at session start\./);
 	assert.match(view, /Task feat-recap \(open, started [\d-]+; .*feat-recap\.md\)\n {2}Goal: Plan part 2: the recap\n {2}Done when: the Recap shows\n {2}Sections: s1; s2/);
 	assert.match(view, /Decisions \(the last Sections\):\n {4}s1:\n {6}first choice\.\n {4}s2:\n {6}keep the view plain\./);
 	assert.match(view, /Next: show it at session start\./);
-	assert.match(view, /Last Checkpoint: .* \(auto compaction, 2 hours ago\): .*checkpoints\/feat-recap\//);
+	assert.match(view, /Last handoff: .* \(auto compaction, 2 hours ago\): .*checkpoints\/feat-recap\//);
 	assert.match(view, /Commits since the record was last written \(.*\):\n {2}[0-9a-f]+ add the view\n/);
 	assert.doesNotMatch(view, /first$/m);
 	assert.match(view, /Other open Tasks:\n {2}- other: Other work/);
 });
 
-test('the Recap of a closed Task after the merge: the newest record, its close and no Checkpoint', async () => {
+test('the Recap of a closed Task after the merge: the newest record, its close and no handoff', async () => {
 	const root = repo();
 	await task.run(['start', '--done-when', 'done', 'Old work'], captureIo(root, env));
 	await task.run(['start', '--task', 'newer', '--done-when', 'done', 'Newer work'], captureIo(root, env));
@@ -107,7 +107,7 @@ test('the Recap of a closed Task after the merge: the newest record, its close a
 	assert.match(view, /Task newer \(closed, started [\d-]+, closed [\d-]+;/);
 	assert.match(view, /At close: holds — seen\./);
 	assert.match(view, /Next: Part 3\./);
-	assert.match(view, /Last Checkpoint: none/);
+	assert.match(view, /Last handoff: none/);
 	assert.match(view, /Open Plans:\n- Sessions \(active, 2 of 3 steps done/, 'a Task without a Plan shows the open Plans');
 	assert.match(view, /Other open Tasks:\n {2}- feat-recap: Old work/);
 	assert.match(recapView(root, [], env, { task: 'feat/recap' }), /Task feat-recap \(open/, '--task picks a Task by id or branch');
@@ -156,7 +156,7 @@ const start = (root: string, afterDays?: number, source: 'startup' | 'resume' = 
 test('a new session after 3 idle days starts with the Recap, once', async () => {
 	const root = await idleRepo(3);
 	const first = await start(root);
-	assert.match(first!.context!, /^The Operator comes back to this repository after 3 days without activity\. Before other work, tell the Operator .* The Recap \(kalfa planner recap\):\n\nRecap of/);
+	assert.match(first!.context!, /^The user comes back to this repository after 3 days without activity\. Before other work, tell the user .* The Recap \(kalfa planner recap\):\n\nRecap of/);
 	assert.match(first!.context!, /Decisions \(the last Sections\):\n {4}view:\n {6}plain text\./);
 	assert.match(first!.notice!, /Recap after 3 days away/);
 	assert.match(first!.notice!, /kalfa: 3 days since the last activity here\.\nTask feat-recap: Plan part 2: the recap\n[\s\S]*Next: the session start\.\n\/where-was-i/);

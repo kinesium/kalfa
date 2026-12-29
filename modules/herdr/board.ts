@@ -7,7 +7,7 @@
 // repositories of its panes have Task Records and none of them is open; it is
 // computed each time, and shown in Herdr as display-only metadata (the
 // `finished` workspace token, the `task` and `next` pane tokens), which the
-// Operator's sidebar rows name.
+// user's sidebar rows name.
 import type { Adapter } from '../../src/adapters/adapter.ts';
 import { type Group, type Item, type List, plural } from '../../src/cli/output.ts';
 import { currentBranch } from '../../src/core/git.ts';
@@ -188,7 +188,7 @@ export function cleanWorkspaces(exec: HerdrExec, snapshot: Snapshot, finished: R
 			lines.push(`- ${where}: closed`);
 		}
 	}
-	if (!yes) lines.push('', 'Closing ends the sessions in them. After the Operator\'s yes: kalfa herdr board --clean --yes');
+	if (!yes) lines.push('', 'Closing ends the sessions in them. After the user\'s yes: kalfa herdr board --clean --yes');
 	return lines;
 }
 

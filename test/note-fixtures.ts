@@ -105,7 +105,7 @@ export const card = {
 	added: { later: [2, 1] },
 };
 export const oldTopic = { schema: 1, id: '77aa00ff', project: 'Shop', made: NINE, name: 'Looks', about: 'How it looks', yours: ['name'], local: true, added: 1 };
-/** A raw card, as the Operator just wrote it. */
+/** A raw card, as the user just wrote it. */
 export const rawCard = (id: string, more: object = {}) => ({ schema: 1, id, machine: 'laptop', column: 'inbox', notes: [{ text: `Idea ${id}`, written: NINE }], ...more });
 export const item = (status: 'open' | 'taken' | 'dropped', more = '') => `---\nschema: 1\nstatus: ${status}\nsummary: Later on\ncreated: 2026-01-02\n${more}---\n\nWhy it waits.\n`;
 

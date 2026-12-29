@@ -73,7 +73,7 @@ test('it gets the kind of its work with --kind', async () => {
 test('any other session is refused, and so is a start whose close could not report', async () => {
 	const { base, infra, repo, host, main, calls } = ownMachine();
 	const free = gitRepo({ 'kalfa.yaml': 'schema: 1\nmodules: []\n' });
-	const operators = /only a session the Operator talks to starts an orchestrator: an Agent's main session, or one with no role in the Agent's repository/;
+	const operators = /only a session the user talks to starts an orchestrator: an Agent's main session, or one with no role in the Agent's repository/;
 	const cases: [string, NodeJS.ProcessEnv, string[], AgentHost | undefined, RegExp][] = [
 		...['worker', 'request', 'orchestrator'].map((role): [string, NodeJS.ProcessEnv, string[], AgentHost, RegExp] => [infra, { ...main, KALFA_AGENT_ROLE: role }, args(), host, new RegExp(`${operators.source}; the role of this one is ${role}$`)]),
 		[infra, main, args(), undefined, /an orchestrator session needs a session host with Agents \(booster\)/],
@@ -118,7 +118,7 @@ test('a name that another Task or a branch has is refused, and a worker takes ov
 	assert.match((await worker(infra, main, ownArgs('both-tools'), host)).error ?? '', /Task 'both-tools' exists \(open\); name another branch/);
 	assert.match((await orchestrator(infra, main, args(), host)).error ?? '', /orchestrator session new3 already works on Task both-tools; give another --name/);
 
-	// Its session was closed by the Operator: the same command starts another one on the same Task.
+	// Its session was closed by the user: the same command starts another one on the same Task.
 	const record = readRecord(root, 'both-tools', base)!;
 	putRecord(root, { ...record, header: { ...record.header, parts: [{ thread: 'x' }] } }, base);
 	const gone = { ...host, sessions: () => host.sessions().filter((s) => s.role !== 'orchestrator') };
@@ -272,16 +272,16 @@ test('two orchestrators in one checkout each find their own Task with no --task,
 
 		const cleared = await dispatch(event({ name: 'session.start', source: 'clear' }), modules, context);
 		assert.match(cleared.notice.join('\n'), new RegExp(`^kalfa: .*\nkalfa: Task ${task}: Change both tools\n`));
-		assert.match(cleared.context.join('\n'), new RegExp(`Any other first prompt is about this Task too .*: read the Handoff first \\(kalfa planner task show --handoff --task ${task}\\)`), 'a result can come before the continue word');
+		assert.match(cleared.context.join('\n'), new RegExp(`Any other first prompt is about this Task too .*: read the brief first \\(kalfa planner task show --brief --task ${task}\\)`), 'a result can come before the continue word');
 		const goesOn = await dispatch(event({ name: 'prompt.submit', prompt: continuePrompt(task, root) }), modules, context);
-		assert.match(goesOn.context.join('\n'), new RegExp(`^The Operator continues Task ${task}\\.[\\s\\S]*\nParts: none started yet\n[\\s\\S]*\nNext: The next of it\\.$`));
+		assert.match(goesOn.context.join('\n'), new RegExp(`^The user continues Task ${task}\\.[\\s\\S]*\nParts: none started yet\n[\\s\\S]*\nNext: The next of it\\.$`));
 
 		const focus = await dispatch(event({ name: 'compact.before', trigger: 'auto' }), modules, context);
 		assert.match(focus.context.join('\n'), new RegExp(`^This session works on kalfa Task ${task} `));
 		const after = await dispatch(event({ name: 'compact.after', trigger: 'auto', summary: 'All of it.' }), modules, context);
-		assert.match(after.notice.join('\n'), new RegExp(`checkpoint of Task ${task} saved`));
+		assert.match(after.notice.join('\n'), new RegExp(`handoff of Task ${task} saved`));
 		const compacted = await dispatch(event({ name: 'session.start', source: 'compact' }), modules, context);
-		assert.match(compacted.context.join('\n'), new RegExp(`Continue the Task from its record \\(kalfa planner task show --handoff --task ${task}\\)`));
+		assert.match(compacted.context.join('\n'), new RegExp(`Continue the Task from its record \\(kalfa planner task show --brief --task ${task}\\)`));
 		assert.match((await dispatch(event({ name: 'session.start', source: 'startup' }), modules, context)).notice.join('\n'), new RegExp(`Task ${task} open in this session`));
 	}
 
@@ -366,7 +366,7 @@ test('its close brings the result to the session that started it and ends its se
 	assert.match((await request(root, own.env, ['new', '--to', 'tools', '--summary', 'Late'], 'x', host)).error ?? '', /is closed, so it starts no new part/);
 
 	const open = await started();
-	const notMet = await cli(open.host, open.root, open.own.env, ['task', 'close'], '**Done when:** not met — the Operator stopped it\n');
+	const notMet = await cli(open.host, open.root, open.own.env, ['task', 'close'], '**Done when:** not met — the user stopped it\n');
 	assert.doesNotMatch(notMet.out, /closes once your turn/);
 	assert.deepEqual(open.calls.map((c) => c.slice(0, 2)), [['prompt', 'i1']]);
 	assert.match(open.calls[0]![2]!, /^kalfa orchestrator result [0-9a-f]{8}: Task both-tools closed, Done when not met: /);
@@ -388,7 +388,7 @@ test('the session start gives an orchestrator its way of working and no list of 
 	const contextFor = async (env: NodeJS.ProcessEnv) => (await sessionStartHandler(() => host)(start, handlerContext(infra, env)))?.context ?? '';
 	const line = orchestratorSessionLine('infra');
 	assert.equal(await contextFor(own.env), line);
-	for (const says of [/changes no file itself/, /\(kalfa agents worker\)/, /\(kalfa agents request new\)/, /Ask the Operator in this session/, /The orchestrator skill says how/]) assert.match(line, says);
+	for (const says of [/changes no file itself/, /\(kalfa agents worker\)/, /\(kalfa agents request new\)/, /Ask the user in this session/, /The orchestrator skill says how/]) assert.match(line, says);
 	for (const env of [agentEnv(base, 'i1', 'main'), inSession(base, 'i2'), agentEnv(base, 'i3', 'request'), agentEnv(base, 'i4', 'worker')]) {
 		assert.doesNotMatch(await contextFor(env), /kalfa agents orchestrator|orchestrator session/, 'the session host may not know the role yet');
 	}

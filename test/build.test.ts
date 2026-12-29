@@ -34,7 +34,7 @@ const setModules = (root: string, modules: string) => writeFileSync(join(root, '
 const read = (root: string, path: string) => readFileSync(join(root, path), 'utf8');
 const SETTINGS = '.claude/settings.local.json';
 
-test('a build writes skills, rules and approvals, keeps the Operator entries, and a second build changes nothing', async () => {
+test('a build writes skills, rules and approvals, keeps the user entries, and a second build changes nothing', async () => {
 	const root = repo('[guardrails, docs]', undefined, { [SETTINGS]: JSON.stringify({ permissions: { allow: ['Bash(ls)'], ask: ['Bash(terraform *)'] }, model: 'x' }) });
 	const first = await run(root);
 	assert.equal(first.code, 0);

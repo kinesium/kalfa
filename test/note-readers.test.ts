@@ -3,7 +3,7 @@
 // merge, the preview of `kalfa sync add` and doctor. In a home from before the
 // Notes each does what it did, which planner.test.ts and the tests of the homes
 // cover; here is that a card in such a home changes nothing for them. And what
-// is the Operator's alone is refused in an agent's shell.
+// is the user's alone is refused in an agent's shell.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -99,7 +99,7 @@ test('the session start counts the Notes by state and layer, and names a file th
 	const { env, shop, home, outside } = await withNotes();
 	assert.deepEqual(await startIn(env, shop), {
 		context:
-			'Notes, work that is no Task yet: 4 open (personal: 1 deferred; project: 1 inbox, 1 deferred, 1 ready; 1 with a condition). The list: kalfa planner note list. The Operator alone makes one ready, and it is closed (done, dropped) on their word; a condition is only something to report, it never starts the work.',
+			'Notes, work that is no Task yet: 4 open (personal: 1 deferred; project: 1 inbox, 1 deferred, 1 ready; 1 with a condition). The list: kalfa planner note list. The user alone makes one ready, and it is closed (done, dropped) on their word; a condition is only something to report, it never starts the work.',
 		notice: 'kalfa: planner: 4 open Notes',
 	});
 	putFiles(home, { [inProject(KEY, 'notes/cc01.json')]: '{' });
@@ -207,13 +207,13 @@ const REFUSED: readonly (readonly [string, RegExp])[] = [
 	["cat x | kalfa planner 'note'  apply", /note apply is for booster/],
 	['node dist/kalfa.mjs planner note \\\n  apply', /note apply is for booster/],
 	['kalfa note apply', /note apply is for booster/],
-	['kalfa planner note change 3f9a01bc --state ready --operator', /--operator is the Operator's alone/],
-	['cd /tmp && kalfa planner note change 3f9a01bc \\\n  --operator --state ready', /--operator is the Operator's alone/],
-	['bash -c "kalfa planner note add --operator --words x"', /--operator is the Operator's alone/],
+	['kalfa planner note change 3f9a01bc --state ready --operator', /--operator is the user's alone/],
+	['cd /tmp && kalfa planner note change 3f9a01bc \\\n  --operator --state ready', /--operator is the user's alone/],
+	['bash -c "kalfa planner note add --operator --words x"', /--operator is the user's alone/],
 ];
 const ALLOWED = ['kalfa planner note add --title "One"', 'kalfa planner note change 3f9a01bc --state done --result "Task x"', 'kalfa planner note list --state ready', 'kubectl apply -f note.yaml', 'other-tool --operator', 'git apply notes.patch'];
 
-test("what is the Operator's alone is refused in an agent's shell", async () => {
+test("what is the user's alone is refused in an agent's shell", async () => {
 	const guard = (command: string) => refusedToAgent(command);
 	for (const [command, why] of REFUSED) assert.match(guard(command) ?? '', why, command);
 	for (const command of ALLOWED) assert.equal(guard(command), undefined, command);

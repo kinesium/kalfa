@@ -1,4 +1,4 @@
-The Operator comes back to this repository after 4 days without activity. Before other work, tell the Operator in a few sentences where the work stood, why (the Decisions) and the next step, as /where-was-i does; read the last Checkpoint when the record does not tell enough. The Recap (kalfa planner recap):
+The user comes back to this repository after 4 days without activity. Before other work, tell the user in a few sentences where the work stood, why (the Decisions) and the next step, as /where-was-i does; read the last handoff when the record does not tell enough. The Recap (kalfa planner recap):
 
 Recap of <repo name>: last work 4 days ago (<time>)
 
@@ -17,7 +17,7 @@ Task feat-harbour (open, started <time>; <home>/.local/share/kalfa/memory/projec
       stone, not wood.
   Next: the gate.
 
-Last Checkpoint: none
+Last handoff: none
 
 Commits since the record was last written (<time>):
   none
@@ -44,9 +44,9 @@ Open Plans in this repository (kalfa planner plan list):
 - Lighthouse (active, 1 of 2 steps done; docs/b.md)
   Next: Build the lighthouse and everything that goes with it, up to the last detail.
 
-The short id of this session is v3u5. The Operator can refer to it by that, and any agent finds it with kalfa agents find v3u5.
+The short id of this session is v3u5. The user can refer to it by that, and any agent finds it with kalfa agents find v3u5.
 
-== the Operator sees
+== the user sees
 
 kalfa: Recap after 4 days away · memory: 1 rule, 1 index line · 2 open Plans
 kalfa: 4 days since the last activity here.

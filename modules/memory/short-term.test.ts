@@ -52,7 +52,7 @@ test('the report names at most three ids, then how many more, and says nothing w
 	assert.equal(
 		report.context,
 		'Closed Task Records that missed their Cleanup (not reconciled): feat-a, feat-b, feat-c and 1 more. The next Task close takes in their findings with its own Cleanup.\n' +
-			'Open Tasks with no write to their record for 1 or more Active days: feat-x (last write 2026-03-01, 1 Active day since). Tell the Operator; the Operator decides whether to close each one or go on with it.',
+			'Open Tasks with no write to their record for 1 or more Active days: feat-x (last write 2026-03-01, 1 Active day since). Tell the user; the user decides whether to close each one or go on with it.',
 	);
 	assert.equal(report.summary, '4 missed Cleanups · 1 idle Task: feat-x');
 	assert.deepEqual(shortTermReport([], [], 7), { context: undefined, summary: undefined });

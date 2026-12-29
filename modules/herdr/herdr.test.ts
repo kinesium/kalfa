@@ -144,7 +144,7 @@ test('continue starts the successor on the Task, unless a usage limit is near an
 	assert.equal(launches.length, 0);
 	assert.deepEqual(continueTask({ task: 't1', cwd: '/r', launcher, limits: () => ({ ok: true, note: 'five_hour 10%' }) }), { launched: true, output: 'started', note: 'five_hour 10%' });
 	assert.deepEqual(launches[0], { cwd: '/r', name: 't1', model: undefined, prompt: launches[0]!.prompt });
-	assert.match(launches[0]!.prompt, /kalfa planner task show --handoff --task t1/);
+	assert.match(launches[0]!.prompt, /kalfa planner task show --brief --task t1/);
 	assert.match(continueTask({ task: 't1', cwd: '/r', launcher, force: true, limits: near }).launched ? 'ok' : '', /ok/);
 });
 

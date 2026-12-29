@@ -15,7 +15,7 @@ export interface Prompter {
 	input(message: string, options?: { default?: string; validate?: (value: string) => string | true }): Promise<string>;
 	/** One of a short list. */
 	select<T>(message: string, choices: readonly Choice<T>[], options?: { default?: T }): Promise<T>;
-	/** One of a long list, filtered as the Operator types; the first match is preselected. */
+	/** One of a long list, filtered as the user types; the first match is preselected. */
 	search<T>(message: string, choices: readonly Choice<T>[]): Promise<T>;
 	confirm(message: string, options?: { default?: boolean }): Promise<boolean>;
 }

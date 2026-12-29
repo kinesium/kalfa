@@ -1,6 +1,6 @@
-// An orchestrator session (ADR 0005): it holds one piece of the Operator's work
+// An orchestrator session (ADR 0005): it holds one piece of the user's work
 // with several parts together, so the main session stays free. `kalfa
-// agents orchestrator` starts it from a session the Operator talks to: a Task in the
+// agents orchestrator` starts it from a session the user talks to: a Task in the
 // main checkout of the Agent's repository, with that session as its starter,
 // and a session there with the Task as its first prompt (named-start.ts). The
 // Task has a name of its own and no branch, since an orchestrator changes no
@@ -29,8 +29,8 @@ export const ORCHESTRATOR_LINE =
 /** The orchestrator's first prompt. */
 export const orchestratorPrompt = (agent: string, starter: HostSession, task: string, kind?: WorkKind): string =>
 	[
-		`kalfa orchestrator: Agent ${agent} gives this session work with several parts, which the Operator asked for in session ${starter.id}, as Task ${task}.`,
-		`Read the Task: kalfa planner task show --handoff --task ${task}.`,
+		`kalfa orchestrator: Agent ${agent} gives this session work with several parts, which the user asked for in session ${starter.id}, as Task ${task}.`,
+		`Read the Task: kalfa planner task show --brief --task ${task}.`,
 		...kindLine(kind),
 		ORCHESTRATOR_LINE,
 		'The close reports to that session.',

@@ -18,7 +18,7 @@ export interface ChangeRun {
 	env: NodeJS.ProcessEnv;
 	/** Where the session stands. */
 	here: Place;
-	/** Whether it has the rights of the Operator. */
+	/** Whether it has the rights of the user. */
 	operator: boolean;
 	/** Writes to each home it reads, as booster does outside every repository; else to the session's home alone. */
 	everyHome?: boolean;
@@ -128,7 +128,7 @@ class Changes {
 		const was = this.find(name, baseOf(change));
 		const isBased = baseOf(change) !== undefined;
 		if ('remove' in change) {
-			if (!this.run.operator) throw new KalfaError(`${name}: to remove it is the Operator's alone: it needs --operator, which only they give`);
+			if (!this.run.operator) throw new KalfaError(`${name}: to remove it is the user's alone: it needs --operator, which only they give`);
 			return { name, verb: 'remove', was, isBased };
 		}
 		if ('add' in change) return this.addStep(name, change.add, was as Kept<Note> | undefined);
@@ -194,7 +194,7 @@ class Changes {
 	private checkStep({ name, was, next, isBased }: Step, steps: readonly Step[]): void {
 		if (!next) return;
 		const movesHome = was !== undefined && was.place.home !== next.place.home;
-		if (movesHome && !this.run.operator) throw new KalfaError(`${name}: a move between the Shared home and this machine is the Operator's alone: it needs --operator, which only they give`);
+		if (movesHome && !this.run.operator) throw new KalfaError(`${name}: a move between the Shared home and this machine is the user's alone: it needs --operator, which only they give`);
 		if (movesHome && !isBased) throw new KalfaError(`${name}: a move between the two homes names the version whose text was shown (base)`);
 		if (next.place.shared) this.refuseLocalKeys(name, next.value);
 		if (next.path !== was?.path && existsSync(next.path)) throw new KalfaError(`${name}: another file is at its place in ${next.place.label}`);

@@ -1,7 +1,7 @@
 // What goes to the other machines with no one waiting for it (ADR 0004): at the
 // end of a turn, after a Section or a Task closed, and once more when nothing
 // happened here for the idle minutes, for what was changed by hand since and for
-// a turn that the Operator interrupted. It runs in a process of its own
+// a turn that the user interrupted. It runs in a process of its own
 // (apart.ts) and says nothing: what went wrong is in the sync's own state, which
 // the next session start and kalfa setup doctor read.
 import { existsSync, statSync } from 'node:fs';

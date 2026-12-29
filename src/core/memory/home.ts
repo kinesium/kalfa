@@ -198,11 +198,11 @@ export function readLayer(layer: Layer): MemoryRecord[] {
  */
 export const layerTasksDir = (layer: Layer): string => join(layer.dir, 'tasks');
 
-/** The folder of the Task Records' Checkpoints in a project's layer: `<task>/<file>`. */
+/** The folder of the Task Records' handoffs in a project's layer: `<task>/<file>`. */
 export const layerCheckpointsDir = (layer: Layer): string => join(layer.dir, 'checkpoints');
 
 // The home's git runs with no hooks, no signing and its own identity, so a
-// write never waits on a prompt or on the Operator's global git settings. A
+// write never waits on a prompt or on the user's global git settings. A
 // status takes no index lock to note what it saw: a session start runs it
 // without the home's lock, beside the writes of others.
 const GIT_OPTIONS = ['--no-optional-locks', '-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false', '-c', 'user.name=kalfa', '-c', 'user.email=kalfa@localhost'];

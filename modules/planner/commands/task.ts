@@ -26,7 +26,7 @@ import { changeRecord, readRecord, scanRecords, taskProject } from '../../../src
 import { slugOf } from '../../../src/core/memory/record.ts';
 import { currentHarness } from '../../../src/cli/current-harness.ts';
 import { sessionsByTask } from '../sessions.ts';
-import { handoffOf, partsOf } from '../parts.ts';
+import { briefOf, partsOf } from '../parts.ts';
 import type { WorkKind } from '../../../src/core/work-kind.ts';
 import { type Command, type CommandGroup, commandGroup, parseCommandArgs, type Run, UsageError } from '../../../src/cli/command.ts';
 import type { Io } from '../../../src/cli/io.ts';
@@ -161,7 +161,7 @@ export function taskCommand(adapters: ReadonlyMap<string, Adapter>, registry: Re
 			return 0;
 		},
 		async close(args, io) {
-			// --wait made the Reset wait for the Operator until 2026-12-11; it still parses for sessions started before then.
+			// --wait made the Reset wait for the user until 2026-12-11; it still parses for sessions started before then.
 			const { values } = parseCommandArgs(args, { ...taskOption, wait: { type: 'boolean' } });
 			const project = requireProject(io);
 			const { id } = await openRecord(project, taskId(project, values.task, io.env), io.env, homeSyncOf);
@@ -203,7 +203,7 @@ export function taskCommand(adapters: ReadonlyMap<string, Adapter>, registry: Re
 				printJson(io, { task: taskDetailJson(record, taskProject(project.root, io.env), partsOf(record, project.root, io.env), movedFrom(record, project.root, io.env)) });
 				return 0;
 			}
-			io.out(isBrief ? handoffOf(record, project.root, io.env) : `${record.path}\nShort id: ${taskShortId(taskProject(project.root, io.env), record.id)}\n\n${readFileSync(record.path, 'utf8').trimEnd()}`);
+			io.out(isBrief ? briefOf(record, project.root, io.env) : `${record.path}\nShort id: ${taskShortId(taskProject(project.root, io.env), record.id)}\n\n${readFileSync(record.path, 'utf8').trimEnd()}`);
 			return 0;
 		},
 		async list(args, io) {
@@ -262,7 +262,7 @@ export function sectionCommand(adapters: ReadonlyMap<string, Adapter>, registry:
 		async run(args, io) {
 			// --keep was the opt-out before the Reset became opt-in (2026-12-04); it is the default now and still parses.
 			// --go-on was the autonomous run's switch before every switch went on by itself (2026-12-10).
-			// --wait made the Reset wait for the Operator until 2026-12-11; it still parses and changes nothing.
+			// --wait made the Reset wait for the user until 2026-12-11; it still parses and changes nothing.
 			const { values, positionals } = parseCommandArgs(args, { ...taskOption, switch: { type: 'boolean' }, 'go-on': { type: 'boolean' }, wait: { type: 'boolean' }, keep: { type: 'boolean' } }, true);
 			const moves = values.switch || values['go-on'];
 			if (values.keep && moves) throw new UsageError('--keep cannot go with --switch or --go-on');

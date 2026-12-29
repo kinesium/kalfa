@@ -3,7 +3,7 @@
 // made without a conflict, but that gives a file nobody can read, stops too.
 import { checkDays } from '../../src/core/active-days.ts';
 import { registryFormat } from '../../src/core/agents.ts';
-import { checkCheckpoint } from '../../src/core/checkpoint.ts';
+import { checkHandoff } from '../../src/core/handoff.ts';
 import { KalfaError } from '../../src/core/errors.ts';
 import { LAYER_FOLDERS, shortestKey } from '../../src/core/memory/home.ts';
 import { parseFormat } from '../../src/core/memory/home-format.ts';
@@ -29,7 +29,7 @@ const IN_HOME: readonly (readonly [RegExp, Parser])[] = [
 const IN_LAYER: readonly (readonly [RegExp, Parser])[] = [
 	[/^([^/]+)\.md$/, parseMemoryRecord],
 	[/^(?:archive\/)?tasks\/([^/]+)\.md$/, parseRecord],
-	[/^(?:archive\/)?checkpoints\/([^/]+)\/[^/]+\.md$/, checkCheckpoint],
+	[/^(?:archive\/)?checkpoints\/([^/]+)\/[^/]+\.md$/, checkHandoff],
 	[/^active-days\/([^/]+)$/, checkDays],
 	[/^deferred\/([^/]+)\.md$/, parseItem],
 	[/^notes\/([^/.][^/]*)\.json$/, (text, path, _id, format) => checkNoteFile(text, path, format)],

@@ -6,7 +6,7 @@ import { githubToken } from './made-up-secrets.ts';
 import { scanCommits } from './scan-commits.ts';
 import { scanForSecrets } from './secret-scan.ts';
 
-test("the scan of a whole history names each place, also under the Operator's own settings for diffs", async () => {
+test("the scan of a whole history names each place, also under the user's own settings for diffs", async () => {
 	const { one } = machines({ '.gitattributes': '*.txt diff=hidden\n', 'base.txt': `one\n${githubToken('base')}\n` });
 	for (const [key, value] of Object.entries({ 'diff.hidden.textconv': 'true', 'diff.noprefix': 'true', 'diff.mnemonicPrefix': 'true', 'color.ui': 'always', 'diff.interHunkContext': '9', 'diff.suppressBlankEmpty': 'true', 'log.showSignature': 'true', 'log.showRoot': 'false', 'diff.renames': 'copies' })) git(one, 'config', key, value);
 	const spread = commit(one, { 'b/with blank ü.txt': `${'line\n'.repeat(3)}\n\nend\n` });
