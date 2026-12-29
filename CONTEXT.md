@@ -162,7 +162,7 @@ A `/clear` at a logical point of a Task, after which the session goes on from th
 _Avoid_: compaction (a `/compact` is not a Reset), restart, handoff
 
 **Line of work**:
-The Task, and its repository, that a session of a session host worked on last, kept per host session so it outlives `/clear`; that of a session whose Task has a name and no branch (an orchestrator, some workers) stays on that Task. A continue word loads its brief wherever the session's folder is, and in a session without one it lists the lines of all sessions for the user to choose from.
+The Task, and its repository, that a session of a session host worked on last, kept per host session so it outlives `/clear`; that of a session whose Task has a name and no branch (an orchestrator, some workers) stays on that Task. A Task that a session starts or switches to by its name stays its own until another branch is checked out. A continue word loads its brief wherever the session's folder is, and in a session without one it lists the lines of all sessions for the user to choose from.
 _Avoid_: pointer, last task, context
 
 ### Agents

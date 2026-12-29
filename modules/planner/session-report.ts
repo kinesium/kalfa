@@ -7,7 +7,6 @@ import { markActiveDay } from '../../src/core/active-days.ts';
 import type { ContextPart } from '../../src/core/context-fit.ts';
 import { taskRoleOf } from '../../src/core/agents.ts';
 import type { SessionStartSource } from '../../src/core/events.ts';
-import type { SyncView } from '../../src/core/home-sync.ts';
 import { hasNamedTask, heldElsewhere, isOrchestrator, ownTaskId } from '../../src/core/own-task.ts';
 import { findPlans, isOpenPlan, planSummary } from '../../src/core/plans.ts';
 import type { Project } from '../../src/core/project.ts';
@@ -43,8 +42,8 @@ const OTHER_TASKS_SHOWN = 3;
 /** After these the session goes on with the work it had, so the brief loads at once. */
 const RELOAD_SOURCES: ReadonlySet<SessionStartSource> = new Set(['compact', 'fork']);
 
-/** After /clear: the few lines for the user, and a pointer for the agent; the first prompt has a wake (continue.ts). */
-function clearReport({ record, repo, from }: Continuation, root: string, env: NodeJS.ProcessEnv): ReportPart {
+/** After /clear: the few lines for the user, unless the environment shows the Task itself, and a pointer for the agent; the first prompt has a wake (continue.ts). */
+function clearReport({ record, repo, from }: Continuation, root: string, env: NodeJS.ProcessEnv, isShown: boolean): ReportPart {
 	const elsewhere = samePath(repo, root) ? '' : ` in ${repo}`;
 	const what = from === 'line' ? `the line of work of this session, ${record.header.status}${elsewhere}` : 'open on this branch';
 	const handoff = `kalfa planner task show --brief --task ${record.id}${elsewhere}`;
@@ -57,7 +56,7 @@ function clearReport({ record, repo, from }: Continuation, root: string, env: No
 			`Task ${record.id} is ${what}; the user sees it in a few lines.`,
 			`If the first prompt is a continue word, the Task's brief comes with it. ${other}`,
 		].join(' '),
-		notice: `kalfa: ${fewLines(record)}${elsewhere ? `\n  Repository: ${repo}` : ''}\nType "continue" to load its brief, or give a new task.`,
+		notice: isShown ? undefined : `kalfa: ${fewLines(record)}${elsewhere ? `\n  Repository: ${repo}` : ''}\nType "continue" to load its brief, or give a new task.`,
 	};
 }
 
@@ -84,10 +83,9 @@ const START_HINT = [
 	'Work that the user wants to keep for later is a Note: `kalfa planner note add --title "<title>"`.',
 ].join(' ');
 
-/** `code`: the unfinished code of the other machines. */
-function taskReport(project: Project, event: SessionStart, env: NodeJS.ProcessEnv, code: SyncView['code']): ReportPart {
+function taskReport(project: Project, event: SessionStart, { env, arrived, duties }: ReportContext): ReportPart {
 	const next = event.source === 'clear' ? continuation(project, env) : undefined;
-	if (next) return clearReport(next, project.root, env);
+	if (next) return clearReport(next, project.root, env, duties?.has('work-view') === true);
 	const { records, problems } = scanRecords(project.root, env);
 	const notice = problems.length ? `kalfa: Task Records left out: ${problems.join('; ')}` : undefined;
 	const open = records.filter((r) => r.header.status === 'open');
@@ -101,7 +99,7 @@ function taskReport(project: Project, event: SessionStart, env: NodeJS.ProcessEn
 	// The session's own Task, and of the others only the most recently written.
 	const others = open.filter((r) => r !== own).sort((a, b) => lastWrite(b).getTime() - lastWrite(a).getTime());
 	const shown = others.slice(0, OTHER_TASKS_SHOWN);
-	const missing = missingBranches(shown, project.root, env, code);
+	const missing = missingBranches(shown, project.root, env, arrived?.view.code);
 	const otherLines = [...shown.map((record) => otherTaskLines(record, missing.get(record.id), env)), ...(others.length > shown.length ? [`- … and ${others.length - shown.length} more open (kalfa planner task list)`] : [])].join('\n');
 	const ownLines = own && ownTaskLines(own, env);
 	const lines = [...(ownLines ? [ownLines] : []), ...(otherLines ? [otherLines] : [])];
@@ -140,11 +138,12 @@ function recapReport(project: Project, settings: Settings, event: SessionStart, 
 }
 
 /** What a session start says of the work in its repository: after days away the Recap, in the place of the open Tasks. */
-export function workParts(event: SessionStart, { project, machine, env, arrived }: ReportContext): ReportPart[] {
+export function workParts(event: SessionStart, context: ReportContext): ReportPart[] {
+	const { project, machine, env } = context;
 	if (!project) return isConversation(env) || taskRoleOf(env) || event.subagent ? [] : [{ at: 'tasks', context: START_HINT }];
 	// Every session start is an Active day, whatever started it (a /clear on a new day too).
 	markActiveDay(project.root, env);
 	if (isConversation(env)) return [];
 	const recap = recapReport(project, machine, event, env);
-	return [{ at: 'plans', ...planReport(project) }, recap ? { at: 'recap', ...recap } : { at: 'tasks', ...taskReport(project, event, env, arrived?.view.code) }];
+	return [{ at: 'plans', ...planReport(project) }, recap ? { at: 'recap', ...recap } : { at: 'tasks', ...taskReport(project, event, context) }];
 }

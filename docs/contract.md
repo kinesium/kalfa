@@ -45,6 +45,7 @@ A harness that does not say `skills` gets a line in the context that says which 
 |---|---|
 | `context-renewal` | It renews the context of a session itself, before that grows too large or its prompt cache ends |
 | `usage` | It shows how full a context is, and what a session and an account have used |
+| `work-view` | It shows the user the open Tasks and Notes itself, so no notice repeats them |
 
 ## Resources
 

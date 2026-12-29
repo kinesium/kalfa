@@ -85,6 +85,25 @@ test('a Task on the default branch has none and is held by its session; a branch
 	assert.deepEqual(tasks.find(({ id }: { id: string }) => id === 'feat-wall').sessions.map(({ host, id }: Record<string, string>) => `${host} ${id}`).slice(0, 2).sort(), ['reef s4', 'reef s5']);
 });
 
+test('a Task that a session takes on by its name is its own until another branch is checked out', async () => {
+	const { ok, start, shown } = machine();
+	const repo = repository();
+	git(repo, 'checkout', '-q', '-b', 'feat/wall');
+	await start(repo, 'Build the wall');
+	await start(repo, 'Look at the tide', '--no-branch', 's2');
+	assert.match(await ok(repo, 'planner task switch look-at-the-tide'), /^This session works on Task look-at-the-tide now\.\n\nTask look-at-the-tide: Look at the tide/);
+	assert.equal((await shown(repo)).id, 'look-at-the-tide', 'not that of the branch');
+	await ok(repo, 'planner task update --task feat-wall --goal Build&it');
+	assert.equal((await shown(repo)).id, 'look-at-the-tide', 'also after a word on another Task');
+	await ok(repo, 'planner task update --goal Look&twice');
+	assert.equal((await shown(repo)).goal, 'Look&twice');
+	const { tasks } = JSON.parse(await ok(repo, 'planner task list --json'));
+	assert.deepEqual(tasks.map(({ id, sessions }: { id: string; sessions: { id: string }[] }) => [id, sessions.map((session) => session.id)]).sort(), [['feat-wall', []], ['look-at-the-tide', ['s1', 's2']]]);
+	git(repo, 'checkout', '-q', '-b', 'fix/gate');
+	await ok(repo, 'planner task update --task feat-wall --add-branch fix/gate');
+	assert.equal((await shown(repo)).id, 'feat-wall', 'the Task of the branch that is checked out now');
+});
+
 test('a closed Task opens again with its close as a Section', async () => {
 	const { ok, start, shown } = machine();
 	const repo = repository();

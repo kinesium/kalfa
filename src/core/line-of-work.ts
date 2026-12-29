@@ -21,6 +21,8 @@ const lineSchema = z.strictObject({
 	task: z.string().min(1),
 	/** The root of the repository or worktree whose Task Record it is. */
 	repo: z.string().min(1),
+	/** Where the session took the Task on by its name: the branch that was checked out, or none. The Task stays its own while that is so, whatever Task the branch has. */
+	takenOn: z.string().nullable().optional(),
 	/** When the session wrote it last, in ms. */
 	at: z.number(),
 });
@@ -53,7 +55,8 @@ function prune(dir: string, now: number): void {
 export function writeLine(env: NodeJS.ProcessEnv, session: HostSession, line: Omit<LineOfWork, 'at'>, now = Date.now()): void {
 	const dir = linesDir(env);
 	mkdirSync(dir, { recursive: true });
-	writeFileSync(join(dir, `${hostTag(session)}.json`), `${JSON.stringify({ task: line.task, repo: line.repo, at: now } satisfies LineOfWork)}\n`);
+	const { task, repo, takenOn } = line;
+	writeFileSync(join(dir, `${hostTag(session)}.json`), `${JSON.stringify({ task, repo, takenOn, at: now } satisfies LineOfWork)}\n`);
 	prune(dir, now);
 }
 

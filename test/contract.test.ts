@@ -72,8 +72,10 @@ test('the words of a compaction, and the wake that a Module asks for', async () 
 	const { ask, kalfa } = machine();
 	await kalfa(['planner', 'task', 'start', 'Build the wall', '--done-when', 'it stands'], '', { KALFA_HARNESS: 'reef', KALFA_HARNESS_SESSION: 's1' });
 	await kalfa(['setup', 'event']);
-	const { wake } = await ask('event', { event: 'session.start', source: 'clear' });
+	const { wake, notice } = await ask('event', { event: 'session.start', source: 'clear' });
 	assert.deepEqual(wake, ['prompt.submit']);
+	assert.match(notice.join('\n'), /Task build-the-wall: Build the wall[^]*Type "continue"/);
+	assert.doesNotMatch((await ask('event', { event: 'session.start', source: 'clear', does: [...SAID.does, 'work-view'] })).notice.join('\n'), /Build the wall/, 'one that shows the Tasks itself');
 	assert.match((await ask('event', { event: 'prompt.submit', prompt: 'continue' })).context.join('\n'), /Build the wall/);
 	assert.match((await ask('event', { event: 'compact.before', trigger: 'auto' })).context.join('\n'), /- Goal: Build the wall\n- Done when: it stands/);
 	assert.match((await ask('event', { event: 'compact.after', trigger: 'auto', summary: 'Half of it stands.' })).notice.join('\n'), /saved \(auto compaction\)/);

@@ -68,7 +68,7 @@ export function waitingWork(context: HandlerContext): Pick<HandlerResult, 'conte
 	const [items, notes] = [deferredReport(context, isOld), notesReport(context, isOld)];
 	const said = [items.context, notes.context].filter(Boolean).join('\n');
 	const notice = [
-		...[items.open, notes.open].flatMap((open) => (open ? [`kalfa: planner: ${open}`] : [])),
+		...(context.duties?.has('work-view') ? [] : [items.open, notes.open].flatMap((open) => (open ? [`kalfa: planner: ${open}`] : []))),
 		...(items.problems.length ? [`kalfa: deferred items left out: ${items.problems.join('; ')}`] : []),
 		...(notes.problems.length ? [`kalfa: Notes left out: ${notes.problems.join('; ')}`] : []),
 	].join('\n');

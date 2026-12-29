@@ -26,11 +26,13 @@ export function isCapability(name: string): name is Capability {
 
 /**
  * A duty that an environment can have itself. A Module that names it in `does`
- * stays out there, so that no two programs do the same thing (ADR 0008).
+ * stays out there, and one that does it beside other things leaves that out, so
+ * that no two programs do the same thing (ADR 0008).
  */
 export const DUTIES = {
 	'context-renewal': 'it renews the context of a session itself, before that grows too large or its prompt cache ends',
 	usage: 'it shows how full a context is, and what a session and an account have used',
+	'work-view': 'it shows the user the open Tasks and Notes itself',
 } as const;
 
 export type Duty = keyof typeof DUTIES;

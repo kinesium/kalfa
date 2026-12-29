@@ -3,12 +3,13 @@
 // it is open again. A Section, which says what was done, is never changed.
 import { KalfaError } from '../../../src/core/errors.ts';
 import type { HomeSyncOf } from '../../../src/core/home-sync.ts';
-import { markWork, namedTask } from '../../../src/core/own-task.ts';
+import { markWord, namedTask, takeOn } from '../../../src/core/own-task.ts';
 import { checkLive, isEmptyLive, type Live, livePart, type LivePart, LIVE_PARTS, noLive, STEPS, stepsDone, withPart } from '../../../src/core/task-live.ts';
 import { branchFields, DONE_WHEN_PART, liveParts, type Parts, taskBranches, type TaskHeader, type TaskRecord } from '../../../src/core/task-record.ts';
 import { changeRecord } from '../../../src/core/task-store.ts';
 import { type Command, parseCommandArgs, UsageError } from '../../../src/cli/command.ts';
 import { requireProject } from '../../../src/cli/project.ts';
+import { briefOf } from '../parts.ts';
 import { namedRecord, openRecord, requireOpen, requirePlan, taskId } from './task.ts';
 
 const taskOption = { task: { type: 'string' } } as const;
@@ -62,7 +63,7 @@ export function liveCommands(homeSyncOf?: HomeSyncOf): readonly Command[] {
 			});
 			const branches = taskBranches(header);
 			io.out(`Task ${id} updated: ${inHeader ? `${header.goal}${header['done-when'] ? `; done when ${header['done-when']}` : ''}; ${branches.length ? `on ${branches.join(', ')}` : 'on no branch'}` : liveSummary(live)}`);
-			markWork(io.env, project.root, id);
+			markWord(io.env, project.root, id);
 			return 0;
 		},
 	};
@@ -92,7 +93,7 @@ export function liveCommands(homeSyncOf?: HomeSyncOf): readonly Command[] {
 			});
 			const next = live!.steps.findIndex(({ done }) => !done);
 			io.out(`Task ${id}: ${stepsDone(live!)}${next < 0 ? '' : `; next is ${next + 1}. ${live!.steps[next]!.text}`}`);
-			markWork(io.env, project.root, id);
+			markWord(io.env, project.root, id);
 			return 0;
 		},
 	};
@@ -103,15 +104,16 @@ export function liveCommands(homeSyncOf?: HomeSyncOf): readonly Command[] {
 		audience: 'agent',
 		summary: 'Make another open Task the one of this session',
 		usage: '<id>',
-		about: 'The commands of the session are about this Task then, also with no branch of it checked out. A checked-out branch of an open Task comes before it.',
+		about: 'The commands of the session are about this Task then, whatever Task the branch has, until another branch is checked out. It prints the brief of the Task.',
 		async run(args, io) {
 			const [name, ...more] = parseCommandArgs(args, {}, true).positionals;
 			if (!name || more.length) throw new UsageError('give the id of one Task (kalfa planner task list)');
 			if (namedTask(io.env)) throw new KalfaError('this session was started for its Task and keeps it');
 			const project = requireProject(io);
-			const { id, header } = await openRecord(project, taskId(project, name, io.env), io.env, homeSyncOf);
-			markWork(io.env, project.root, id);
-			io.out(`This session works on Task ${id} now: ${header.goal}`);
+			const record = await openRecord(project, taskId(project, name, io.env), io.env, homeSyncOf);
+			const { id } = record;
+			takeOn(io.env, project.root, id);
+			io.out(`This session works on Task ${id} now.\n\n${briefOf(record, project.root, io.env)}`);
 			return 0;
 		},
 	};
@@ -133,7 +135,7 @@ export function liveCommands(homeSyncOf?: HomeSyncOf): readonly Command[] {
 				return opened(current);
 			});
 			io.out(`Task ${id} is open again`);
-			markWork(io.env, project.root, id);
+			takeOn(io.env, project.root, id);
 			return 0;
 		},
 	};

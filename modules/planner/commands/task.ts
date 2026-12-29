@@ -14,7 +14,7 @@ import type { HostSession } from '../../../src/core/host-session.ts';
 import { thisMachine } from '../../../src/core/machine-name.ts';
 import type { Registry } from '../../../src/core/registry.ts';
 import { isConversation, ROLE_ENV } from '../../../src/core/session-env.ts';
-import { markWork, movedFrom, openTaskOn, ownTaskId } from '../../../src/core/own-task.ts';
+import { markWork, movedFrom, openTaskOn, ownTaskId, takeOn } from '../../../src/core/own-task.ts';
 import { loadProject, markFolder, type Project } from '../../../src/core/project.ts';
 import { branchFields, checkDoneWhen, closeParts, type Section, sectionParts, type TaskRecord, taskIdOf, type WorkPart } from '../../../src/core/task-record.ts';
 import type { NameThreadSessions } from '../../../src/core/task-migration.ts';
@@ -148,7 +148,7 @@ export function taskCommand(adapters: ReadonlyMap<string, Adapter>, registry: Re
 			if (there) throw new KalfaError(`Task '${there.id}' is open on this branch already; go on with it, or name another with --task <id>`);
 			const id = newTaskId(project, goal, values.task, branches, io.env);
 			io.out(`Task ${id} started: ${startTask(project, id, { goal, doneWhen, plan: values.plan, branches }, io.env)}`);
-			markWork(io.env, project.root, id);
+			takeOn(io.env, project.root, id);
 			return 0;
 		},
 		async close(args, io) {
