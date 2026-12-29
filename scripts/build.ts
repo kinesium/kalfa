@@ -71,4 +71,7 @@ const adapterScripts = [...adapters.keys()].flatMap((name) => {
 		.map((file) => program(join('adapters', name, file.replace(/\.sh$/, '')), readFileSync(join(from, file), 'utf8')));
 });
 
-putBuild(DIST, [...bundle, nodeStarter, ...adapterScripts, shim]);
+// The types that `kalfa setup modules new` puts beside a Module.
+const moduleTypes: BuiltFile = { path: 'module.ts', content: readFileSync('src/module.ts', 'utf8') };
+
+putBuild(DIST, [...bundle, nodeStarter, moduleTypes, ...adapterScripts, shim]);

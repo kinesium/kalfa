@@ -172,6 +172,10 @@ const READS: Record<string, { step: Step; shows: Shows; refused?: true }[]> = {
 const NO_HOME: Record<string, string> = {
 	'setup init': 'writes kalfa.yaml',
 	'setup modules': 'the Module folders',
+	'setup modules new': 'writes a new folder',
+	'setup modules check': 'the Module folders',
+	'setup modules add': 'the machine settings, and a checkout of a repository',
+	'setup modules remove': 'the machine settings, and such a checkout',
 	'setup enable': 'the machine settings',
 	'setup disable': 'the machine settings',
 	'setup uninstall': 'removes what install wrote in the user folder',

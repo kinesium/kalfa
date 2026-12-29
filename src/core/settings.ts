@@ -29,6 +29,20 @@ export const MACHINE_NAME_FORM = "a machine's name has lower-case letters, digit
 /** A machine's name where a file holds one. */
 export const machineField = z.string().regex(MACHINE_NAME, MACHINE_NAME_FORM);
 
+/** A folder of Modules in a git repository, at the commit that the user added. */
+const gitModuleDir = z.strictObject({
+	git: z.string().min(1),
+	commit: z.string().regex(/^[0-9a-f]{40}$/, 'pin a full 40-character commit'),
+	/** The folder in the repository; its root when left out. */
+	path: z.string().min(1).refine((path) => !path.startsWith('/') && !path.split('/').includes('..'), 'the folder stays inside the repository').optional(),
+});
+
+export type GitModuleDir = z.infer<typeof gitModuleDir>;
+
+const moduleDir = z.union([gitModuleDir, z.string().refine((dir) => dir.startsWith('/') || dir.startsWith('~/'), 'a Module folder is an absolute path or starts with ~/')]);
+
+export type ModuleDir = z.infer<typeof moduleDir>;
+
 const settingsSchema = z.strictObject({
 	schema: z.literal(2),
 	/** This machine's name, which its records carry (machine-name.ts); left out, it is the first label of the hostname. */
@@ -65,12 +79,12 @@ const settingsSchema = z.strictObject({
 	 */
 	settings: z.record(moduleName, z.unknown()).optional(),
 	/**
-	 * More Module folders, after the package's own: a Module that is not
-	 * generic lives in its own repository. A Module name in two folders is refused.
+	 * Where more Modules are, after the package's own: folders that hold some or
+	 * are one, on this machine or in a git repository at a commit. The user adds
+	 * them (`kalfa setup modules add`), since their code runs with the user's
+	 * rights. A Module name in two of them is refused.
 	 */
-	'module-dirs': z
-		.array(z.string().refine((dir) => dir.startsWith('/') || dir.startsWith('~/'), 'a Module folder is an absolute path or starts with ~/'))
-		.optional(),
+	'module-dirs': z.array(moduleDir).optional(),
 });
 
 export type Settings = z.infer<typeof settingsSchema>;

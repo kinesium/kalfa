@@ -10,6 +10,8 @@ import { initCommand } from './init.ts';
 import { installCommand, uninstallCommand } from './install.ts';
 import { linkCommand, unlinkCommand } from './link.ts';
 import { modulesCommand } from './module.ts';
+import { checkModuleCommand, newModuleCommand } from './module-author.ts';
+import { addModulesCommand, removeModulesCommand } from './module-sources.ts';
 import { disableCommand, enableCommand } from './module-switch.ts';
 
 const root = () => packageRoot();
@@ -22,7 +24,7 @@ export function setupCommands({ adapters, registry, moduleDirs, homeSyncOf }: Ka
 		commands: [
 			initCommand(adapters, moduleDirs),
 			buildCommand(adapters, moduleDirs),
-			modulesCommand(moduleDirs),
+			commandGroup({ name: 'modules', own: modulesCommand(moduleDirs), commands: [newModuleCommand(), checkModuleCommand(moduleDirs), addModulesCommand, removeModulesCommand] }),
 			enableCommand(moduleDirs),
 			disableCommand(moduleDirs),
 			doctorCommand(adapters, moduleDirs, root, homeSyncOf),
