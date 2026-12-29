@@ -1,6 +1,7 @@
 // Packs a built kalfa into the file of a release: `kalfa-<version>.tar.gz` with
 // the bundle, the Modules without their source, which the bundle has, and the
-// extensions of the harnesses. install.sh and Castro unpack it.
+// extensions of the harnesses, and install.sh, which a program runs that has
+// checked the file itself, as Castro does.
 //
 //   node scripts/pack.ts <folder for the file>
 import { spawnSync } from 'node:child_process';
@@ -23,7 +24,7 @@ try {
 	cpSync('dist', join(stage, 'dist'), { recursive: true });
 	cpSync('integrations', join(stage, 'integrations'), { recursive: true });
 	cpSync('modules', join(stage, 'modules'), { recursive: true, verbatimSymlinks: true, filter: (path) => !path.endsWith('.ts') });
-	for (const file of ['README.md', 'LICENSE']) if (existsSync(file)) cpSync(file, join(stage, file));
+	for (const file of ['README.md', 'LICENSE', 'install.sh']) if (existsSync(file)) cpSync(file, join(stage, file));
 	const { name, description, type, bin, engines } = pkg;
 	writeFileSync(join(stage, 'package.json'), `${JSON.stringify({ name, version, description, type, bin, engines }, null, 2)}\n`);
 	mkdirSync(out, { recursive: true });

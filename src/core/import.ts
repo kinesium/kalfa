@@ -101,18 +101,6 @@ export function parseImport(text: string): ImportDocument {
 	return checked.data;
 }
 
-/** The key of the project that something is of; none for what is of every project. */
-const keyOf = ({ folder, project }: Where): string | undefined => (folder && existsSync(folder) ? projectKey(loadProject(folder)?.root ?? folder) : project);
-
-/** Why something has no place here, where that is so. */
-const homeless = (item: Where): string | undefined => (item.folder && !keyOf(item) ? `its folder ${item.folder} is not there` : undefined);
-
-/** The layer of its project, in the home of that, or the Personal layer that is written outside every repository (ADR 0004). */
-function layerOf(item: Where, env: NodeJS.ProcessEnv): Layer {
-	const key = keyOf(item);
-	return key ? projectLayerOfKey(homeOfKey(env, key), key) : personalLayers(placeOf(env, undefined)).at(-1)!;
-}
-
 /** The items in groups by what `name` gives for each, in their order. */
 function grouped<T>(items: readonly T[], name: (item: T) => string): T[][] {
 	const groups = new Map<string, T[]>();
@@ -149,6 +137,8 @@ class Import {
 	private readonly from: string;
 	private readonly env: NodeJS.ProcessEnv;
 	private readonly isTrial: boolean;
+	/** The key of the project in each folder, which git is asked for once. */
+	private readonly keys = new Map<string, string>();
 
 	constructor(from: string, env: NodeJS.ProcessEnv, isTrial: boolean) {
 		this.from = from;
@@ -156,12 +146,26 @@ class Import {
 		this.isTrial = isTrial;
 	}
 
+	/** The key of the project that something is of; none for what is of every project. */
+	private keyOf({ folder, project }: Where): string | undefined {
+		if (!folder || !existsSync(folder)) return project;
+		const key = this.keys.get(folder) ?? projectKey(loadProject(folder)?.root ?? folder);
+		this.keys.set(folder, key);
+		return key;
+	}
+
+	/** The layer of its project, in the home of that, or the Personal layer that is written outside every repository (ADR 0004). */
+	private layerOf(item: Where): Layer {
+		const key = this.keyOf(item);
+		return key ? projectLayerOfKey(homeOfKey(this.env, key), key) : personalLayers(placeOf(this.env, undefined)).at(-1)!;
+	}
+
 	/** The items that have a place, with the others in the report. */
 	private placed<T extends Where & { id: string }>(kind: ImportKind, items: readonly T[]): T[] {
 		return items.filter((item) => {
-			const why = homeless(item);
-			if (why) this.report.left.push({ kind, id: item.id, layer: item.project ?? '', why });
-			return !why;
+			const isLost = item.folder !== undefined && !this.keyOf(item);
+			if (isLost) this.report.left.push({ kind, id: item.id, layer: '', why: `its folder ${item.folder} is not there` });
+			return !isLost;
 		});
 	}
 
@@ -173,12 +177,12 @@ class Import {
 	}
 
 	tasks(given: ImportDocument['tasks']): void {
-		for (const group of grouped(this.placed('task', given), (item) => keyOf(item)!)) {
+		for (const group of grouped(this.placed('task', given), (item) => this.keyOf(item)!)) {
 			const first = group[0]!;
 			const folder = first.folder && existsSync(first.folder) ? first.folder : undefined;
-			const layer = layerOf(first, this.env);
+			const layer = this.layerOf(first);
 			const taken = folder ? taskIdsOf(loadProject(folder)?.root ?? folder, this.env) : liveAndArchivedIdsOf(layer);
-			const records = this.fresh('task', keyOf(first)!, group.map(recordOf), new Set(taken));
+			const records = this.fresh('task', this.keyOf(first)!, group.map(recordOf), new Set(taken));
 			if (this.isTrial || !records.length) continue;
 			const what = `import: ${records.length} Tasks of ${this.from}`;
 			if (folder) addRecords((loadProject(folder) ?? markFolder(folder)).root, records, this.env, what);
@@ -189,11 +193,11 @@ class Import {
 	/** Rules and records of one home go in one commit, so a person can take them back together. */
 	learned(rules: ImportDocument['rules'], records: ImportDocument['records'], limits: RuleLimits): void {
 		const all = [...this.placed('rule', rules).map((given) => ({ given, rule: given })), ...this.placed('record', records).map((given) => ({ given, record: given }))];
-		for (const group of grouped(all, ({ given }) => layerOf(given, this.env).home)) {
+		for (const group of grouped(all, ({ given }) => this.layerOf(given).home)) {
 			const packs: { layer: Layer; write: PackRule[] }[] = [];
 			const texts: { layer: Layer; record: MemoryRecord }[] = [];
-			for (const one of grouped(group, ({ given }) => layerOf(given, this.env).label)) {
-				const layer = layerOf(one[0]!.given, this.env);
+			for (const one of grouped(group, ({ given }) => this.layerOf(given).label)) {
+				const layer = this.layerOf(one[0]!.given);
 				const newRules = this.fresh('rule', layer.label, one.flatMap((each) => ('rule' in each ? [each.rule] : [])), new Set(scanPack(layer).rules.map(({ id }) => id)));
 				const taken = new Set(scanLayer(layer).records.map(({ id }) => id));
 				const newRecords = this.fresh('record', layer.label, one.flatMap((each) => ('record' in each ? [each.record] : [])), taken);
@@ -208,7 +212,7 @@ class Import {
 
 	notes(given: ImportDocument['notes']): void {
 		for (const { folder, project, id: name, title, words, state, made, result } of this.placed('note', given)) {
-			const key = keyOf({ folder, project });
+			const key = this.keyOf({ folder, project });
 			const here = placeOf(this.env, key);
 			// The id of a Note does not give its title away.
 			const id = createHash('sha256').update(`${this.from} ${key ?? ''} ${name}`).digest('hex').slice(0, 8);
