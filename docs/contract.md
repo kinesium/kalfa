@@ -86,7 +86,7 @@ The event has the fields above, `event`, and the fields of its row.
 | `prompt.submit` | When the user or a program sends a prompt, before the turn | `prompt`; `typed`: whether the user typed it |
 | `command.before` | Before a shell command of the agent runs | `command` |
 | `tool.after` | After a tool ran | `tool`; `durationMs`, without the wait for the user |
-| `compact.before` | Before the context is summarised | `trigger`: `auto`, `manual`, or `handoff` where another session goes on; `instructions` of the user |
+| `compact.before` | Before the context is summarised | `trigger`: `auto`, `manual`, or `handoff` where the agent writes it itself and another session goes on; `instructions` of the user |
 | `compact.after` | Once there is a summary | `trigger`; `summary` |
 | `turn.end` | When the agent has ended its turn; wait for no answer | |
 

@@ -77,6 +77,8 @@ test('the words of a compaction, and the wake that a Module asks for', async () 
 	assert.match((await ask('event', { event: 'prompt.submit', prompt: 'continue' })).context.join('\n'), /Build the wall/);
 	assert.match((await ask('event', { event: 'compact.before', trigger: 'auto' })).context.join('\n'), /- Goal: Build the wall\n- Done when: it stands/);
 	assert.match((await ask('event', { event: 'compact.after', trigger: 'auto', summary: 'Half of it stands.' })).notice.join('\n'), /saved \(auto compaction\)/);
+	assert.match((await ask('event', { event: 'compact.before', trigger: 'handoff' })).context.join('\n'), /- Goal: Build the wall[^]*First bring the live part of its record up to date/);
+	assert.deepEqual((await ask('event', { event: 'compact.after', trigger: 'handoff', summary: 'It stands but for the gate.' })).notice, []);
 });
 
 test('what kalfa cannot read is refused in a document, and the check says so until it comes right', async () => {
