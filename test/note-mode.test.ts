@@ -120,6 +120,23 @@ test('ready, deferred and another project take the mark away, a close keeps it, 
 	assert.equal('mode' in (await get()), false);
 });
 
+test('a closed Note that is opened again loses the mark, and gets a new one only from the Operator', async () => {
+	const { get, refused, set } = await world();
+	const { mode } = await set({ mode: 'autonomous' });
+	for (const state of ['done', 'dropped']) {
+		const closed = await set({ state, result: 'So' });
+		assert.equal(closed.mode!.is, 'autonomous', state);
+		assert.equal(await refused({ state: 'inbox', mode: 'autonomous' }, []), `${ID}: the mode autonomous is the Operator's alone: it needs --operator, which only they give`);
+		assert.deepEqual(await get(), closed);
+		await later();
+		const anew = (await set({ state: 'inbox', mode: 'autonomous' })).mode!;
+		assert.deepEqual([anew.at > closed.mode!.at, anew.changed, anew.machine], [true, anew.at, mode!.machine], state);
+		await set({ state, result: 'So' });
+		assert.equal((await set({ state: 'inbox' })).mode, undefined, state);
+		await set({ mode: 'autonomous' });
+	}
+});
+
 test('a Task that is taken away takes the mark with it, since the start has used the yes; another Task in its place does not', async () => {
 	const { change, get, refused, set } = await world();
 	const { mode } = await set({ mode: 'autonomous' });
