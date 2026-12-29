@@ -34,7 +34,8 @@ export interface SessionLine extends LineOfWork {
 	session: string;
 }
 
-const linesDir = (env: NodeJS.ProcessEnv) => join(machineCacheDir(env), LINES_DIR);
+/** Which session has which Task; it changes with no change of a Task Record. */
+export const linesDir = (env: NodeJS.ProcessEnv) => join(machineCacheDir(env), LINES_DIR);
 
 /** A broken line counts as none. */
 function parseLine(path: string): LineOfWork | undefined {

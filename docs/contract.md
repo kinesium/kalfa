@@ -152,7 +152,8 @@ kalfa's files change under a lock, and with a commit each, so a screen never wri
 | Memory | `kalfa memory recent --json`, `kalfa memory list --json` | `kalfa memory add`, `undo` |
 | Modules | `kalfa setup modules --json` | `kalfa setup enable`, `disable` |
 
-`kalfa setup doctor --json` names the folders to watch for a change under `watch`.
+`kalfa setup doctor --json` names under `watch` what to watch for a change: the settings, the Memory home, and which session has which Task.
+One of them may not be there yet.
 A field can be added at any time, so read what you know and leave the rest.
 
 ## Import

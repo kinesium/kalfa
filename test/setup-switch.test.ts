@@ -103,9 +103,10 @@ test('settings that cannot be read are a refusal too, and stay as they are', asy
 	assert.equal(text(), 'schema: 1\nmodules: 3\n');
 });
 
-test('doctor --json says for each harness whether kalfa is installed there', async () => {
+test('doctor --json says for each harness whether kalfa is installed there, and what to watch for a change', async () => {
 	const { kalfa, env } = machine();
-	const { harnesses } = (await kalfa('setup', 'doctor', '--json')).json();
+	const { harnesses, watch } = (await kalfa('setup', 'doctor', '--json')).json();
 	assert.deepEqual(harnesses.map(({ name, settings, installed }: Record<string, unknown>) => ({ name, settings, installed })), [{ name: 'claude', settings: join(env.HOME, '.claude/settings.json'), installed: false }]);
+	assert.deepEqual(watch.map((path: string) => path.slice(env.HOME!.length + 1)), ['.config/kalfa/config.yaml', '.local/share/kalfa/memory', '.cache/kalfa/lines'], 'also who has which Task, which no Task Record says');
 	assert.equal((await kalfa('setup', 'doctor', '--json', '--smoke')).code, 2);
 });
