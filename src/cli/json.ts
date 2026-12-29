@@ -21,9 +21,10 @@ import type { ModuleEntry } from '../core/module-catalog.ts';
 import type { ModuleSwitch } from '../core/modules.ts';
 import { openAnywhere, type Plan, type PlanPart, type PlanStatus, type PlanStep, type Progress, progressOf, type StepState } from '../core/plans.ts';
 import { taskShortId } from '../core/short-id.ts';
-import { nextLine, type Parts, type TaskRecord } from '../core/task-record.ts';
+import { type Brief, briefOf, nextLine, type Parts, type TaskEnd, type TaskRecord } from '../core/task-record.ts';
 import { lastWrite } from '../core/task-store.ts';
 import type { WorkKind } from '../core/work-kind.ts';
+import type { WorkMode } from '../core/work-mode.ts';
 import type { PartState } from '../modules/parts.ts';
 import type { Io } from './io.ts';
 
@@ -54,6 +55,10 @@ export interface TaskJson {
 	doneWhen?: string;
 	/** The kind of work; absent where nobody named it. */
 	kind?: WorkKind;
+	/** Its session asks the Operator nothing; absent on a guided Task. */
+	mode?: WorkMode;
+	/** How an autonomous Task ended that is not done; absent on one that is, and on an open one. */
+	end?: TaskEnd;
 	/** The request thread a worker session's Task does the work of. */
 	thread?: string;
 	/** The session that started the Task's worker or orchestrator for the Operator's own work. For a Task that went on on another machine (`kalfa agents continue`), a session there: the main one of its Agent, whose `id` is `main` when none lived, or its orchestrator's; one with a `thread` has it only then. */
@@ -122,6 +127,8 @@ export interface TaskDetailJson extends TaskJson {
 	sections: SectionJson[];
 	/** The closing parts. */
 	close?: PartJson[];
+	/** Only of an autonomous Task that is closed: the same close as the Operator reads it. One that is not done has `why` in place of `proof`, and can be without `see` and `undo`. `decisions` is empty when the session took none. */
+	brief?: Brief;
 }
 
 export interface StepJson {
@@ -191,9 +198,11 @@ export interface AgentJson {
 	store?: string;
 	/** The live systems it owns. */
 	systems: string[];
+	/** Whether the Operator opened its repository to autonomous work. A kalfa from before that mode writes no such key. */
+	autonomous: boolean;
 }
 
-export const agentJson = ({ name, store, systems }: Agent): AgentJson => ({ name, store, systems });
+export const agentJson = ({ name, store, systems, autonomous }: Omit<Agent, 'home'>): AgentJson => ({ name, store, systems, autonomous });
 
 /**
  * `kalfa notes --json`: `{ schema, places: NotesPlaceJson[], problems: string[] }`,
@@ -231,6 +240,11 @@ export interface NoteJson {
 	/** Whether it goes to the Operator's other machines. */
 	shared: boolean;
 	state: NoteState;
+	/**
+	 * The Operator's yes to autonomous work, and the machine that starts it; absent on a guided Note. `changed` is the
+	 * time of the mark, and then of the last change of its title, words, body, goal, doneWhen or kind.
+	 */
+	mode?: { is: WorkMode; at: string; machine?: string; changed: string };
 	/** The Operator's own words, the newest first. Each time is as it was written, also one with nine digits behind the second. */
 	words: { text: string; written: string }[];
 	title?: string;
@@ -297,8 +311,8 @@ export interface NoteConflictJson {
 const keptJson = ({ value, version, place }: Kept<Note | Topic>) => ({ id: value.id, version, layer: place.layer, key: place.key ?? value.key, shared: place.shared });
 
 export function noteJson(kept: Kept<Note>): NoteJson {
-	const { state, words = [], title, body, goal, doneWhen, kind, topic, condition, yours = [], task, ready, closed, made, booster } = kept.value;
-	return { ...keptJson(kept), state, words, title, body, goal, doneWhen, kind, topic, condition, yours, task, ready, closed, made, booster };
+	const { state, mode, words = [], title, body, goal, doneWhen, kind, topic, condition, yours = [], task, ready, closed, made, booster } = kept.value;
+	return { ...keptJson(kept), state, mode, words, title, body, goal, doneWhen, kind, topic, condition, yours, task, ready, closed, made, booster };
 }
 
 export function topicJson(kept: Kept<Topic>): TopicJson {
@@ -544,12 +558,12 @@ export interface ModuleChangeJson {
 	next?: string;
 }
 
-/** `kalfa agents add --json` and `kalfa agents remove --json`, the same with `--dry-run`. A refusal is a RefusalJson. */
+/** `kalfa agents add --json`, `kalfa agents change --json` and `kalfa agents remove --json`, the same with `--dry-run`. A refusal is a RefusalJson. */
 export interface AgentChangeJson {
-	action: 'add' | 'remove';
-	/** Whether the change was written: never with `--dry-run`. */
+	action: 'add' | 'change' | 'remove';
+	/** Whether the change was written: never with `--dry-run`, and not when `change` found what was asked for. */
 	written: boolean;
-	/** The Agent as it is after `add`, or was before `remove`. */
+	/** The Agent as it is after `add` and `change`, or was before `remove`. */
 	agent: AgentJson;
 	/** The absolute path of the registry that has or had it. */
 	registry: string;
@@ -698,10 +712,10 @@ export type ContinueReason =
 	/** The session host did not start the session, or did not take the prompt. */
 	| 'not-started';
 
-/** Why one of the four commands above, or `kalfa agents continue`, did not do it. A new reason can come, so a reader shows `message` for one it does not know. */
+/** Why one of the five commands above, or `kalfa agents continue`, did not do it. A new reason can come, so a reader shows `message` for one it does not know. */
 export type RefusalReason = 'owned' | 'name-taken' | 'no-name' | 'no-repository' | 'no-key' | 'unknown-agent' | 'two-agents' | 'live-threads' | 'unknown-module' | 'core-module' | 'broken-module' | ContinueReason | 'other';
 
-/** Of the four commands above, with the exit code 1: `{ schema, action, written: false, refused: RefusalJson }`. Nothing was written; stderr has the message too. A command line that is wrong has no document: it exits 2 with the usage on stderr. */
+/** Of the five commands above, with the exit code 1: `{ schema, action, written: false, refused: RefusalJson }`. Nothing was written; stderr has the message too. A command line that is wrong has no document: it exits 2 with the usage on stderr. */
 export interface RefusalJson {
 	reason: RefusalReason;
 	/** For a person: the cause, and in further lines what to do. */
@@ -736,6 +750,8 @@ export function taskJson(record: TaskRecord, project: string, moved?: TaskJson['
 		plan: header.plan,
 		doneWhen: header['done-when'],
 		kind: header.kind,
+		mode: header.mode,
+		end: header.end,
 		thread: header.thread,
 		starter: header.starter,
 		session: header.session,
@@ -761,6 +777,7 @@ export function taskDetailJson(record: TaskRecord, project: string, parts?: read
 		parts: parts?.map(workPartJson),
 		sections: record.sections.map(({ title, parts, machine, commit, unpushed }) => ({ title, parts: partsJson(parts), machine, commit, unpushed })),
 		close: record.close && partsJson(record.close),
+		brief: briefOf(record),
 	};
 }
 

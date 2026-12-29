@@ -1,6 +1,6 @@
 // `kalfa agents list`: the Agents of the registry (ADR 0005), for the Operator and
 // for programs such as booster. This command reads and
-// checks the registry; kalfa agents add and remove change it (modules/agents/registry.ts).
+// checks the registry; kalfa agents add, change and remove change it (modules/agents/registry.ts).
 import { type Agent, placementProblems, readRegistries, registryPath, registryProblems, sessionAgentLine } from '../../core/agents.ts';
 import { sessionContext } from '../../core/memory/session-layers.ts';
 import { loadProject } from '../../core/project.ts';
@@ -8,7 +8,11 @@ import { type Command, parseCommandArgs } from '../command.ts';
 import { agentJson, jsonOption, printJson } from '../json.ts';
 import { type Item, printList } from '../output.ts';
 
-const agentItem = ({ name, store, systems }: Agent): Item => ({ id: name, text: store ?? 'no store yet', more: systems.length ? [['systems', systems.join(', ')]] : [] });
+const agentItem = ({ name, store, systems, autonomous }: Agent): Item => ({
+	id: name,
+	text: store ?? 'no store yet',
+	more: [...(systems.length ? [['systems', systems.join(', ')] as const] : []), ...(autonomous ? [['autonomous', 'open: its Notes can be marked for work with no question to you'] as const] : [])],
+});
 
 /** It runs with the Module agents off too: the memory layers and the session start read the registry there, and booster asks for it. */
 export const listAgents: Command = {

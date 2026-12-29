@@ -647,7 +647,7 @@ test('a worker gets the kind of its work with --kind: in its Task, its JSON, its
 	const broken = { ...host, start: () => { throw new Error('no window'); } };
 	assert.match((await worker(infra, main, [...ownArgs(), '--kind', 'screen'], broken)).error ?? '', /no window/);
 	assert.equal((await worker(infra, main, ownArgs(), host)).error, undefined);
-	assert.equal(calls[0]![4], workerPrompt('infra', { starter: named('i1') }, 'feat-own', 'feat/own', 'screen'));
+	assert.equal(calls[0]![4], workerPrompt('infra', { starter: named('i1') }, 'feat-own', 'feat/own', { kind: 'screen' }));
 	assert.match(calls[0]![4]!, / The kind of this work is screen\. /);
 	const record = readRecord(repo.main, 'feat-own', base)!;
 	assert.deepEqual([record.header.kind, taskJson(record, 'github.com/o/infra').kind], ['screen', 'screen']);

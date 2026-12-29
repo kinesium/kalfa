@@ -21,7 +21,10 @@ import { KalfaError } from '../errors.ts';
  * The number that a home has is another thing (ADR 0006): home-raise.ts says
  * which one a write gives it.
  */
-export const HOME_FORMAT = 8;
+export const HOME_FORMAT = 9;
+
+/** The first number of a home in which a Note or a Task Record can be autonomous, and an Agent open to such work. */
+export const MODES_FORMAT = 9;
 
 /** The first number of a home in which a Note or a Task Record can name its kind of work. */
 export const KINDS_FORMAT = 8;

@@ -30,7 +30,9 @@ import { isConversation, ROLE_ENV } from '../../src/core/session-env.ts';
 import { requestShortId, taskShortId } from '../../src/core/short-id.ts';
 import type { TaskRecord } from '../../src/core/task-record.ts';
 import { readRecord, taskProject } from '../../src/core/task-store.ts';
+import type { WorkMode } from '../../src/core/work-mode.ts';
 import { RESULT_PROMPT_FILTER } from '../../src/core/waiting-results.ts';
+import { autonomousLines } from './autonomous.ts';
 import { conversationLines, isAskedBy } from './conversation.ts';
 import { heldSide, nextSide } from './elsewhere.ts';
 import { deliverAll, recordDeliveries } from './nudge.ts';
@@ -66,8 +68,8 @@ export const requestSessionLine = (agent: string): string =>
 	`This is a request session of Agent ${agent}: it works its side of one request thread, the one its first prompt names, and nothing else. As the receiver, take it at once; answer a small request yourself (a lookup, a decision, a change of a few steps), give a larger one to a worker session (kalfa agents worker --for), and note each step in the thread (kalfa agents request note). As the asker, answer the question or check the answer's proof. kalfa closes this session once the thread is done or dropped and its turn has ended. The request skill says how.`;
 
 /** How an orchestrator session works; the orchestrator skill has the steps. */
-export const orchestratorSessionLine = (agent: string): string =>
-	`This is an orchestrator session of Agent ${agent}: it holds one piece of the Operator's work with several parts together, its Task, and does nothing else. It starts the parts and acts on each result, and it changes no file itself: work of this Agent, a change or research, goes to a worker session (kalfa agents worker), and that of another one is a request to it (kalfa agents request new). Do not wait in a turn: each result and each answer comes as a prompt of its own. Its Task lists the parts with their state (kalfa planner task show --handoff). Ask the Operator in this session for what needs them. When the parts have ended, test the whole against the Done when line, then close the Task (kalfa planner task close): the close reports to the session that started this one, and this session closes once your turn has ended. The orchestrator skill says how.`;
+export const orchestratorSessionLine = (agent: string, mode?: WorkMode): string =>
+	`This is an orchestrator session of Agent ${agent}: it holds one piece of the Operator's work with several parts together, its Task, and does nothing else. It starts the parts and acts on each result, and it changes no file itself: work of this Agent, a change or research, goes to a worker session (kalfa agents worker), and that of another one is a request to it (kalfa agents request new). Do not wait in a turn: each result and each answer comes as a prompt of its own. Its Task lists the parts with their state (kalfa planner task show --handoff). ${mode ? '' : 'Ask the Operator in this session for what needs them. '}When the parts have ended, test the whole against the Done when line, then close the Task (kalfa planner task close): the close reports to the session that started this one, and this session closes once your turn has ended. The orchestrator skill says how.`;
 
 /** The lead of the list in a session host with Agents: the list is for the Operator's view, since each thread has its own session. */
 const HOSTED_LEAD = 'Each has its own request session, which booster nudges; work one here only when the Operator asks.';
@@ -83,6 +85,13 @@ function ownTaskShortId({ project, env }: HandlerContext): string | undefined {
 	const task = ownTaskId(project.root, env);
 	const record = task && lineRecord({ repo: project.root, task }, env);
 	return record && (role || record.header.status === 'open') ? taskShortId(taskProject(project.root, env), record.id) : undefined;
+}
+
+/** The mode of the open Task that this session does; a record that cannot be read says none. */
+function modeOfOwnTask({ project, env }: HandlerContext): WorkMode | undefined {
+	const id = project && ownTaskId(project.root, env);
+	const header = id ? lineRecord({ repo: project.root, task: id }, env)?.header : undefined;
+	return header?.status === 'open' ? header.mode : undefined;
 }
 
 function requestSessionShortId(thread: Thread, env: NodeJS.ProcessEnv): string {
@@ -132,9 +141,12 @@ function agentStart(context: HandlerContext, hostOf: HostOf): HandlerResult | un
 	const { agent, place } = sessionContext(context.env, context.project);
 	if (isConversation(context.env)) return conversationStart(context, place);
 	if (!agent) return undefined;
-	if (agent.role === 'worker') return namedTask(context.env) ? { context: NAMED_WORKER_LINE } : undefined;
 	const name = agent.agent.name;
-	if (agent.role === 'orchestrator') return { context: orchestratorSessionLine(name) };
+	if (agent.role === 'worker' || agent.role === 'orchestrator') {
+		const mode = modeOfOwnTask(context);
+		const lines = [...(agent.role === 'orchestrator' ? [orchestratorSessionLine(name, mode)] : namedTask(context.env) ? [NAMED_WORKER_LINE] : []), ...autonomousLines(mode, agent.role)];
+		return lines.length ? { context: lines.join('\n') } : undefined;
+	}
 	const scan = scanThreads(place.reads);
 	// The other home can have an Agent of the same name; its threads are not this one's.
 	const own = scan.threads.filter((thread) => thread.home === agent.agent.home);

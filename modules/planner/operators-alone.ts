@@ -21,7 +21,7 @@ const FILE_HINT = 'A text that only names it goes in a file (Write tool), not on
 /** Why an agent may not run the command line; none when it may. */
 export function refusedToAgent(command: string): string | undefined {
 	if (APPLY.test(command)) return `kalfa planner refused: kalfa planner note apply is for booster, which writes with it what the Operator did. Use kalfa planner note add and change. ${FILE_HINT}`;
-	if (OPERATOR.test(command)) return `kalfa planner refused: --operator is the Operator's alone: it sets a Note ready, changes their words or what they gave it, and moves it between this machine and the Shared home. Tell the Operator the id of the Note and what to do with it. ${FILE_HINT}`;
+	if (OPERATOR.test(command)) return `kalfa planner refused: --operator is the Operator's alone: it sets a Note ready or autonomous, changes their words or what they gave it, and moves it between this machine and the Shared home. Tell the Operator the id of the Note and what to do with it. ${FILE_HINT}`;
 	return undefined;
 }
 
