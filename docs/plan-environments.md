@@ -218,18 +218,20 @@ On 2026-12-29, on a copy of kalfa 3c2d1a4 and with pi 1.12.0 and a scripted mode
 
 **Done when:** a week of work on Castro ran on kalfa, with Castro's own task, idea and lesson tools off there.
 
-- [ ] Castro raises the events, loads the resources and draws from the data, wherever kalfa is on.
+- [x] Castro raises the events, loads the resources and draws from the data, wherever kalfa is on.
+- [ ] The week of work.
 
 ## 6. The first start
 
 **Done when:** a clean Mac gets from the installer to a first session with the chosen Modules, and the tasks, ideas and lessons of an existing one are in kalfa after a dry run.
 
-- [ ] The question, the picker and `/kalfa`, the move of what is there, and the end of Castro's own versions.
+- [x] The question, the picker and `/kalfa`, the move of what is there, and the end of Castro's own versions.
+- [ ] The clean Mac, once there is a release.
 
 ## 7. Hosts
 
 **Done when:** a session in Casterm gives work to a worker in Castro and gets its result.
 
 - [x] The five verbs, with booster behind them as it was.
-- [ ] Casterm answers them. Castro's Phase 7 is built on it.
+- [x] Casterm answers them. Castro's Phase 7 is built on it.
 - [ ] Herdr as a host: until then it stays a Module.
