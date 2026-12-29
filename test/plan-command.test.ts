@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { main } from '../src/cli/main.ts';
-import { captureIo, tempRepo } from './helpers.ts';
+import { captureIo, gitRepo, tempDir, tempRepo } from './helpers.ts';
 
 const plan = (title: string, status: string, body: string) => `---\ntitle: ${title}\ntype: plan\nstatus: ${status}\n---\n${body}`;
 
@@ -71,6 +74,51 @@ test('plan check gives the notes beside a fault too, which alone makes it fail',
 	assert.equal(code, 1);
 	assert.match(stderr, /^p\.md: line 6: .* no finish line/);
 	assert.match(stdout, /^note: p\.md: 8 open steps/);
+});
+
+const STEPS = '**Done when:** it runs.\n\n- [ ] step\n';
+const dated = (created: string, body = STEPS, status = 'active', extra = '') => plan('P', status, body).replace('type: plan\n', `type: plan\ncreated: ${created}\n${extra}`);
+const notesOn = async (page: string) => (await run(tempRepo({ 'kalfa.yaml': "schema: 1\nplans: ['*.md']\n", 'p.md': page }), 'check')).stdout.match(/^note: .*$/gm) ?? [];
+
+test('plan check names an open Plan without statements as a note, and passes', async () => {
+	const { code, stdout, stderr } = await run(tempRepo({ 'kalfa.yaml': "schema: 1\nplans: ['*.md']\n", 'p.md': dated('2026-12-25') }), 'check');
+	assert.deepEqual([code, stderr], [0, '']);
+	const [note, end] = stdout.split('\n');
+	assert.match(note!, /^note: p\.md: no statements; the skill design-by-kind .* a screen alone, for a direction before its trial, or for small work can correctly have none: .*`statements: "none — <reason>"`/);
+	assert.equal(end, '1 Plan(s), 1 open step(s): no problems');
+});
+
+test('plan check has no note for a Plan with statements, one that says why it has none, an older one and one that is over', async () => {
+	assert.deepEqual(await notesOn(dated('2026-12-26', `## The statements\n\n- 1.1 An action.\n\n## Steps\n\n${STEPS}`)), []);
+	assert.deepEqual(await notesOn(dated('2026-12-26', STEPS, 'active', 'statements: "none — small work: one flag"\n')), []);
+	assert.deepEqual(await notesOn(dated('2026-12-24')), []);
+	assert.deepEqual(await notesOn(dated('2026-12-26', '- [x] all\n', 'done')), []);
+});
+
+test('plan check keeps the note for a "none" without a reason and for a word that is in no heading of the statements', async () => {
+	assert.equal((await notesOn(dated('2026-12-26', STEPS, 'active', 'statements: none\n'))).length, 1);
+	assert.equal((await notesOn(dated('2026-12-26', `## Problem statement\n\nThe statements come later.\n\n${STEPS}`))).length, 1);
+});
+
+test('a Plan without created: has the day of its first commit, through a rename; a shallow clone gives no note', async () => {
+	const root = gitRepo({ 'kalfa.yaml': "schema: 1\nplans: ['*.md']\n", 'old.md': plan('Old', 'active', `${words(80)}\n\n${STEPS}`) });
+	const commit = (day: string) => {
+		execFileSync('git', ['add', '--', '.'], { cwd: root });
+		execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'x', '--date', `${day}T12:00:00`], { cwd: root });
+	};
+	const named = async (at: string) => (await run(at, 'check')).stdout.match(/(?<=^note: )\S+(?=: no statements)/gm) ?? [];
+	assert.deepEqual(await named(root), ['old.md']);
+	commit('2026-12-20');
+	assert.deepEqual(await named(root), []);
+	renameSync(join(root, 'old.md'), join(root, 'moved.md'));
+	writeFileSync(join(root, 'new.md'), plan('New', 'proposed', STEPS));
+	commit('2026-12-27');
+	assert.deepEqual(await named(root), ['new.md']);
+	const shallow = join(tempDir(), 'clone');
+	execFileSync('git', ['clone', '-q', '--depth', '1', `file://${root}`, shallow]);
+	assert.deepEqual(await named(shallow), []);
+	writeFileSync(join(shallow, 'new.md'), dated('2026-12-27'));
+	assert.deepEqual(await named(shallow), ['new.md']);
 });
 
 test('without plans: globs the command says where to list them', async () => {

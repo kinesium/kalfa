@@ -21,7 +21,8 @@ A read-only summary. It changes nothing: no `task start`, `task close`,
      that brings a deferred one back. In a home from before the Notes it shows
      booster's cards and the deferred items in the same form.
    - `kalfa planner plan check` — Plan parts without a **Done when:** line, and other faults.
-     A line that starts with `note:` is no fault: it names a Plan that is too long to read.
+     A line that starts with `note:` is no fault: it names a Plan that is too long to read
+     or that has no statements.
 3. For each open Task, run `kalfa planner task show --task <id>`. Take:
    - `done-when` and `plan` from the front matter,
    - the **Next:** of the LAST Section only. If there is no Section, say
@@ -64,7 +65,8 @@ A read-only summary. It changes nothing: no `task start`, `task close`,
 - A section with nothing in it is one line: "Proposed Plans: none."
 - If `kalfa planner plan check` finds no fault, write "Plan check: no faults."
   Its notes go into one more line with the paths, such as "Too long to read:
-  docs/plans/billing-move-to-a-new-provider.md."
+  docs/plans/billing-move-to-a-new-provider.md. No statements:
+  docs/plans/exports-csv-for-every-report.md."
 - A Task whose Next step waits for the Operator comes first, and its first
   line starts with **Waits for you:**. Other Tasks show "Next:" in that place.
 - A Task's Next step can be out of date (for example, a PR it waits for is

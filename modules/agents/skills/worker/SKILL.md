@@ -180,6 +180,9 @@ with `kalfa planner task close` when its Done when holds or cannot hold. The clo
 reports the result; do the Cleanup in the same turn, then end it. A worker
 starts no workers.
 
+When the Task is a design or a Plan, or its work is of the kind Screen, Structure
+or Direction, load the skill `design-by-kind` first, where there is one.
+
 Never stand still in a turn for CI. Start the wait as a background command whose
 end wakes the session (the skill `wait-for-ci`, where there is one), go on with
 the Task, and end the turn when nothing else is left. The Task stays open until
