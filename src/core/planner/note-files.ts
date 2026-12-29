@@ -19,6 +19,9 @@ export interface Kept<T extends Note | Topic> {
 	path: string;
 }
 
+/** The project that a Note or a topic is of, by its folder or by its file; none for one of no project. */
+export const projectOf = ({ value, place }: Pick<Kept<Note | Topic>, 'value' | 'place'>): string | undefined => place.key ?? value.key;
+
 export interface NoteScan {
 	notes: Kept<Note>[];
 	topics: Kept<Topic>[];

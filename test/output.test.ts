@@ -105,6 +105,7 @@ const LINES: Record<string, readonly string[]> = {
 	'rules list': [],
 	'agents list': [],
 	'agents add': ['github.com/someone/shop', '--dry-run'],
+	'agents change': ['no-such', '--autonomous', 'open'],
 	'agents remove': ['no-such'],
 	'agents continue': [],
 	'agents request list': ['--all'],

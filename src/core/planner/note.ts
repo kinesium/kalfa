@@ -15,6 +15,7 @@ import { KalfaError } from '../errors.ts';
 import { isProjectKey } from '../memory/home.ts';
 import { NOTE_SCHEMA } from '../memory/home-raise.ts';
 import { oneLine } from '../one-line.ts';
+import { AUTONOMOUS } from '../work-mode.ts';
 import { workKind } from '../work-kind.ts';
 
 export const NOTE_STATES = ['inbox', 'deferred', 'ready', 'done', 'dropped'] as const;
@@ -72,6 +73,12 @@ const noteSchema = z
 		/** The project it is of, only where its folder does not say it. */
 		key: projectKeyField.optional(),
 		state: z.enum(NOTE_STATES),
+		/**
+		 * The Operator's yes to work with no question; a Note without it is guided. The machine where they gave it is the
+		 * one that starts the work. `changed` is when the mark was given or the text of the Note changed last, for the
+		 * time in which the Operator can take it back.
+		 */
+		mode: z.strictObject({ is: z.literal(AUTONOMOUS), at: noteTime, machine: machine.optional(), changed: noteTime }).optional(),
 		title: line.optional(),
 		/** The Operator's own words, the newest first: never an agent's to write. */
 		words: z.array(z.strictObject({ text, written: noteTime })).min(1).optional(),
@@ -94,7 +101,8 @@ const noteSchema = z
 		booster: boosterBlock.optional(),
 	})
 	.refine((note) => isClosed(note.state) === (note.closed !== undefined), { path: ['closed'], message: 'a Note that is done or dropped says when, and only such a one' })
-	.refine((note) => note.state !== 'ready' || note.ready !== undefined, { path: ['ready'], message: 'a ready Note says since when' });
+	.refine((note) => note.state !== 'ready' || note.ready !== undefined, { path: ['ready'], message: 'a ready Note says since when' })
+	.refine(({ state, mode }) => mode === undefined || state === 'inbox' || isClosed(state), { path: ['mode'], message: 'only a Note in the inbox, or one that was closed, is autonomous' });
 
 export type Note = z.infer<typeof noteSchema>;
 export type Words = NonNullable<Note['words']>;

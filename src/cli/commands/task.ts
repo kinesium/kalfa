@@ -2,7 +2,7 @@
 // these commands, so the record stays valid and the Core events are raised on
 // every harness.
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import type { Adapter } from '../../adapters/adapter.ts';
 import { localDay } from '../../core/active-days.ts';
 import { KalfaError } from '../../core/errors.ts';
@@ -16,7 +16,7 @@ import type { ModuleDefinition } from '../../core/modules.ts';
 import { isConversation, ROLE_ENV } from '../../core/session-env.ts';
 import { markWork, movedFrom, ownTaskId } from '../../core/own-task.ts';
 import type { Project } from '../../core/project.ts';
-import { checkDoneWhen, closeParts, LISTED_MAX, type Section, sectionParts, type TaskRecord, taskIdOf, type WorkPart } from '../../core/task-record.ts';
+import { checkDoneWhen, checkEnd, closeParts, LISTED_MAX, type Section, sectionParts, type TaskEnd, type TaskRecord, taskIdOf, type WorkPart } from '../../core/task-record.ts';
 import type { NameThreadSessions } from '../../core/task-migration.ts';
 import { loadSettings } from '../../core/settings.ts';
 import { findTask } from '../../core/task-arrival.ts';
@@ -25,7 +25,8 @@ import { taskShortId } from '../../core/short-id.ts';
 import { changeRecord, scanRecords, taskProject } from '../../core/task-store.ts';
 import { handoffOf, partsOf } from '../../modules/parts.ts';
 import type { WorkKind } from '../../core/work-kind.ts';
-import { type Command, type CommandGroup, commandGroup, parseCommandArgs, type Run, UsageError } from '../command.ts';
+import { STOP_REASONS, type WorkMode } from '../../core/work-mode.ts';
+import { choiceOf, type Command, type CommandGroup, commandGroup, parseCommandArgs, type Run, UsageError } from '../command.ts';
 import type { Io } from '../io.ts';
 import { jsonOption, printJson, taskDetailJson, taskJson } from '../json.ts';
 import { requireProject } from '../project.ts';
@@ -74,11 +75,32 @@ function requirePlan(project: Project, path: string): void {
 	if (!parsePlan(readFileSync(file, 'utf8'), path)) throw new KalfaError(`--plan: '${path}' is not a Plan (no \`type: plan\` frontmatter)`);
 }
 
+const ENDS = ['design', 'stopped'] as const;
+const endOptions = { end: { type: 'string' }, page: { type: 'string' }, reason: { type: 'string' } } as const;
+
+/** How an autonomous Task ended, by the options of its close; the page of a design must be there. */
+function endOf(project: Project, values: { end?: string; page?: string; reason?: string }): TaskEnd | undefined {
+	const is = choiceOf('end', values.end, ENDS);
+	const reason = choiceOf('reason', values.reason, STOP_REASONS);
+	if (values.page !== undefined && is !== 'design') throw new UsageError('--page is the page of a design: give it with --end design');
+	if (reason && is !== 'stopped') throw new UsageError('--reason says why the Task stopped: give it with --end stopped');
+	if (is === 'stopped') {
+		if (!reason) throw new UsageError(`give --reason with --end stopped: ${STOP_REASONS.join(', ')}`);
+		return { is, for: reason };
+	}
+	if (is !== 'design') return undefined;
+	if (values.page === undefined) return { is };
+	const page = relative(project.root, resolve(project.root, values.page));
+	if (!page || page.startsWith('..') || !existsSync(join(project.root, page))) throw new KalfaError(`--page: no file '${values.page}' (give the path from the repository root)`);
+	return { is, page };
+}
+
 /** What a new Task starts with. */
 export interface NewTask {
 	goal: string;
 	doneWhen: string;
 	kind?: WorkKind;
+	mode?: WorkMode;
 	plan?: string;
 	thread?: string;
 	starter?: HostSession;
@@ -97,7 +119,7 @@ export function startTask(project: Project, id: string, task: NewTask, env: Node
 		if (existing) throw new KalfaError(`Task '${id}' already exists (${existing.header.status}); name another with --task <id>`);
 		return {
 			id,
-			header: { schema: 1, goal: task.goal, branch, plan: task.plan, 'done-when': task.doneWhen, kind: task.kind, thread: task.thread, starter: task.starter, parts: task.parts, status: 'open', started: localDay(now), 'started-at': now.toISOString() },
+			header: { schema: 1, goal: task.goal, branch, plan: task.plan, 'done-when': task.doneWhen, kind: task.kind, mode: task.mode, thread: task.thread, starter: task.starter, parts: task.parts, status: 'open', started: localDay(now), 'started-at': now.toISOString() },
 			sections: [],
 		};
 	});
@@ -127,16 +149,18 @@ export function taskCommand(adapters: ReadonlyMap<string, Adapter>, registry: Re
 		},
 		async close(args, io) {
 			// --wait made the Reset wait for the Operator until 2026-12-11; it still parses for sessions started before then.
-			const { values } = parseCommandArgs(args, { ...taskOption, wait: { type: 'boolean' } });
+			const { values } = parseCommandArgs(args, { ...taskOption, ...endOptions, wait: { type: 'boolean' } });
 			const project = requireProject(io);
-			const { id } = await openRecord(project, taskId(project, values.task, io.env), io.env, homeSyncOf);
+			const end = endOf(project, values);
+			const { id, header } = await openRecord(project, taskId(project, values.task, io.env), io.env, homeSyncOf);
 			const text = await io.stdin();
-			const close = text.trim() ? closeParts(text, project.file?.modules ?? []) : undefined;
+			const close = text.trim() ? closeParts(text, project.file?.modules ?? [], header) : undefined;
 			const now = new Date();
 			const { path } = changeRecord(project.root, id, io.env, 'close', (current) => {
 				const record = requireOpen(current, id);
 				checkDoneWhen(record.header, close);
-				return { ...record, header: { ...record.header, status: 'closed', closed: localDay(now), 'closed-at': now.toISOString() }, close };
+				checkEnd(record.header, close, end);
+				return { ...record, header: { ...record.header, end, status: 'closed', closed: localDay(now), 'closed-at': now.toISOString() }, close };
 			});
 			io.out(`Task ${id} closed: ${path}`);
 			markWork(io.env, project.root, id);
@@ -194,7 +218,7 @@ export function taskCommand(adapters: ReadonlyMap<string, Adapter>, registry: Re
 			{ name: 'list', audience: 'person', summary: 'The Tasks of this repository', usage: '[--json]', run: subcommands.list },
 			{ name: 'show', audience: 'person', summary: 'One Task, with its Sections', usage: '[--handoff | --json] [--task <id>]', run: subcommands.show },
 			{ name: 'start', audience: 'agent', summary: 'Start a Task on this branch', usage: '"<goal>" --done-when "<finish line>" [--plan <path>] [--task <id>]', run: subcommands.start },
-			{ name: 'close', audience: 'agent', summary: 'Close a Task, with its result', usage: '[--task <id>]   (closing parts on stdin; **Done when:** holds — <proof> | not met — <why>)', run: subcommands.close },
+			{ name: 'close', audience: 'agent', summary: 'Close a Task, with its result', usage: ['[--task <id>]   (closing parts on stdin; **Done when:** holds — <proof> | not met — <why>)', '[--end design [--page <path>] | --end stopped --reason <reason>] [--task <id>]'], about: `Only an autonomous Task has an end that is not done, for one of these reasons: ${STOP_REASONS.join(', ')}. Its close also has **Decisions:**, one "- <decision> Alternative: <other>" each or none, and when it holds **See:** and **Undo:**.`, run: subcommands.close },
 			{ name: 'reconciled', audience: 'agent', summary: 'Note that the Cleanup of a closed Task is done', usage: '[--task <id>]   (after the Cleanup of a closed Task)', run: subcommands.reconciled },
 			{ name: 'migrate', audience: 'agent', summary: 'Move the Task Records into the Memory home', usage: '[--back] [--dry-run]   (the records that are still in .kalfa/ go to the Memory home, with a backup; --back takes them out again)', run: subcommands.migrate },
 		],

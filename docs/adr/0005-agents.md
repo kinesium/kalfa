@@ -538,3 +538,56 @@ conversation can have several threads, so it would have one for each. Its name i
 the session host and `from.session` name it. The id of the asker's side is still
 in the JSON of a thread, where `kalfa agents find` leads from it to the
 conversation.
+
+## Amendment 2026-12-29: autonomous work
+
+Every piece of work so far is guided: the session asks the Operator where a choice
+is theirs, and the Task closes on their word. For small work with a clear goal the
+questions cost more than they bring. So the Operator can give the yes beforehand:
+they mark the Note of the work as autonomous ([ADR
+0006](0006-planner-and-the-note.md)), the session asks nothing, and they read a
+brief at the end.
+
+**The Operator opens each repository to it** (`kalfa agents change <name>
+--autonomous open`). The key `autonomous` of the Agent in the registry says so, and
+a repository without it is closed. A setting of booster was rejected as the place,
+because every machine and every command that starts work has to see the same answer.
+The command is the Operator's, as `agents add` and `agents remove` are.
+
+**The work starts from the marked Note and from nothing else.** `kalfa agents
+worker --note <id>` and `kalfa agents orchestrator --note <id>` take the goal, the
+Done when, the kind and the mode from it. An option `--mode` beside a goal was
+rejected, since an agent would then give the Operator's yes in its own words. The
+same step ties the Note to the Task, under the lock of its home, so a Note never
+starts two. The start is refused without the mark, in a closed repository, on
+another machine than that of the mark, for a Note that has a Task, and for one that
+lacks its goal, Done when or kind. A mark or a text that changed while the worktree
+was made starts nothing either. When the session host refuses the session, the same
+command goes on with the Task that the Note names by then. The workers of an
+autonomous orchestrator have its mode with no option, while a request to another
+Agent does not carry it: the Operator said yes to work in their own repository.
+
+**Such a Task has three ends.** It is done when its Done when holds. It ends at a
+design (`--end design`) when the work is of a kind whose form the Operator decides:
+the design is ready and nothing is built. Or it stopped (`--end stopped --reason
+…`), for one of seven reasons: payment, infrastructure, install, secret, data-loss,
+unclear-goal and failed. The first five are the steps that need the Operator in
+guided work too, so the mode takes no protection away. The list is closed, because
+each further reason would be a question in another form.
+
+**The close is the brief, and kalfa refuses one with a gap.** It says what changed,
+each decision with its alternative, how to see the result, the proof, and how to
+undo it. The decisions stand in place of the questions that were not asked, so an
+item without an alternative is refused, and work with no decision says "none". A
+design or a stop has the reason in place of the proof. The parts See and Undo and
+the option `--end` exist only here, and a guided Task closes as before.
+
+The skills and the rules are written for guided work and tell a session to ask. The
+first prompt of an autonomous Task therefore names the words of them that do not
+hold, and each start of its session says them again, since a compaction takes the
+prompt away. Every other rule holds, and one that wants a yes before a step is a
+reason to stop. A Task that ends at a design writes no second Note for the step that
+waits, because its own card is the place for that yes.
+
+Two things are left for later: the same Note that goes on after a design or a stop,
+and a Note that becomes guided while its Task is at work.

@@ -3,16 +3,18 @@
 // and the deferred items become Notes, and only their move (`kalfa planner note
 // migrate`) does that to a home that has some. So the first write of a newer
 // kalfa raises a home only where nothing is in the old form. It raises a home to
-// 8 only with the first file that names a kind of work, since an older kalfa
-// takes in nothing of a home with a number that it does not know. Another machine
+// 8 only with the first file that names a kind of work, and to 9 only with the
+// first one that says something of autonomous work, since an older kalfa takes in
+// nothing of a home with a number that it does not know. Another machine
 // that shares the home holds nothing up: one with an older kalfa keeps its last
 // state, works on there, and joins when it is upgraded.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
+import { parse } from 'yaml';
 import { KalfaError } from '../errors.ts';
 import { filesBelow } from '../files-below.ts';
-import { BEFORE_NOTES, homeFormat, KINDS_FORMAT, NOTES_FORMAT, parseKnown } from './home-format.ts';
+import { BEFORE_NOTES, homeFormat, KINDS_FORMAT, MODES_FORMAT, NOTES_FORMAT, parseKnown } from './home-format.ts';
 
 /** The refs of the machines in a home, as they were at the last fetch; the sync brings them (modules/sync/machines.ts). */
 export const KNOWN_MACHINES = 'refs/remotes/kalfa/machines/';
@@ -21,6 +23,9 @@ export const FORMAT_FILE = 'format.yaml';
 
 /** The first `schema` of the file of a Note and of a topic; a card and a topic of booster have an older one. */
 export const NOTE_SCHEMA = 2;
+
+/** The file of the Agent registry in a home (src/core/agents.ts). */
+export const REGISTRY_FILE = 'agents.yaml';
 
 /** Whether a file of a folder for notes is in the form from before the Note. What cannot be read counts as one, since nobody can say what would be lost. */
 export function isOldNote(text: string): boolean {
@@ -77,24 +82,40 @@ function bringsOld({ path, read }: Brought): boolean {
 	return holds !== undefined && isOldIn({ dir: dirname(path), holds }, path, read);
 }
 
-/** Whether a Note names its kind of work, or that the Operator gave it. */
-function hasNoteKind(text: string): boolean {
-	if (isOldNote(text)) return false;
-	const { kind, yours } = JSON.parse(text) as { kind?: unknown; yours?: unknown };
-	return kind !== undefined || (Array.isArray(yours) && yours.includes('kind'));
+/** The number that a Note needs: by its mode, and by its kind of work or that the Operator gave it. */
+function noteNeeds(text: string): number {
+	if (isOldNote(text)) return NOTES_FORMAT;
+	const { kind, mode, yours } = JSON.parse(text) as { kind?: unknown; mode?: unknown; yours?: unknown };
+	if (mode !== undefined) return MODES_FORMAT;
+	return kind !== undefined || (Array.isArray(yours) && yours.includes('kind')) ? KINDS_FORMAT : NOTES_FORMAT;
 }
 
-/** Whether the header of a Task Record names its kind of work. */
-const hasTaskKind = (text: string): boolean => /^kind:/m.test(/^---\r?\n([\s\S]*?)\n---/.exec(text)?.[1] ?? '');
+/** The number that a Task Record needs, by the fields of its header. */
+function taskNeeds(text: string): number {
+	const header = /^---\r?\n([\s\S]*?)\n---/.exec(text)?.[1] ?? '';
+	if (/^(?:mode|end):/m.test(header)) return MODES_FORMAT;
+	return /^kind:/m.test(header) ? KINDS_FORMAT : NOTES_FORMAT;
+}
 
-function bringsKind({ path, read }: Brought): boolean {
+/** The number that the Agent registry needs. One that cannot be read says nothing: whoever writes it checks it first. */
+function registryNeeds(text: string): number {
+	try {
+		const { agents } = parse(text) as { agents?: Record<string, object | null> };
+		return Object.values(agents ?? {}).some((agent) => agent !== null && 'autonomous' in agent) ? MODES_FORMAT : NOTES_FORMAT;
+	} catch {
+		return NOTES_FORMAT;
+	}
+}
+
+function neededFor({ path, read }: Brought): number {
+	if (path === REGISTRY_FILE) return registryNeeds(read());
 	const folder = folderOf(path);
-	if (folder === 'notes') return path.endsWith('.json') && hasNoteKind(read());
-	return folder === 'tasks' && path.endsWith('.md') && hasTaskKind(read());
+	if (folder === 'notes' && path.endsWith('.json')) return noteNeeds(read());
+	return folder === 'tasks' && path.endsWith('.md') ? taskNeeds(read()) : NOTES_FORMAT;
 }
 
 /** The lowest number of a home with Notes in which these files can be read. */
-export const neededBy = (files: readonly Brought[]): number => (files.some(bringsKind) ? KINDS_FORMAT : NOTES_FORMAT);
+export const neededBy = (files: readonly Brought[]): number => Math.max(NOTES_FORMAT, ...files.map(neededFor));
 
 const git = (home: string, ...args: string[]) => spawnSync('git', args, { cwd: home, encoding: 'utf8' });
 
@@ -123,10 +144,11 @@ export function isHeld(home: string, folders: readonly WorkFolder[], brings: rea
 	return (homeFormat(home) ?? 0) < NOTES_FORMAT && (folders.some(holdsOld) || brings.some(bringsOld));
 }
 
-/** The number that a write gives a home, when the home has a lower one. Refused for a kind of work in a home that its old cards hold at a number without it. */
+/** The number that a write gives a home, when the home has a lower one. Refused for a kind of work, and for what is said of autonomous work, in a home that its old cards hold at a number without them. */
 export function raisedTo(home: string, folders: readonly WorkFolder[], brings: readonly Brought[]): number {
 	const needed = neededBy(brings);
 	if (!isHeld(home, folders, brings)) return needed;
-	if (needed > NOTES_FORMAT) throw new KalfaError(`${home} takes no kind of work yet: its cards and deferred items are in the form from before the Notes, which only their move ends (kalfa planner note migrate); leave the kind out until then`);
+	const [what, out] = needed >= MODES_FORMAT ? ['no autonomous work', 'leave the mode out'] : ['no kind of work', 'leave the kind out'];
+	if (needed > NOTES_FORMAT) throw new KalfaError(`${home} takes ${what} yet: its cards and deferred items are in the form from before the Notes, which only their move ends (kalfa planner note migrate); ${out} until then`);
 	return BEFORE_NOTES;
 }

@@ -5,6 +5,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, write
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { deferCommand } from '../modules/planner/command.ts';
+import { registryPath } from '../src/core/agents.ts';
 import { commitHome } from '../src/core/memory/home.ts';
 import { formatFile, formatPath, homeFormat } from '../src/core/memory/home-format.ts';
 import { KNOWN_MACHINES } from '../src/core/memory/home-raise.ts';
@@ -126,6 +127,26 @@ test('a kind of work goes back beside the old form, and the next move has it and
 	assert.deepEqual(await kinds(), before);
 	await ok(world, '--yes');
 	assert.deepEqual([homeFormat(home), await kinds()], [8, before]);
+});
+
+test('a mark goes back beside the old form too, and counts again only while the card says the same', async () => {
+	const world = unmoved();
+	const { home, apply, json, outside } = world;
+	await ok(world, '--yes');
+	const get = async () => (await json(outside, ['show', 'ee05'])).note;
+	await apply([{ add: { id: 'ee05', key: KEY, words: [{ text: 'Marked' }] } }]);
+	commitHome(home, { write: [{ path: registryPath(home), text: `schema: 1\nagents:\n  shop:\n    store: ${KEY}\n    autonomous: true\n` }] }, 'the registry');
+	await apply([{ change: 'ee05', base: (await get()).version, set: { mode: 'autonomous' } }]);
+	const { mode } = await get();
+	assert.equal(mode!.is, 'autonomous');
+	await ok(world, '--back');
+	assert.deepEqual((await get()).mode, mode);
+	await ok(world, '--yes');
+	assert.deepEqual([homeFormat(home), (await get()).mode], [9, mode]);
+	await ok(world, '--back');
+	const path = join(home, at('notes/ee05.json'));
+	writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), column: 'ready', approved: NINE, readyOn: 'laptop' }));
+	assert.equal((await get()).mode, undefined);
 });
 
 test('changed and new Notes go back in the old form, go on there, and the next move has all of them again', async () => {

@@ -18,20 +18,19 @@ import { isOrchestrator, type NamedTask, namedTask } from '../../src/core/own-ta
 import { samePath } from '../../src/core/same-path.ts';
 import type { WorkPart } from '../../src/core/task-record.ts';
 import { changeRecord } from '../../src/core/task-store.ts';
-import type { WorkKind } from '../../src/core/work-kind.ts';
 import { type NamedOrder, startNamed } from './named-start.ts';
-import { kindLine, type StartDeps, type Started } from './start.ts';
+import { type StartDeps, type Started, workLines, type WorkWords } from './start.ts';
 
 /** How an orchestrator works. */
 export const ORCHESTRATOR_LINE =
 	"Give each part to a worker (kalfa agents worker, this Agent's repository) or to another Agent (kalfa agents request new), and change no file yourself; the orchestrator skill says how. Record each logical Section with kalfa planner section close. Test the whole against the Done when line, then close the Task with kalfa planner task close when it holds or cannot hold.";
 
 /** The orchestrator's first prompt. */
-export const orchestratorPrompt = (agent: string, starter: HostSession, task: string, kind?: WorkKind): string =>
+export const orchestratorPrompt = (agent: string, starter: HostSession, task: string, words: WorkWords = {}): string =>
 	[
 		`kalfa orchestrator: Agent ${agent} gives this session work with several parts, which the Operator asked for in session ${starter.id}, as Task ${task}.`,
 		`Read the Task: kalfa planner task show --handoff --task ${task}.`,
-		...kindLine(kind),
+		...workLines(words, 'orchestrator'),
 		ORCHESTRATOR_LINE,
 		'The close reports to that session.',
 	].join(' ');
@@ -43,7 +42,7 @@ export const startOrchestrator = (starter: HostSession, agent: Agent, order: Nam
 			role: 'orchestrator',
 			source: { starter },
 			command: 'kalfa agents orchestrator',
-			prompt: (task, workKind) => orchestratorPrompt(agent.name, starter, task, workKind),
+			prompt: (task, words) => orchestratorPrompt(agent.name, starter, task, words),
 			meanwhile: 'Until then this session starts the parts itself, with kalfa agents worker and kalfa agents request new',
 		},
 		agent,
