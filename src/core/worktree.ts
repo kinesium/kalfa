@@ -16,7 +16,14 @@ import { taskIdOf } from './task-record.ts';
 
 export type GitRun = (cwd: string, args: string[]) => string;
 
-export const gitRun: GitRun = (cwd, args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+export const gitRun: GitRun = (cwd, args) => {
+	try {
+		return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }).trim();
+	} catch (error) {
+		const { stderr, message } = error as { stderr?: string; message: string };
+		throw new KalfaError(`git ${args[0]}: ${(stderr?.trim() || message).split('\n', 1)[0]}`);
+	}
+};
 
 const succeeds = (git: GitRun, cwd: string, args: string[]) => {
 	try {
@@ -58,7 +65,8 @@ function baseRef(git: GitRun, main: string, base: string): string {
  * The Task's worktree on `branch`: an existing one is used; else the branch is
  * checked out there when it exists (here or on origin), or made after a fetch
  * from `base` when given, else from origin's default branch (from HEAD when
- * there is no origin). `base` counts only for a new branch.
+ * there is no origin). `base` counts only for a new branch. An origin that does
+ * not answer, as without a network, is what it was at the last fetch.
  */
 export function prepareWorktree(main: string, branch: string, git: GitRun = gitRun, base?: string): Worktree {
 	const path = worktreePath(main, taskIdOf(branch));
@@ -71,17 +79,17 @@ export function prepareWorktree(main: string, branch: string, git: GitRun = gitR
 		return { path, note: `Worktree ${path} (${branch}) exists: using it${unused}` };
 	}
 	const origin = git(main, ['remote']).split('\n').includes('origin');
-	if (origin) git(main, ['fetch', '--quiet', 'origin']);
+	const stale = origin && !succeeds(git, main, ['fetch', '--quiet', 'origin']) ? '; origin did not answer, so what is new there is missing' : '';
 	if (succeeds(git, main, ['show-ref', '--verify', '--quiet', `refs/heads/${branch}`])) {
 		git(main, ['worktree', 'add', '--quiet', path, branch]);
-		return { path, note: `Worktree ${path} on the existing branch ${branch}${unused}` };
+		return { path, note: `Worktree ${path} on the existing branch ${branch}${unused}${stale}` };
 	}
 	if (origin && succeeds(git, main, ['show-ref', '--verify', '--quiet', `refs/remotes/origin/${branch}`])) {
 		git(main, ['worktree', 'add', '--quiet', '--track', '-b', branch, path, `origin/${branch}`]);
-		return { path, note: `Worktree ${path} on ${branch}, tracking origin/${branch}${unused}` };
+		return { path, note: `Worktree ${path} on ${branch}, tracking origin/${branch}${unused}${stale}` };
 	}
 	const from = base ? baseRef(git, main, base) : origin ? remoteDefault(git, main) : 'HEAD';
 	git(main, ['worktree', 'add', '--quiet', '--no-track', '-b', branch, path, from]);
 	const what = base || origin ? from : `HEAD (${currentBranch(main) ?? 'detached'}; no origin)`;
-	return { path, note: `Worktree ${path} on the new branch ${branch} from ${what}` };
+	return { path, note: `Worktree ${path} on the new branch ${branch} from ${what}${stale}` };
 }
