@@ -65,6 +65,9 @@ export interface TaskJson {
 	live?: LiveJson;
 	/** Only in the list: the sessions of this machine that wrote to it last, the newest first, by the name of their host or harness and its id of them. */
 	sessions?: { host: string; id: string; at: string }[];
+	/** Only in the list of every project: the project's key, and its folder on this machine where a session started in it. */
+	project?: string;
+	folder?: string;
 }
 
 /** The live part of a Task: each text as Markdown. */

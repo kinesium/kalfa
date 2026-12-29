@@ -71,6 +71,7 @@ const WRITES: Record<string, Step[][]> = {
 	'planner task step': [[{ args: ['planner', 'task', 'update', '--task', `${LOCAL}-task`], stdin: '**Steps:**\n- [ ] One\n- [ ] Two\n' }, { args: ['planner', 'task', 'step', '1', '--task', `${LOCAL}-task`] }]],
 	'planner task close': [[{ args: ['planner', 'task', 'close', '--task', `${LOCAL}-task`], stdin: '**Done when:** holds — shown\n' }]],
 	'planner task reopen': [[{ args: ['planner', 'task', 'close', '--task', `${LOCAL}-task`], stdin: '**Done when:** holds — shown\n' }, { args: ['planner', 'task', 'reopen', '--task', `${LOCAL}-task`] }]],
+	'planner task remove': [[{ args: ['planner', 'task', 'remove', `${LOCAL}-task`] }]],
 	'planner task reconciled': [[{ args: ['planner', 'task', 'close', '--task', `${LOCAL}-task`], stdin: '**Done when:** holds — shown\n' }, { args: ['planner', 'task', 'reconciled', '--task', `${LOCAL}-task`] }]],
 	'herdr space open': [[{ args: ['herdr', 'space', 'open', '.', 'A goal', '--task', 'feat/space', '--base', 'main', '--done-when', 'it is done'], session: { CLAUDECODE: '1' } }]],
 	'agents add': [[{ args: ['agents', 'add', 'github.com/other/new', '--name', 'new'] }]],

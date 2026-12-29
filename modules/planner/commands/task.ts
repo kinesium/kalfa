@@ -16,24 +16,22 @@ import type { Registry } from '../../../src/core/registry.ts';
 import { isConversation, ROLE_ENV } from '../../../src/core/session-env.ts';
 import { markWork, movedFrom, openTaskOn, ownTaskId } from '../../../src/core/own-task.ts';
 import { loadProject, markFolder, type Project } from '../../../src/core/project.ts';
-import { branchFields, checkDoneWhen, closeParts, LISTED_MAX, type Section, sectionParts, type TaskRecord, taskIdOf, type WorkPart } from '../../../src/core/task-record.ts';
+import { branchFields, checkDoneWhen, closeParts, type Section, sectionParts, type TaskRecord, taskIdOf, type WorkPart } from '../../../src/core/task-record.ts';
 import type { NameThreadSessions } from '../../../src/core/task-migration.ts';
-import { loadSettings } from '../../../src/core/settings.ts';
 import { findTask } from '../../../src/core/task-arrival.ts';
-import { missingBranches } from '../../../src/core/task-branches.ts';
 import { taskShortId } from '../../../src/core/short-id.ts';
-import { changeRecord, readRecord, scanRecords, taskProject } from '../../../src/core/task-store.ts';
+import { changeRecord, readRecord, taskProject } from '../../../src/core/task-store.ts';
 import { slugOf } from '../../../src/core/memory/record.ts';
 import { currentHarness } from '../../../src/cli/current-harness.ts';
-import { sessionsByTask } from '../sessions.ts';
 import { briefOf, partsOf } from '../parts.ts';
 import type { WorkKind } from '../../../src/core/work-kind.ts';
 import { type Command, type CommandGroup, commandGroup, parseCommandArgs, type Run, UsageError } from '../../../src/cli/command.ts';
 import type { Io } from '../../../src/cli/io.ts';
 import { jsonOption, printJson } from '../../../src/cli/json.ts';
-import { taskDetailJson, taskJson } from '../json.ts';
+import { taskDetailJson } from '../json.ts';
 import { requireProject } from '../../../src/cli/project.ts';
 import { raise, report } from '../../../src/cli/raise.ts';
+import { listCommand, removeCommand } from './task-list.ts';
 import { liveCommands } from './task-live.ts';
 import { migrateTasks } from './task-migrate.ts';
 
@@ -110,13 +108,6 @@ export function startTask(project: Project, id: string, task: NewTask, env: Node
 		};
 	});
 	return started.path;
-}
-
-/** What to say of the Tasks whose branch is not here, with the unfinished code that another machine sent of it. */
-async function missingWithCode(records: readonly TaskRecord[], root: string, env: NodeJS.ProcessEnv, homeSyncOf: HomeSyncOf | undefined): Promise<Map<string, string>> {
-	const missing = missingBranches(records, root, env);
-	const code = missing.size ? (await homeSyncOf?.(env, loadSettings(env)))?.view().code : undefined;
-	return code ? missingBranches(records, root, env, code) : missing;
 }
 
 /** The branch that is checked out, when it is one of its own: a Task that starts on the default branch has none yet. */
@@ -206,22 +197,6 @@ export function taskCommand(adapters: ReadonlyMap<string, Adapter>, registry: Re
 			io.out(isBrief ? briefOf(record, project.root, io.env) : `${record.path}\nShort id: ${taskShortId(taskProject(project.root, io.env), record.id)}\n\n${readFileSync(record.path, 'utf8').trimEnd()}`);
 			return 0;
 		},
-		async list(args, io) {
-			const { values } = parseCommandArgs(args, jsonOption);
-			const project = requireProject(io);
-			const { records, problems } = scanRecords(project.root, io.env);
-			const taskKey = taskProject(project.root, io.env);
-			for (const problem of problems) io.err(`kalfa: left out: ${problem}`);
-			if (values.json) {
-				const sessions = sessionsByTask(project.root, io.env);
-				printJson(io, { tasks: records.map((record) => ({ ...taskJson(record, taskKey, movedFrom(record, project.root, io.env)), sessions: sessions.get(record.id) ?? [] })) });
-				return 0;
-			}
-			if (!records.length) io.out('no Task Records');
-			const missing = await missingWithCode(records, project.root, io.env, homeSyncOf);
-			for (const r of records) io.out(`${r.id}  ${taskShortId(taskKey, r.id)}  ${r.header.status}  ${r.sections.length} Section(s)  ${missing.has(r.id) ? `[${missing.get(r.id)}]  ` : ''}${oneLine(r.header.goal, LISTED_MAX)}`);
-			return 0;
-		},
 		migrate: (args, io) => migrateTasks(nameThreads, args, io),
 	} satisfies Record<string, Run>;
 
@@ -229,7 +204,7 @@ export function taskCommand(adapters: ReadonlyMap<string, Adapter>, registry: Re
 		name: 'task',
 		old: 'task',
 		commands: [
-			{ name: 'list', audience: 'person', summary: 'The Tasks of this repository', usage: '[--json]', run: subcommands.list },
+			listCommand(homeSyncOf),
 			{ name: 'show', audience: 'person', summary: 'One Task, with its Sections', usage: '[--brief | --json] [--task <id>]', options: [['--brief', 'what a session has to know to go on with it']], run: subcommands.show },
 			{
 				name: 'start',
@@ -242,6 +217,7 @@ export function taskCommand(adapters: ReadonlyMap<string, Adapter>, registry: Re
 			...liveCommands(homeSyncOf),
 			{ name: 'close', audience: 'agent', summary: 'Close a Task, with its result', usage: '[--task <id>]   (closing parts on stdin; **Done when:** holds — <proof> | not met — <why>)', run: subcommands.close },
 			{ name: 'reconciled', audience: 'agent', summary: 'Note that the Cleanup of a closed Task is done', usage: '[--task <id>]   (after the Cleanup of a closed Task)', run: subcommands.reconciled },
+			removeCommand,
 			{ name: 'migrate', audience: 'agent', summary: 'Move the Task Records into the Memory home', usage: '[--back] [--dry-run]   (the records that are still in .kalfa/ go to the Memory home, with a backup; --back takes them out again)', run: subcommands.migrate },
 		],
 	});

@@ -119,3 +119,19 @@ test('the memory of a repository moves along when its origin does, with its Agen
 	assert.match(readFileSync(registryPath(home), 'utf8'), /store: github\.com\/new\/app\n {2}other:\n {4}store: github\.com\/old\/app-two/);
 	assert.doesNotMatch(await start(), /moved/, 'once');
 });
+
+test('the Tasks of every project are one list for a screen, and one that nobody meant goes away', async () => {
+	const { ok, start, event } = machine();
+	const [one, two] = [repository(), repository()];
+	for (const [n, root] of [one, two].entries()) {
+		git(root, 'remote', 'add', 'origin', `git@github.com:o/app-${n}.git`);
+		await event(root, { event: 'session.start', source: 'startup' });
+		await start(root, `Work ${n}`);
+	}
+	await ok(one, 'planner task close --task work-0', { stdin: '**Done when:** holds — so\n' });
+	const all = async (...more: string[]) => JSON.parse(await ok(one, ['planner', 'task', 'list', '--all', '--json', ...more])).tasks.map(({ project, folder, id }: Record<string, string>) => [project, folder, id]);
+	assert.deepEqual(await all(), [['github.com/o/app-0', one, 'work-0'], ['github.com/o/app-1', two, 'work-1']]);
+	assert.deepEqual(await all('--open'), [['github.com/o/app-1', two, 'work-1']]);
+	await ok(two, 'planner task remove work-1');
+	assert.deepEqual(await all('--open'), []);
+});
