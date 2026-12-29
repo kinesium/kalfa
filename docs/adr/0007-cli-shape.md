@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted, amended by ADR 0008
 date: 2026-12-18
 ---
 
@@ -157,3 +157,9 @@ Module off.
 
 With `--json` each of the four gives one document, the same for `--dry-run` and for
 the change, and a refusal is a document too, with a reason that a program can read.
+
+## Amendment (2026-12-29)
+
+[ADR 0008](0008-environments-and-modules.md) ends `modules-off` and the default Modules of 2026-12-22: the machine settings list the Modules that are on, and nothing else decides it.
+A Module from outside kalfa has a branch of the tree too.
+`kalfa setup event` and `kalfa setup resources` answer a harness of the contract; their documents have `protocol` and not `schema`, and are in [contract.md](../contract.md).

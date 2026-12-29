@@ -96,7 +96,7 @@ test('a folder outside git is a project from its first Task on, and the folders 
 	const folder = tempDir();
 	mkdirSync(join(folder, 'photos'));
 	assert.match((await run(folder, 'planner task list')).err, /not in a git repository/);
-	assert.deepEqual((await event(folder, { event: 'session.start', source: 'startup' })).context, []);
+	assert.match((await event(folder, { event: 'session.start', source: 'startup' })).context.join(), /^Tasks \(kalfa planner\): start one/);
 	await start(folder, 'Sort the photos');
 	assert.equal((await shown(join(folder, 'photos'))).goal, 'Sort the photos');
 	assert.match((await event(folder, { event: 'session.start', source: 'startup' })).context.join(), /Sort the photos/);

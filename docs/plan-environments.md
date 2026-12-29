@@ -2,13 +2,13 @@
 title: "kalfa in any environment: one contract, Modules anyone can write, and Castro as its first harness"
 description: "kalfa becomes the agent workflow of any harness and any session host through one versioned contract, every Module can be turned on, off or written outside kalfa, and Castro gives up its own tasks, ideas and lessons for kalfa's."
 type: plan
-status: proposed
+status: active
 topics: [agents, tooling]
 ---
 
 kalfa and Castro each have tasks, notes, memory and handoffs.
 This Plan puts the workflow in kalfa alone, for every harness, and leaves Castro what only a harness can do.
-Nothing here is decided: parts 2, 3 and 4 change ADR 0001, 0003 and 0006, so they need a yes from both owners first.
+[ADR 0008](adr/0008-environments-and-modules.md) records what was decided of it on 2026-12-29, and what it changes in the ADRs before it.
 
 ## The boundary
 
@@ -193,25 +193,26 @@ On 2026-12-29, on a copy of kalfa 3c2d1a4 and with pi 1.12.0 and a scripted mode
 
 **Done when:** a Mac without kalfa has it after one command, and an install for one harness leaves every other harness's settings byte for byte as they were.
 
-- [ ] A licence, releases with a file and its provenance, and `kalfa setup install --harness <name>`.
+- [x] `kalfa setup install --harness <name>`, a release with one file and its provenance, and `install.sh`.
+- [ ] A licence, and the first release. Both are the owners' to do.
 
 ## 2. The contract
 
 **Done when:** `kalfa setup check` passes for Claude Code and pi, a push to `main` is refused in both, and booster works unchanged.
 
-- [ ] Events and resources as documents with `protocol: 1`, `can` and `does`, and a small extension for plain pi.
+- [x] Events and resources as documents with `protocol: 1`, `can` and `does`, and a small extension for plain pi.
 
 ## 3. Modules
 
 **Done when:** a Module made with `new` outside kalfa refuses a command in a real session, and each Module kalfa ships can be turned off.
 
-- [ ] One folder per Module, `requires` and `uses`, no Module that is always on, and `new`, `check` and `add`.
+- [x] One folder per Module, `requires` and `uses`, no Module that is always on, and `new`, `check` and `add`.
 
 ## 4. One Task
 
 **Done when:** Castro's 126 tasks turn into Tasks and back with nothing lost, 24 with several branches and 54 with none among them.
 
-- [ ] Steps and open questions in the Task's header part, `branches`, Tasks without a branch or a repository, and the new words of the table above.
+- [x] Steps and open questions in the Task's live part, `branches`, Tasks without a branch or a repository, and the new words of the table above.
 
 ## 5. Castro speaks the contract
 
@@ -229,4 +230,6 @@ On 2026-12-29, on a copy of kalfa 3c2d1a4 and with pi 1.12.0 and a scripted mode
 
 **Done when:** a session in Casterm gives work to a worker in Castro and gets its result.
 
-- [ ] The five verbs, with booster, Herdr and Casterm behind them. Castro's Phase 7 is built on it.
+- [x] The five verbs, with booster behind them as it was.
+- [ ] Casterm answers them. Castro's Phase 7 is built on it.
+- [ ] Herdr as a host: until then it stays a Module.

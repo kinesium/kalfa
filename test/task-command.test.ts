@@ -487,10 +487,12 @@ test('the session report puts the open Plans before the Tasks, and a broken glob
 	assert.equal(result?.notice, `kalfa: 1 open Plan · Task feat-monitoring open on this branch (after /clear, "continue" loads its brief)\nkalfa: Plans: plans glob 'nowhere/*.md' matches no file`);
 });
 
-test('a repository without Plans or Tasks gets no session report', async () => {
+test('a repository without Plans or Tasks gets the way to start a Task alone', async () => {
 	const root = repo();
 	const context = { project: { root, file: { schema: 1 as const, modules: [], plans: [], settings: {} } }, machine: machineWith(), env, capabilities: new Set<never>() };
-	assert.deepEqual(await sessionStart({ cwd: root, source: 'startup' }, context), {});
+	const { context: says, notice } = await sessionStart({ cwd: root, source: 'startup' }, context);
+	assert.match(says ?? '', /^Tasks \(kalfa planner\): start one with `kalfa planner task start/);
+	assert.equal(notice, undefined);
 });
 
 test('section close hands the handlers the session the harness names and --switch (or its older name --go-on); --keep and --wait still parse and change nothing', async () => {

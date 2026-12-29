@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted, amended by ADR 0008
 date: 2026-12-18
 ---
 
@@ -550,3 +550,8 @@ of a home covers Notes. Which home a Note is in, the boundary between the two an
 the one remote stay as they are. In ADR 0001 a Module is no longer opt-in by
 definition. `CONTEXT.md` gets the terms Core Module, Optional Module, Planner,
 Note, Words and Topic, and loses Deferred item.
+
+## Amendment (2026-12-29)
+
+[ADR 0008](0008-environments-and-modules.md) ends the core Module: `planner` is a recommended one, and can be off.
+A Task has a live part above its Sections, any number of branches, and needs no repository.

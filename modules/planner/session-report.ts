@@ -76,6 +76,14 @@ function otherTaskLines(record: TaskRecord, missing: string | undefined, env: No
 	return [`- ${record.id}: ${goal}`, ...heldLines(record, env), ...(missing ? [`  Not here: ${missing}`] : []), ...(next ? [`  Next: ${next}`] : [])].join('\n');
 }
 
+/** How a session gets a Task, for one that has none: the worker's and the orchestrator's prompt says it to those. */
+const START_HINT = [
+	'Tasks (kalfa planner): start one with `kalfa planner task start "<goal>" --done-when "<what is true when it is done>"` as soon as the work has a goal and an end, such as a feature or a fix, and say so in one line; a question or research needs none.',
+	'It carries the work over to later sessions, so keep its steps, its decisions with why, its open questions and its key files current with `kalfa planner task update` beside your other tool calls.',
+	'For a Task that is open already, `kalfa planner task switch <id>`.',
+	'Work that the user wants to keep for later is a Note: `kalfa planner note add --title "<title>"`.',
+].join(' ');
+
 /** `code`: the unfinished code of the other machines. */
 function taskReport(project: Project, event: SessionStart, env: NodeJS.ProcessEnv, code: SyncView['code']): ReportPart {
 	const next = event.source === 'clear' ? continuation(project, env) : undefined;
@@ -83,7 +91,8 @@ function taskReport(project: Project, event: SessionStart, env: NodeJS.ProcessEn
 	const { records, problems } = scanRecords(project.root, env);
 	const notice = problems.length ? `kalfa: Task Records left out: ${problems.join('; ')}` : undefined;
 	const open = records.filter((r) => r.header.status === 'open');
-	if (!open.length) return { notice };
+	const start = taskRoleOf(env) ? undefined : START_HINT;
+	if (!open.length) return { context: start, notice };
 
 	const id = ownTaskId(project.root, env);
 	const own = open.find((r) => r.id === id);
@@ -97,11 +106,12 @@ function taskReport(project: Project, event: SessionStart, env: NodeJS.ProcessEn
 	const ownLines = own && ownTaskLines(own, env);
 	const lines = [...(ownLines ? [ownLines] : []), ...(otherLines ? [otherLines] : [])];
 	const isHeld = [...(own ? [own] : []), ...shown].some((record) => heldElsewhere(record, env));
-	const hint = `Keep where it stands current with \`kalfa planner task update\` and \`kalfa planner task step <n>\`; record each closed Section with \`kalfa planner section close "<title>"\` (parts on stdin); close the Task with \`kalfa planner task close\` once its Done when line holds.${isHeld ? ` ${GO_ON_HERE}.` : ''}`;
+	const working = `Keep where your Task stands current with \`kalfa planner task update\` and \`kalfa planner task step <n>\`; record each closed Section with \`kalfa planner section close "<title>"\` (parts on stdin); close the Task with \`kalfa planner task close\` once its Done when line holds.`;
+	const hint = [own ? working : start, isHeld ? `${GO_ON_HERE}.` : undefined].filter(Boolean).join(' ');
 	const summary = [own ? `Task ${own.id} open ${hasNamedTask(env) || !taskBranches(own.header).length ? 'in this session' : 'on this branch'} (after /clear, "continue" loads its brief)` : undefined, others.length ? plural(others.length, own ? 'other open Task' : 'open Task') : undefined]
 		.filter(Boolean)
 		.join(' · ');
-	return { context: ['Open Tasks in this repository (a text that ends in … is cut; kalfa planner task show --brief --task <id> has it whole):', ...lines, hint].join('\n'), gives: [...(otherLines ? [givingList('tasks', otherLines, 'the other open Tasks', 'kalfa planner task list')] : []), ...(ownLines && own.live ? [givingEnd('tasks', ownLines, `Task ${own.id}`, `kalfa planner task show --brief --task ${own.id}`)] : [])], summary, notice };
+	return { context: ['Open Tasks in this repository (a text that ends in … is cut; kalfa planner task show --brief --task <id> has it whole):', ...lines, ...(hint ? [hint] : [])].join('\n'), gives: [...(otherLines ? [givingList('tasks', otherLines, 'the other open Tasks', 'kalfa planner task list')] : []), ...(ownLines && own.live ? [givingEnd('tasks', ownLines, `Task ${own.id}`, `kalfa planner task show --brief --task ${own.id}`)] : [])], summary, notice };
 }
 
 /**
@@ -131,7 +141,7 @@ function recapReport(project: Project, settings: Settings, event: SessionStart, 
 
 /** What a session start says of the work in its repository: after days away the Recap, in the place of the open Tasks. */
 export function workParts(event: SessionStart, { project, machine, env, arrived }: ReportContext): ReportPart[] {
-	if (!project) return [];
+	if (!project) return isConversation(env) || taskRoleOf(env) || event.subagent ? [] : [{ at: 'tasks', context: START_HINT }];
 	// Every session start is an Active day, whatever started it (a /clear on a new day too).
 	markActiveDay(project.root, env);
 	if (isConversation(env)) return [];

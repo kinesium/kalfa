@@ -1,4 +1,4 @@
-Standing memory (kalfa
+Standing memory
 … cut here; whole: kalfa memory list
 
 Open Plans in this repository (kalfa planner plan list):
@@ -10,7 +10,7 @@ Open Tasks in this repository (a text that ends in … is cut; kalfa planner tas
   Next: the gate.
 - nets: Paint the nets in the colours of the coast
 … cut here; whole: kalfa planner task list
-Keep where it stands current with `kalfa planner task update` and `kalfa planner task step <n>`; record each closed Section with `kalfa planner section close "<title>"` (parts on stdin); close the Task with `kalfa planner task close` once its Done when line holds.
+Keep where your Task stands current with `kalfa planner task update` and `kalfa planner task step <n>`; record each closed Section with `kalfa planner section close "<title>"` (parts on stdin); close the Task with `kalfa planner task close` once its Done when line holds.
 
 The short id of this session is v3u5. The user can refer to it by that, and any agent finds it with kalfa agents find v3u5.
 
