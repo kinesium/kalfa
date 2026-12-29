@@ -132,7 +132,7 @@ test('the extension for pi loads what is on, keeps the report in the system prom
 	const before = { ...process.env };
 	Object.assign(process.env, env, { KALFA_BIN: program });
 	try {
-		pi({ on: (name, handler) => void handlers.set(name, handler as never) });
+		pi({ on: (name, handler) => void handlers.set(name, handler as never), sendMessage: () => assert.fail('no Module says anything of these commands') });
 		const [told, asked]: [string[], string[]] = [[], []];
 		const context = { cwd, hasUI: true, ui: { notify: (text: string) => told.push(text), confirm: async (_: string, text: string) => (asked.push(text), false) }, sessionManager: { getSessionId: () => 'p1', getSessionFile: () => undefined } };
 		const raise = async (name: string, event: object) => (await handlers.get(name)!(event, context)) as Record<string, unknown> | undefined;

@@ -20,6 +20,7 @@ interface Context {
 type Handler = (event: any, context: Context) => unknown;
 interface Pi {
 	on(event: string, handler: Handler): void;
+	sendMessage(message: { customType: string; content: string; display: boolean }, options: { deliverAs: 'steer' }): void;
 }
 
 interface Condition {
@@ -115,6 +116,11 @@ export default function kalfa(pi: Pi): void {
 		}
 	}
 
+	/** Has the agent read text in the turn that goes on, before its next request. */
+	const steer = (context: readonly string[]) => {
+		if (context.length) pi.sendMessage({ customType: 'kalfa', content: context.join('\n\n'), display: false }, { deliverAs: 'steer' });
+	};
+
 	const SOURCES: Record<string, string> = { startup: 'startup', new: 'clear', resume: 'resume', reload: 'resume', fork: 'fork' };
 
 	pi.on('session_start', async ({ reason }, context) => {
@@ -160,14 +166,14 @@ export default function kalfa(pi: Pi): void {
 		const { ask: asks = [], deny = [] } = (await resources)?.commands ?? {};
 		if (isOneOf(command, deny)) return { block: true, reason: 'kalfa refuses this command' };
 		const { block, context: given } = await raise('command.before', { command }, context);
-		beside.push(...given);
+		steer(given);
 		if (block.length) return { block: true, reason: block.join('\n') };
 		if (isOneOf(command, asks) && !(context.hasUI && (await context.ui.confirm('Run this command?', command)))) return { block: true, reason: 'The user did not allow this command.' };
 		return undefined;
 	});
 
 	pi.on('tool_result', async ({ toolName }, context) => {
-		beside.push(...(await raise('tool.after', { tool: toolName }, context)).context);
+		steer((await raise('tool.after', { tool: toolName }, context)).context);
 	});
 
 	const TRIGGERS: Record<string, string> = { manual: 'manual', threshold: 'auto', overflow: 'auto' };
