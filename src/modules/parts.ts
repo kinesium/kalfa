@@ -15,7 +15,8 @@ import { homeOfKey, placeOf } from '../core/memory/homes.ts';
 import { oneLine } from '../core/one-line.ts';
 import { heldElsewhere } from '../core/own-task.ts';
 import { handoffView, nextLine, notPushed, type TaskRecord, type Verdict, verdictOf, type WorkPart } from '../core/task-record.ts';
-import { readRecord, readRecordOf } from '../core/task-store.ts';
+import { taskShortId } from '../core/short-id.ts';
+import { readRecord, readRecordOf, taskProject } from '../core/task-store.ts';
 import { readThread } from '../../modules/agents/threads.ts';
 
 /** The most characters of a part's title, its Next and the reason it cannot be read. */
@@ -134,8 +135,10 @@ function awayLines(record: TaskRecord, root: string, env: NodeJS.ProcessEnv): st
 	return [...(held ? [`${held}. ${GO_ON_HERE}.`] : []), ...originLines(record, root, env)];
 }
 
-/** The Handoff of the Task `record` of the repository at `root`: who has it and where its last Section was made when on another machine, and for an orchestrator's Task the state of each part. */
-export const handoffOf = (record: TaskRecord, root: string, env: NodeJS.ProcessEnv): string => handoffView(record, [...awayLines(record, root, env), ...partLines(partsOf(record, root, env))]);
+const shortIdLine = ({ id }: TaskRecord, root: string, env: NodeJS.ProcessEnv): string => `Short id: ${taskShortId(taskProject(root, env), id)}`;
+
+/** The Handoff of the Task `record` of the repository at `root`: its short id, who has it and where its last Section was made when on another machine, and for an orchestrator's Task the state of each part. */
+export const handoffOf = (record: TaskRecord, root: string, env: NodeJS.ProcessEnv): string => handoffView(record, [shortIdLine(record, root, env), ...awayLines(record, root, env), ...partLines(partsOf(record, root, env))]);
 
 /** The least that each text of a Handoff keeps when it gives way to the harness's cap. */
 const HANDOFF_TEXT_LEAST = 300;
@@ -153,7 +156,7 @@ function largest(least: number, most: number, fits: (n: number) => boolean): num
 
 /** The Handoff as a part of a hook's context: a goal and a Next of some thousand characters can pass the harness's cap, so then each text is cut and the first line sends the agent to the command that has them whole. */
 export function handoffPart(record: TaskRecord, root: string, env: NodeJS.ProcessEnv): ContextPart {
-	const away = awayLines(record, root, env);
+	const away = [shortIdLine(record, root, env), ...awayLines(record, root, env)];
 	const parts = partsOf(record, root, env);
 	const show = `kalfa planner task show --handoff --task ${record.id}`;
 	const lead = `This Handoff is too long for this place, so a text that ends in … is cut. Read it whole before you go on: ${show}`;

@@ -19,9 +19,12 @@ Continue the Task from its record (kalfa planner task show --handoff --task feat
 Task feat-harbour: Build the harbour (open)
 Done when: a ship docks
 Record: <home>/.local/share/kalfa/memory/projects/github.com/o/coast/tasks/feat-harbour.md
+Short id: v3u5
 Sections closed: the wall
 
 Next: the gate.
+
+The short id of this session is v3u5. The Operator can refer to it by that, and any agent finds it with kalfa agents find v3u5.
 
 == the Operator sees
 

@@ -33,10 +33,10 @@ export interface HeldWork {
 	command: string;
 }
 
-const isTask = (task: string, project: string) => (session: WorkSession) => session.task === task && session.project === project;
+export const isTask = (task: string, project: string) => (session: WorkSession) => session.task === task && session.project === project;
 
 /** What the machine of the session last said: when that was, and whether a session was at this work. */
-function knownLine({ by, isOn }: HeldWork, machines: Machines | undefined, now: Date): string {
+export function knownLine({ by, isOn }: { by: Pick<Away, 'machine'>; isOn: HeldWork['isOn'] }, machines: Machines | undefined, now: Date): string {
 	const machine = machines?.others.find(({ name }) => name === by.machine);
 	if (!machine) return `Nothing is known here of machine ${by.machine}: it has said nothing of itself.`;
 	if (!machine.state) return `What machine ${by.machine} says of itself cannot be read here: ${machine.problem}`;
@@ -75,7 +75,7 @@ export function heldTask(record: TaskRecord, root: string, by: Away, command: st
 }
 
 /** The sessions of one side of a thread, the one that has it first. */
-const sessionsOf = ({ from, taker, sessions }: Thread, side: NudgeSide): (HostSession | undefined)[] => (side === 'asker' ? [sessions?.asker, from.session] : [taker, sessions?.receiver]);
+export const sessionsOf = ({ from, taker, sessions }: Thread, side: NudgeSide): (HostSession | undefined)[] => (side === 'asker' ? [sessions?.asker, from.session] : [taker, sessions?.receiver]);
 
 /** The session on another machine that holds a side of the thread. */
 export const sideHeldBy = (thread: Thread, side: NudgeSide, env: NodeJS.ProcessEnv): Away | undefined => sessionsOf(thread, side).find((ref): ref is Away => isElsewhere(ref, env));

@@ -173,13 +173,13 @@ export function viewOf(env: NodeJS.ProcessEnv, hostOf: HostOf): View | undefined
 }
 
 /** The session that the records say has the work: the Task Record, or for a request's Task the thread. */
-function holderOf({ record: { header } }: Work, view: View): HostSession | undefined {
+export function holderOf({ record: { header } }: Pick<Work, 'record'>, view: Pick<View, 'threadOf'>): HostSession | undefined {
 	const thread = header.thread ? view.threadOf(header.thread) : undefined;
 	return header.session ?? header.starter ?? thread?.taker ?? thread?.sessions?.receiver;
 }
 
 /** The session in work on the Task that each machine last said. */
-const inWorkOn = ({ record, project }: Work, { others }: Machines): Map<string, SessionThere> =>
+export const inWorkOn = ({ record, project }: Pick<Work, 'record' | 'project'>, { others }: Pick<Machines, 'others'>): Map<string, SessionThere> =>
 	new Map(
 		others.flatMap(({ name, state, doing }) => {
 			const session = state?.sessions?.find((each) => each.task === record.id && each.project === project);
@@ -259,7 +259,7 @@ function mainFor({ project, role }: Work, agent: Agent, view: View): string {
 const hostWords = (host: AgentHost, { id, role }: HostAgentSession): string => `${host.name} session ${id}${role ? ` (${role})` : ''}`;
 
 /** Whether the session is on the work: by its line of work, and where it has none by the branch of its checkout `path`, as its own commands take it (own-task.ts). */
-function hasWork({ record }: Work, main: string, path: string, session: HostAgentSession, host: AgentHost, env: NodeJS.ProcessEnv): boolean {
+export function hasWork({ record }: Pick<Work, 'record'>, main: string, path: string, session: HostAgentSession, host: AgentHost, env: NodeJS.ProcessEnv): boolean {
 	const line = readLine(env, sessionHere(host.name, session.id, env));
 	if (line) return isLineOf(record, main, line);
 	if (!record.header.branch || session.role === 'orchestrator' || session.role === 'request') return false;

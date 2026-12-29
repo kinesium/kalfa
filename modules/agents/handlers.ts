@@ -15,7 +15,7 @@
 // session gets no list, since its Task is its work; one with no branch is told
 // again after each start how it works in a checkout that is not its own.
 import { type AgentHost, agentHostOf, type HostOf } from '../../src/core/agent-host.ts';
-import { readRegistries, type Role } from '../../src/core/agents.ts';
+import { readRegistries, type Role, ROLE_ENV } from '../../src/core/agents.ts';
 import { delegatesWork } from '../../src/core/delegation.ts';
 import { KalfaError } from '../../src/core/errors.ts';
 import { type ContextPart, cutList } from '../../src/core/context-fit.ts';
@@ -23,9 +23,10 @@ import type { CoreEvent, HandlerResult } from '../../src/core/events.ts';
 import { type HostSession, hostSessionOf, sameSession } from '../../src/core/host-session.ts';
 import { sessionContext } from '../../src/core/memory/session-layers.ts';
 import type { HandlerContext, ModuleDefinition } from '../../src/core/modules.ts';
-import { namedTask } from '../../src/core/own-task.ts';
+import { lineRecord, namedTask, ownTaskId } from '../../src/core/own-task.ts';
+import { requestShortId, taskShortId } from '../../src/core/short-id.ts';
 import type { TaskRecord } from '../../src/core/task-record.ts';
-import { readRecord } from '../../src/core/task-store.ts';
+import { readRecord, taskProject } from '../../src/core/task-store.ts';
 import { RESULT_PROMPT_FILTER } from '../../src/core/waiting-results.ts';
 import { heldSide } from './elsewhere.ts';
 import { deliverAll, recordDeliveries } from './nudge.ts';
@@ -70,6 +71,22 @@ const HOSTED_LEAD = 'Each has its own request session, which booster nudges; wor
 /** A list of threads as the part that gives way to the harness's cap. */
 const threadsPart = (text: string): ContextPart => ({ kind: 'threads', text, what: 'the request threads', show: 'kalfa agents request list', shorten: (room) => cutList(text, room, 'kalfa agents request list') });
 
+export const shortIdLine = (shortId: string): string => `The short id of this session is ${shortId}. The Operator can refer to it by that, and any agent finds it with kalfa agents find ${shortId}.`;
+
+function ownTaskShortId({ project, env }: HandlerContext): string | undefined {
+	const role = env[ROLE_ENV];
+	if (!project || role === 'main' || role === 'request') return undefined;
+	const task = ownTaskId(project.root, env);
+	const record = task && lineRecord({ repo: project.root, task }, env);
+	return record && (role || record.header.status === 'open') ? taskShortId(taskProject(project.root, env), record.id) : undefined;
+}
+
+function requestSessionShortId(thread: Thread, env: NodeJS.ProcessEnv): string {
+	const session = hostSessionOf(env);
+	const isReceiver = [thread.taker, thread.sessions?.receiver].some((ref) => sameSession(ref, session));
+	return requestShortId(thread.id, isReceiver ? 'receiver' : 'asker');
+}
+
 /** A request session: its line and the live threads it is on, so a session cleared or compacted still knows its thread. */
 function requestSessionStart(name: string, threads: readonly Thread[], context: HandlerContext): HandlerResult {
 	const own = threads.filter((t) => isLive(t) && isOn(t, hostSessionOf(context.env)));
@@ -82,12 +99,14 @@ function requestSessionStart(name: string, threads: readonly Thread[], context: 
 		return { context: [requestSessionLine(name), list].join('\n'), gives: [threadsPart(list)] };
 	}
 	const list = ['The threads of this session (kalfa agents request show <id> reads one):', ...own.map(line)].join('\n');
-	return { context: [requestSessionLine(name), list].join('\n'), gives: [threadsPart(list)] };
+	return { context: [requestSessionLine(name), ...own.map((thread) => shortIdLine(requestSessionShortId(thread, context.env))), list].join('\n'), gives: [threadsPart(list)] };
 }
 
 export const sessionStartHandler = (hostOf: HostOf) => (event: CoreEvent, context: HandlerContext): HandlerResult | undefined => {
 	if (event.name !== 'session.start' || event.subagent) return undefined;
-	const result = agentStart(context, hostOf);
+	const shortId = ownTaskShortId(context);
+	const started = agentStart(context, hostOf);
+	const result = shortId ? { ...started, context: [shortIdLine(shortId), started?.context].filter(Boolean).join('\n') } : started;
 	const waiting = waitingNotice(context.env, hostOf);
 	return waiting ? { ...result, notice: [result?.notice, waiting].filter(Boolean).join('\n') } : result;
 };

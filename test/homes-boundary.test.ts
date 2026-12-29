@@ -11,6 +11,7 @@ import { commands } from '../src/cli/main.ts';
 import { entriesOf } from '../src/cli/tree.ts';
 import { commitHome } from '../src/core/memory/home.ts';
 import { formatPath, HOME_FORMAT } from '../src/core/memory/home-format.ts';
+import { taskShortId } from '../src/core/short-id.ts';
 import { as, COMMON, filled, git, LOCAL, NOTE_WORD, SHARED, stateOf, threadOf } from './homes-fixtures.ts';
 
 type World = Awaited<ReturnType<typeof filled>>;
@@ -133,6 +134,10 @@ const READS: Record<string, { step: Step; shows: Shows; refused?: true }[]> = {
 	'agents request list': [
 		{ step: { args: ['agents', 'request', 'list', '--all'] }, shows: 'both' },
 		{ step: { args: ['agents', 'request', 'list', '--json'] }, shows: 'both' },
+	],
+	'agents find': [
+		{ step: { args: ['agents', 'find', 'SHORT'] }, shows: 'own' },
+		{ step: { args: ['agents', 'find', 'SHORT', '--json'] }, shows: 'own' },
 	],
 	'agents request show': [{ step: { args: ['agents', 'request', 'show', threadOf('SIDE')] }, shows: 'own' }],
 	'planner task show': [{ step: { args: ['planner', 'task', 'show', '--handoff', '--task', 'SIDE-task'] }, shows: 'own' }],
@@ -310,8 +315,10 @@ test('a write to what the Shared home holds is refused from a Local project and 
 	assert.deepEqual([world.sharedHome, world.localHome].map(stateOf), before);
 });
 
-/** `step` as the session of one side runs it: its own names for SIDE, its own Agent. */
-const onSide = (step: Step, word: string): Step => ({ ...step, args: step.args.map((arg) => arg.replace('SIDE', word)), session: as(word, 'main') });
+const shortIdOn = (word: string): string => taskShortId(`github.com/o/${word}`, `${word}-task`);
+
+/** `step` as the session of one side runs it: its own names for SIDE and SHORT, its own Agent. */
+const onSide = (step: Step, word: string): Step => ({ ...step, args: step.args.map((arg) => arg.replace('SIDE', word).replace('SHORT', shortIdOn(word))), session: as(word, 'main') });
 
 for (const [name, reads] of Object.entries(READS)) {
 	test(`kalfa ${name} in a Shared project shows nothing of the Local home, and in a Local one what it may see`, async () => {
@@ -397,11 +404,14 @@ test('a session in a Shared project cannot name what the Local home holds: each 
 		['defer', 'show', own('project', 'item')],
 		['agents', 'request', 'show', thread],
 		['agents', 'request', 'new', '--to', LOCAL, '--summary', 'Across'],
+		['agents', 'find', shortIdOn(LOCAL)],
 	]) {
 		const { code, err } = await world.kalfa(world.shared, args, { stdin: 'x', session: as(SHARED, 'main') });
 		assert.equal(code, 1, args.join(' '));
-		assert.match(err, /\bno (?:Memory record|rule|deferred item|request thread|Agent) /, args.join(' '));
+		assert.match(err, /\bno (?:Memory record|rule|deferred item|request thread|Agent|worker, orchestrator, Task or request session) /, args.join(' '));
+		assert.ok(!err.toLowerCase().includes(LOCAL) || args.join(' ').includes(LOCAL), err);
 	}
+	assert.match((await world.kalfa(world.local, ['agents', 'find', shortIdOn(SHARED)], { session: as(LOCAL, 'main') })).out, new RegExp(`Task ${SHARED}-task`), 'a Local project reads both homes');
 });
 
 /** The text of every file below a folder. */

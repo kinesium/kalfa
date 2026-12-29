@@ -5,6 +5,8 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { main } from '../src/cli/main.ts';
+import { projectKey } from '../src/core/memory/home.ts';
+import { taskShortId } from '../src/core/short-id.ts';
 import { captureIo, gitRepo, tempDir, tempRepo } from './helpers.ts';
 import { putRecord, setWritten } from './task-fixtures.ts';
 
@@ -56,8 +58,9 @@ function taskRepo() {
 	return { root, closed, open, going };
 }
 
-const closedTask = (record: string) => ({
+const closedTask = (root: string, record: string) => ({
 	id: 'a-closed',
+	shortId: taskShortId(projectKey(root), 'a-closed'),
 	goal: 'Build it',
 	status: 'closed',
 	branch: 'a/closed',
@@ -81,9 +84,9 @@ test('task list --json: every Task; the close\'s Next before the last Section\'s
 	assert.deepEqual(await json(root, 'task', 'list'), {
 		schema: 2,
 		tasks: [
-			closedTask(closed),
-			{ id: 'b-open', goal: 'Start it', status: 'open', started: '2026-11-22', record: open, updated, sectionTitles: [], sectionTimes: [] },
-			{ id: 'c-going', goal: 'Go on', status: 'open', started: '2026-11-22', record: going, updated, sectionTitles: ['Old', 'New'], sectionTimes: [null, '2026-11-22T09:00:00.000Z'], next: 'the next' },
+			closedTask(root, closed),
+			{ id: 'b-open', shortId: taskShortId(projectKey(root), 'b-open'), goal: 'Start it', status: 'open', started: '2026-11-22', record: open, updated, sectionTitles: [], sectionTimes: [] },
+			{ id: 'c-going', shortId: taskShortId(projectKey(root), 'c-going'), goal: 'Go on', status: 'open', started: '2026-11-22', record: going, updated, sectionTitles: ['Old', 'New'], sectionTimes: [null, '2026-11-22T09:00:00.000Z'], next: 'the next' },
 		],
 	});
 });
@@ -107,7 +110,7 @@ test('task show --json: the Sections\' and the close\'s parts in their written o
 	assert.deepEqual(await json(root, 'task', 'show', '--task', 'a/closed'), {
 		schema: 2,
 		task: {
-			...closedTask(closed),
+			...closedTask(root, closed),
 			sections: [
 				{ title: 'One', parts: [{ name: 'Done', text: 'x' }, { name: 'Next', text: 'old next' }] },
 				{ title: 'Two', parts: [{ name: 'Next', text: 'two\nlines' }, { name: 'Done', text: 'y' }] },
@@ -117,7 +120,7 @@ test('task show --json: the Sections\' and the close\'s parts in their written o
 	});
 	assert.deepEqual(await json(root, 'task', 'show', '--task', 'b-open'), {
 		schema: 2,
-		task: { id: 'b-open', goal: 'Start it', status: 'open', started: '2026-11-22', record: open, updated: '2026-11-22T10:00:00.000Z', sectionTitles: [], sectionTimes: [], sections: [] },
+		task: { id: 'b-open', shortId: taskShortId(projectKey(root), 'b-open'), goal: 'Start it', status: 'open', started: '2026-11-22', record: open, updated: '2026-11-22T10:00:00.000Z', sectionTitles: [], sectionTimes: [], sections: [] },
 	});
 });
 

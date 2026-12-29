@@ -8,9 +8,10 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { sessionHere } from '../../src/core/host-session.ts';
 import { readLine } from '../../src/core/line-of-work.ts';
-import { tempDir } from '../../test/helpers.ts';
+import { captureIo, tempDir } from '../../test/helpers.ts';
 import { named, promptsOf } from '../../test/request-fixtures.ts';
 import { commit, git, statusOf, write } from '../sync/bundle-fixtures.ts';
+import { findCommand } from './command.ts';
 import { APP, doing, opens, type Place, section, started, task, twoPlaces } from './continue-fixtures.ts';
 import { openThread, readThread, writeThread } from './threads.ts';
 
@@ -23,6 +24,19 @@ const read = (root: string, path: string) => readFileSync(join(root, path), 'utf
 
 /** When the step on `machine` took the Task, as the history that came here says it. */
 const movedAt = ({ home }: Place, id: string, machine: string): string => new Date(git(home, 'log', '-1', '--format=%cI', '-F', `--grep=task ${id}: goes on on ${machine}`)).toISOString();
+
+test('the short id of a Task that another machine holds is the same here, and finds the session that this machine last said was in work on it', async () => {
+	const { one, two } = await twoPlaces();
+	await started(one);
+	await two.lists();
+	const { shortId } = await one.taskJson('feat-x');
+	assert.equal((await two.taskJson('feat-x')).shortId, shortId);
+	const io = captureIo(tempDir(), two.env);
+	assert.equal(await findCommand(() => two.host).run([shortId], io), 0);
+	const out = io.stdout.join('\n');
+	assert.match(out, /^session +booster session one-worker on one, another machine; whether it lives is not known here$/m);
+	assert.match(out, /^there +Machine one: last synced .*; booster session one-worker was open and idle then\.$/m);
+});
 
 test('a Task with a commit and edits goes to the other machine in one step, and comes back to the session that stayed open and idle', async () => {
 	const { one, two } = await twoPlaces();

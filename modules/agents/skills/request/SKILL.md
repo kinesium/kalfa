@@ -62,6 +62,16 @@ that works on other work.
   session. Its session start lists the Agent's threads for the Operator's view;
   their own sessions are nudged again.
 
+## Short ids
+
+Each side of a thread has a short id, such as `m3e3`, which names the request
+session of that side (`kalfa agents request list` shows both). The Operator refers
+to the session by it. When you get one, run `kalfa agents find <short id>`: it
+gives the thread or the Task, its state and its session. When two have the id,
+ask the Operator which one is meant. In text for the Operator name a session by
+its name in the session host (`find` gives it) and its short id, never by the
+host's id of the session.
+
 ## Receive
 
 A prompt "kalfa request <id>: Agent … asks …" is a request to this session's

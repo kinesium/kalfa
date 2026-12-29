@@ -121,15 +121,18 @@ export interface ThreadScan {
 	problems: string[];
 }
 
+export function threadIdsIn(home: string): string[] {
+	const dir = requestsDir(home);
+	return existsSync(dir) ? readdirSync(dir).filter((name) => name.endsWith('.yaml')).map((name) => basename(name, '.yaml')) : [];
+}
+
 /** Every thread of the homes, oldest first. */
 export function scanThreads(homes: readonly string[]): ThreadScan {
 	const scan: ThreadScan = { threads: [], problems: [] };
 	for (const home of homes) {
-		const dir = requestsDir(home);
-		if (!existsSync(dir)) continue;
-		for (const name of readdirSync(dir).filter((n) => n.endsWith('.yaml'))) {
+		for (const id of threadIdsIn(home)) {
 			try {
-				scan.threads.push(readThreadFile(homes, home, basename(name, '.yaml')));
+				scan.threads.push(readThreadFile(homes, home, id));
 			} catch (error) {
 				scan.problems.push((error as Error).message);
 			}

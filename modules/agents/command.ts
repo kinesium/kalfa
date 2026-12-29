@@ -24,6 +24,8 @@ import { sessionContext } from '../../src/core/memory/session-layers.ts';
 import { mainCheckout } from '../../src/core/private-dir.ts';
 import { loadProject } from '../../src/core/project.ts';
 import { loadSettings } from '../../src/core/settings.ts';
+import { SHORT_ID_FORM, taskShortId } from '../../src/core/short-id.ts';
+import { taskProject } from '../../src/core/task-store.ts';
 import { WORK_KINDS } from '../../src/core/work-kind.ts';
 import { choiceOf, type Command, type CommandGroup, commandGroup, type ModuleCommands, parseCommandArgs, UsageError } from '../../src/cli/command.ts';
 import { listAgents } from '../../src/cli/commands/agent.ts';
@@ -244,10 +246,13 @@ function workerDeps(ctx: Context, io: Io, adapters: ReadonlyMap<string, Adapter>
 	return { ...startDeps(ctx, io, 'worker'), adapters };
 }
 
+const shortIdOfStart = ({ dir, task }: Started, env: NodeJS.ProcessEnv): string => `Its short id is ${taskShortId(taskProject(dir, env), task)}: name the session to the Operator by its name and this id.`;
+
 /** Says what a start made, and where the worker's close reports. */
 function printStart(io: Io, agent: Agent, started: Started, noted: string, report: string): void {
 	for (const note of started.notes) say(io, note);
 	say(io, `Started worker session ${started.session} of Agent ${agent.name} in ${started.dir} on Task ${started.task}${noted}.`);
+	say(io, shortIdOfStart(started, io.env));
 	say(io, `${report}: do not wait in this turn.`);
 }
 
@@ -329,6 +334,7 @@ async function orchestrate(args: string[], io: Io, { hostOf, homeSyncOf }: Omit<
 	const started = startOrchestrator(ctx.session, agent, order, deps);
 	for (const note of started.notes) say(io, note);
 	say(io, `Started orchestrator session ${started.session} of Agent ${agent.name} in ${started.dir} on Task ${started.task}.`);
+	say(io, shortIdOfStart(started, io.env));
 	say(io, 'It asks the Operator in its own session. Its Task close tells this session the result, as a later prompt: do not wait in this turn.');
 	return 0;
 }
@@ -408,6 +414,16 @@ async function show(args: string[], io: Io, hostOf: HostOf): Promise<number> {
 	return 0;
 }
 
+/** Loaded when it runs, as `continue` is. */
+export const findCommand = (hostOf: HostOf = agentHostOf): Command => ({
+	name: 'find',
+	audience: 'agent',
+	summary: 'The work and its session that a short id names',
+	usage: '<short id> [--json]',
+	about: `The Operator refers to a worker, an orchestrator or a request session by its short id: ${SHORT_ID_FORM}. It runs in any folder.`,
+	run: async (args, io) => (await import('./find.ts')).runFind(args, io, hostOf),
+});
+
 /** Loaded when it runs, since it needs the sync, which would make every hook start slower. */
 export const continueCommand = (adapters: ReadonlyMap<string, Adapter>, hostOf: HostOf = agentHostOf): Command => ({
 	name: 'continue',
@@ -425,7 +441,7 @@ export const agentsCommands = (adapters: ReadonlyMap<string, Adapter>, homeSyncO
 	commandGroup({
 		name: 'agents',
 		summary: 'Who owns which repository, and the requests between them',
-		commands: [listAgents, addAgent, removeAgent, requestCommand(), workerCommand(adapters, agentHostOf, homeSyncOf), orchestratorCommand(agentHostOf, homeSyncOf), continueCommand(adapters)],
+		commands: [listAgents, addAgent, removeAgent, requestCommand(), workerCommand(adapters, agentHostOf, homeSyncOf), orchestratorCommand(agentHostOf, homeSyncOf), findCommand(), continueCommand(adapters)],
 	});
 
 export function requestCommand(hostOf: HostOf = agentHostOf): CommandGroup {

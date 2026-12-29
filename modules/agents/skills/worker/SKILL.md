@@ -1,6 +1,6 @@
 ---
 name: worker
-description: Gives the Operator's work to worker sessions with kalfa agents worker, says what a main session does itself, checks the results, and says how a worker session works its one Task and talks with the Operator (ADR 0005). Use when the Operator asks a main session (or one with no role) for any work beyond a short answer, such as code, research, a diagnosis, a plan, a design or an install, or for a report on the work that goes on - or when a prompt starts with "kalfa worker:", "kalfa worker result" or "kalfa orchestrator result", or the result of a worker or an orchestrator comes as background with a prompt. Also says when work with several parts gets an orchestrator session (kalfa agents orchestrator).
+description: Gives the Operator's work to worker sessions with kalfa agents worker, says what a main session does itself, checks the results, and says how a worker session works its one Task and talks with the Operator (ADR 0005). Use when the Operator asks a main session (or one with no role) for any work beyond a short answer, such as code, research, a diagnosis, a plan, a design or an install, or for a report on the work that goes on - or when a prompt starts with "kalfa worker:", "kalfa worker result" or "kalfa orchestrator result", or the result of a worker or an orchestrator comes as background with a prompt, or when the Operator names work by a short id such as m3e3. Also says when work with several parts gets an orchestrator session (kalfa agents orchestrator).
 ---
 
 # Worker sessions
@@ -31,6 +31,14 @@ one waits for the Operator), `booster list`, and `kalfa planner task list` (the 
 Tasks of this repository, with their Next). For one Task: `kalfa planner task show
 --handoff --task <id>`. The sessions are booster's; another session host has its
 own commands.
+
+The Operator refers to a worker, an orchestrator or a request session by its
+short id, such as `m3e3`, which stands beside its name in booster. When you get
+one, run `kalfa agents find <short id>`, in any folder: it gives the work, its
+state and its session. When two have the id, ask the Operator which one is meant.
+In text for the Operator name a session by its name and its short id, never by
+the host's id of the session. The start of a worker prints the short id, `find`
+and `kalfa planner task list` too; the name is in `find` and `booster list`.
 
 Where `kalfa agents worker` cannot run (no booster session, so the session start does
 not name workers), this session does the work itself.
@@ -68,7 +76,7 @@ it changes no file, and the result is the answer in its Task Record.
 
 Both start the Task with this session as its starter, and start the worker
 through booster with the Task as its first prompt. Tell the Operator in one line
-per worker which session has it, then end the turn: never wait for a worker in
+per worker which session has it, with its short id, then end the turn: never wait for a worker in
 it, since the Operator cannot talk to this session while it waits.
 
 Work in separate pieces starts as several workers in one go, each with a Task of
