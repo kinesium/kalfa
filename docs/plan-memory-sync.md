@@ -252,7 +252,7 @@ that only macOS has can be on main, but in no kalfa that a Mac runs.
 - [x] After the Operator's yes: the private repository and a deploy key per machine, created by the Operator; the import; the first push. Live since 2026-12-18. GitHub refused the read without a login and took the key, which the tests of Part 5 could not prove.
 - [x] The second machine: upgrade kalfa, keep its home as the Local home, clone the Shared home. Done on the same day. The move of the first machine had taken 19 cards out of their topics, because booster took a topic for local while its cards were shared; booster put them back and keeps the two together since.
 - [x] booster on the second machine: a main session, a worker and a request session started there, and a note from the first machine. The request session took its thread there on 2026-12-22. On 2026-12-29 its board had every Note of the first machine, compared by id.
-- [ ] After the week on both machines, decide whether one kind of stop came often enough for a resolver. The stops are counted below.
+- [x] After the week on both machines, decide whether one kind of stop came often enough for a resolver. Decided by the Operator on 2026-12-29: none is built now, and the question comes back at the first real merge conflict. The first eleven days, counted below, brought no conflict, their one stop was an older kalfa, which a resolver cannot help, and a resolver could choose the wrong text without a word.
 
 **The first eleven days**, 2026-12-18 to 2026-12-29, brought about 2,100 commits
 to the Shared home and no conflict. Both machines wrote at the same time once: 7
@@ -278,7 +278,8 @@ The whole history of the Shared home, with the refs of the machines and the code
 was scanned on 2026-12-29: 5,251 files and 2,258 commit messages without a
 finding, also with every waiver ignored. No name, record id, file or longer line
 of a Local project of the second machine is in it. The same search for the Local
-projects of the first machine has to run there.
+projects of the first machine has to run there. It is the one open point of this
+Part, and the Plan stays active until it is done.
 
 `test/built/two-machines.story.ts` goes through such a change of machine before
 it is live: two simulated machines, each with its own HOME, clones and a

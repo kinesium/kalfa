@@ -174,7 +174,9 @@ A resolver for each conflict that can be foreseen (a record superseded on both
 machines, an id made twice, confirm dates and statuses, the Sections of a Task
 Record) was rejected for now. With one machine in use these should be rare, and
 each resolver is a rule that must be right every time without anyone looking. One
-is added when real use shows that the same repair comes back.
+is added when real use shows that the same repair comes back. The first eleven
+days on two machines brought no conflict, so on 2026-12-29 the Operator decided to
+build none now; the question comes back at the first real merge conflict.
 
 For one Task Record this means that Sections closed on both machines always stop
 the sync, because both were added at the end of the same file. No Section is
