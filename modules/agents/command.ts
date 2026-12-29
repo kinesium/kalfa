@@ -38,11 +38,12 @@ import type { Kalfa, ModuleBranch } from '../../src/cli/module-commands.ts';
 import { firstOf, plural, printDetail, printList, say } from '../../src/cli/output.ts';
 import { isAskedBy, NO_WORKERS, tellConversation, waitsToBeTold } from './conversation.ts';
 import { goOnHere, heldSide, heldThread, knowsOthers, moveSide, nextSide } from './elsewhere.ts';
-import { addAgent, removeAgent } from './registry.ts';
+import { addAgent, changeAgent, removeAgent } from './registry.ts';
 import { closeSessions, type DeliveryDeps, deliverAll, deliveryLine, goOnNudge, leaveEnds, nudgesOf, recordDeliveries, renudgeDue, takeNudge } from './nudge.ts';
 import { listPart, partsList, startOrchestrator, taskPart } from './orchestrator.ts';
 import { applyVerb, checkWritable, heldBy, isFromConversation, isLive, newThreadId, noteStep, openThread, readThread, type SessionRef, type Side, scanThreads, type Thread, type Verb, writeThread } from './threads.ts';
 import { requestDetailJson, requestJson, threadDetail, threadItem, waitLine } from './view.ts';
+import { workOfNote } from './from-note.ts';
 import { bringTask, type StartDeps, type Started, type Work } from './start.ts';
 import { startThreadWorker, startWorker, type WorkerDeps, type WorkerOrder } from './worker.ts';
 
@@ -205,11 +206,22 @@ function act(verb: Exclude<Verb, 'request'>, hostOf: HostOf) {
 const hereOption = { here: { type: 'boolean' } } as const;
 const workerOptions = { ...hereOption, branch: { type: 'string' }, base: { type: 'string' }, name: { type: 'string' }, 'done-when': { type: 'string' }, kind: { type: 'string' }, repo: { type: 'string' } } as const;
 
+const noteOption = { note: { type: 'string' } } as const;
+const noteHelp: [string, string] = ['--note', "the work of a Note that the user marked as autonomous: the goal, the Done when and the kind come from it, the same step ties it to the Task, and the session asks nothing. Refused without the mark, in a project that is closed to such work, for a Note that has a Task, and on another machine than that of the mark"];
+
+/** Refuses what a Note says itself beside `--note`. */
+function checkNoteAlone(note: string, values: { 'done-when'?: string; kind?: string; for?: string; here?: boolean }, words: readonly string[]): void {
+	if (!note.trim()) throw new UsageError('give the id of the Note: --note <id>');
+	if (words.length || values['done-when'] !== undefined || values.kind !== undefined) throw new UsageError('--note takes the goal, the Done when and the kind from the Note, so give none of them beside it');
+	if (values.for !== undefined) throw new UsageError('--note is the work of a Note and --for that of a request, so give one of them');
+	if (values.here) throw new UsageError('--here goes on with a Task that is there, and --note starts one');
+}
+
 const kindHelp: [string, string] = ['--kind', `the kind of the work, for its Task and the first prompt: ${WORK_KINDS.join(', ')}`];
 
 /** The options and the goal's words of a worker's start. */
 interface WorkerArgs {
-	values: { branch?: string; base?: string; name?: string; 'done-when'?: string; kind?: string; repo?: string; here?: boolean };
+	values: { branch?: string; base?: string; name?: string; 'done-when'?: string; kind?: string; repo?: string; here?: boolean; note?: string };
 	words: string[];
 }
 
@@ -225,13 +237,17 @@ function workOf(values: { 'done-when'?: string; kind?: string; here?: boolean },
 	return (work.goal && work.doneWhen) || (values.here && !work.goal && !work.doneWhen && !kind) ? work : undefined;
 }
 
-/** The order in the options and the goal's words; `undefined` when a part of it is missing. */
-function orderOf({ branch, base, name, ...values }: { branch?: string; base?: string; name?: string; 'done-when'?: string; kind?: string; here?: boolean }, words: readonly string[]): WorkerOrder | undefined {
+/** Where a worker works, by its options; `undefined` when they do not say it. */
+function whereOf({ branch, base, name }: WorkerArgs['values']): { name: string } | { branch: string; base?: string } | undefined {
 	if (name !== undefined && (branch !== undefined || base !== undefined)) throw new UsageError('--name starts a worker with no branch, so it goes with neither --branch nor --base');
-	const work = workOf(values, words);
-	if (!work) return undefined;
-	if (name) return { name, ...work };
-	return branch ? { branch, base, ...work } : undefined;
+	if (name) return { name };
+	return branch ? { branch, base } : undefined;
+}
+
+/** The order in the options and the goal's words; `undefined` when a part of it is missing. */
+function orderOf(values: WorkerArgs['values'], words: readonly string[]): WorkerOrder | undefined {
+	const [where, work] = [whereOf(values), workOf(values, words)];
+	return where && work && { ...where, ...work };
 }
 
 /**
@@ -306,8 +322,10 @@ async function threadWorker(id: string, { values, words }: WorkerArgs, io: Io, m
 
 /** Gives work the user asked of this session to a worker session, with no request thread. */
 async function ownWorker({ values, words }: WorkerArgs, io: Io, machine: Machine): Promise<number> {
-	const order = orderOf(values, words);
-	if (!order) throw new UsageError(`give ${ORDER}`);
+	const { note } = values;
+	if (note !== undefined) checkNoteAlone(note, values, words);
+	const [where, given] = [whereOf(values), note === undefined ? workOf(values, words) : undefined];
+	if (!where || (!given && note === undefined)) throw new UsageError(note === undefined ? `give ${ORDER}` : 'give --branch <name>, or --name <name> for work with no file of the repository as its result');
 	const ctx = contextOf(io, machine.hostOf);
 	if (!ctx.agent) throw new KalfaError(noStarter(ctx));
 	if (ctx.role === 'request') throw new KalfaError("a request session gives its thread's work to a worker: kalfa agents worker --for <id>");
@@ -316,6 +334,8 @@ async function ownWorker({ values, words }: WorkerArgs, io: Io, machine: Machine
 	const agent = agentNamed(ctx.agents, ctx.agent, ctx.agentHome)!;
 	checkOldRepo(values.repo, agent, io);
 	const own = partsList(io.env);
+	const work = given ? { ...given, mode: own?.record.header.mode } : workOfNote(note!, { agent, env: io.env, place: ctx.place });
+	const order: WorkerOrder = { ...where, ...work };
 	for (const line of await bringTask(agent, 'worker', order, deps, machine.homeSyncOf)) say(io, line);
 	const started = startWorker({ starter: ctx.session }, agent, order, deps);
 	printStart(io, agent, started, '', 'Its Task close tells this session the result, as a later prompt');
@@ -325,8 +345,9 @@ async function ownWorker({ values, words }: WorkerArgs, io: Io, machine: Machine
 
 /** `kalfa agents worker`: with `--for`, the work of that request, else what the user asked of this session. */
 async function giveWork(args: string[], io: Io, machine: Machine): Promise<number> {
-	const { values, positionals: words } = parseCommandArgs(args, { ...workerOptions, for: { type: 'string' } }, true);
+	const { values, positionals: words } = parseCommandArgs(args, { ...workerOptions, ...noteOption, for: { type: 'string' } }, true);
 	const { for: id, ...order } = values;
+	if (values.note !== undefined) checkNoteAlone(values.note, values, words);
 	return id === undefined ? ownWorker({ values: order, words }, io, machine) : threadWorker(id, { values: order, words }, io, machine);
 }
 
@@ -342,22 +363,25 @@ const FOR_THE_OPERATOR = "only a session the user talks to starts an orchestrato
 
 /** Gives work with several parts, which the user asked of this session, to an orchestrator session. */
 async function orchestrate(args: string[], io: Io, { hostOf, homeSyncOf }: Omit<Machine, 'adapters'>): Promise<number> {
-	const { values, positionals } = parseCommandArgs(args, { ...hereOption, name: { type: 'string' }, plan: { type: 'string' }, 'done-when': { type: 'string' }, kind: { type: 'string' } }, true);
-	const work = workOf(values, positionals);
-	if (!values.name || !work) throw new UsageError('give --name <name> "<goal>" --done-when "<finish line>"');
+	const { values, positionals } = parseCommandArgs(args, { ...hereOption, ...noteOption, name: { type: 'string' }, plan: { type: 'string' }, 'done-when': { type: 'string' }, kind: { type: 'string' } }, true);
+	const { note } = values;
+	if (note !== undefined) checkNoteAlone(note, values, positionals);
+	const given = note === undefined ? workOf(values, positionals) : undefined;
+	if (!values.name || (!given && note === undefined)) throw new UsageError(note === undefined ? 'give --name <name> "<goal>" --done-when "<finish line>"' : 'give --name <name>');
 	const ctx = contextOf(io, hostOf);
 	if (!ctx.agent) throw new KalfaError(noStarter(ctx));
 	if (ctx.role && ctx.role !== 'main') throw new KalfaError(`${FOR_THE_OPERATOR}; the role of this one is ${ctx.role}`);
 	const deps = { ...startDeps(ctx, io, 'orchestrator'), here: values.here };
 	if (!ctx.session || !ctx.withOperator()) throw new KalfaError(`${FOR_THE_OPERATOR}, that ${deps.host.name} runs`);
 	const agent = agentNamed(ctx.agents, ctx.agent, ctx.agentHome)!;
+	const work = given ?? workOfNote(note!, { agent, env: io.env, place: ctx.place });
 	const order = { name: values.name, ...work, plan: values.plan };
 	for (const line of await bringTask(agent, 'orchestrator', order, deps, homeSyncOf)) say(io, line);
 	const started = startOrchestrator(ctx.session, agent, order, deps);
 	for (const note of started.notes) say(io, note);
 	say(io, `Started orchestrator session ${started.session} of Agent ${agent.name} in ${started.dir} on Task ${started.task}.`);
 	say(io, shortIdOfStart(started, io.env));
-	say(io, 'It asks the user in its own session. Its Task close tells this session the result, as a later prompt: do not wait in this turn.');
+	say(io, `${work.mode ? 'It is autonomous, so it asks the user nothing.' : 'It asks the user in its own session.'} Its Task close tells this session the result, as a later prompt: do not wait in this turn.`);
 	return 0;
 }
 
@@ -468,7 +492,7 @@ export const continueCommand = (adapters: ReadonlyMap<string, Adapter>, hostOf: 
 
 /** The registry, the request threads, the workers, the orchestrators and the work of other machines. */
 export const agentsBranch = ({ adapters, homeSyncOf }: Pick<Kalfa, 'adapters' | 'homeSyncOf'>): ModuleBranch => ({
-	commands: [listAgents, addAgent, removeAgent, requestCommand(), workerCommand(adapters, agentHostOf, homeSyncOf), orchestratorCommand(agentHostOf, homeSyncOf), findCommand(), continueCommand(adapters)],
+	commands: [listAgents, addAgent, changeAgent, removeAgent, requestCommand(), workerCommand(adapters, agentHostOf, homeSyncOf), orchestratorCommand(agentHostOf, homeSyncOf), findCommand(), continueCommand(adapters)],
 });
 
 export function requestCommand(hostOf: HostOf = agentHostOf): CommandGroup {
@@ -510,6 +534,7 @@ export function workerCommand(adapters: ReadonlyMap<string, Adapter>, hostOf: Ho
 		usage: [
 			'--branch <name> [--base <ref>] "<goal>" --done-when "<finish line>" [--kind <kind>]',
 			'--name <name> "<goal>" --done-when "<finish line>" [--kind <kind>]',
+			'--note <id> --branch <name> [--base <ref>] | --note <id> --name <name>',
 			'--for <request> …',
 			'--branch <name> | --name <name> --here',
 		],
@@ -518,6 +543,7 @@ export function workerCommand(adapters: ReadonlyMap<string, Adapter>, hostOf: Ho
 			['--branch', "a worktree of its own on that branch, from origin's default branch or --base"],
 			['--name', 'work with no file of the repository as its result, such as research, a diagnosis or an install: no branch and no worktree; the session runs in the main checkout, changes no file there, and its result is the answer in the Task Record'],
 			kindHelp,
+			noteHelp,
 			['--for', 'the receiving Agent: the work of a request it took, with --branch or --name as above; its close reports in the thread'],
 			['--here', "after the user's yes: go on here with the open Task of a worker on another machine; with --for, also with a request that a session there holds"],
 		],
@@ -534,10 +560,11 @@ export function orchestratorCommand(hostOf: HostOf = agentHostOf, homeSyncOf?: H
 		summary: 'Give work with several parts to an orchestrator session',
 		usage: [
 			'--name <name> [--plan <path>] "<goal>" --done-when "<finish line>" [--kind <kind>]',
+			'--note <id> --name <name> [--plan <path>]',
 			'--name <name> --here',
 		],
 		about: 'For a session the user talks to. The parts are workers and requests, and the result comes to this session as a prompt of its own. After a start that the host refused, the same command runs again with the same Task.',
-		options: [kindHelp, ['--here', "after the user's yes: go on here with the open Task of an orchestrator on another machine"]],
+		options: [kindHelp, noteHelp, ['--here', "after the user's yes: go on here with the open Task of an orchestrator on another machine"]],
 		old: [{ name: 'orchestrator' }],
 		run: (args, io) => orchestrate(args, io, { hostOf, homeSyncOf }),
 	};

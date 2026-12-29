@@ -14,6 +14,8 @@ const REFUSED = [
 	'kalfa agents add .',
 	'kalfa agent add .',
 	'kalfa agents remove one',
+	'kalfa agents change one --autonomous open',
+	'kalfa agent change one --autonomous closed --json',
 	'kalfa setup enable meter',
 	'cd /x && kalfa  setup\tdisable memory --json',
 	'node dist/kalfa.mjs agents \\\n add .',
@@ -33,12 +35,14 @@ const FREE = [
 	'kalfa setup doctor --json',
 	'kalfa agents add --help',
 	'kalfa agents add . --name one --dry-run --json',
+	'kalfa agents change one --autonomous open --dry-run',
+	'git commit -m "Two agents changed it"',
 	'kalfa setup enable meter --dry-run | head -5',
 	'git remote add origin x',
 	'git worktree remove x',
 ];
 
-test('an agent is refused the four commands, and neither the lists nor what writes nothing for sure', () => {
+test('an agent is refused the commands that are the user\'s alone, and neither the lists nor what writes nothing for sure', () => {
 	for (const command of REFUSED) assert.match(refusedToAgent(command) ?? '', /^kalfa refused: .* is the user's alone/, command);
 	for (const command of FREE) assert.equal(refusedToAgent(command), undefined, command);
 });

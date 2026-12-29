@@ -7,7 +7,7 @@ import type { HostSession } from '../../src/core/host-session.ts';
 import { type Brought, codeWords } from '../sync/api.ts';
 import type { AwayWork } from './continue-look.ts';
 import { ORCHESTRATOR_LINE } from './orchestrator.ts';
-import { kindLine } from './start.ts';
+import { workLines } from './start.ts';
 import { NAMED_CLOSE_LINE, NAMED_WORKER_LINE, readTask, WORKER_LINE } from './worker.ts';
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -53,7 +53,7 @@ export function continuePrompt({ work, agent, starter, isBack, code, partsAway }
 			? `kalfa ${role}: Task ${id} is back in this session${where}: ${machine} had it since you last worked on it, and the user has it go on here now. What you know of it is old, and files that you read can be others now.`
 			: `kalfa ${role}: this session of Agent ${agent} goes on with Task ${id}, which ${machine} had until now${where}. The user asked for that.`,
 		readTask(id),
-		...kindLine(header.kind),
+		...workLines(header, role),
 		...(code ? codeLines(work.codeOn, code) : []),
 		...partLines(partsAway),
 		'Go on from its Next.',

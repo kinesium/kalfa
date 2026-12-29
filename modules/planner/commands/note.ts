@@ -14,6 +14,7 @@ import { applyChanges, type ChangeRun, type Conflict, type Outcome } from '../..
 import { loadProject } from '../../../src/core/project.ts';
 import { isConversation } from '../../../src/core/session-env.ts';
 import { WORK_KINDS } from '../../../src/core/work-kind.ts';
+import { WORK_MODES } from '../../../src/core/work-mode.ts';
 import { choiceOf, type Command, commandGroup, parseCommandArgs, UsageError } from '../../../src/cli/command.ts';
 import type { Io } from '../../../src/cli/io.ts';
 import { JSON_SCHEMA, jsonOption, printJson } from '../../../src/cli/json.ts';
@@ -34,6 +35,7 @@ const fieldOptions = {
 	goal: { type: 'string' },
 	'done-when': { type: 'string' },
 	kind: { type: 'string' },
+	mode: { type: 'string' },
 	topic: { type: 'string' },
 	when: { type: 'string' },
 	state: { type: 'string' },
@@ -89,12 +91,14 @@ const textOrNone = (value: string | undefined): string | null | undefined => (va
 
 function fieldsOf(values: FieldValues): NoteSet {
 	const task = textOrNone(values.task);
+	const mode = choiceOf('mode', values.mode, WORK_MODES);
 	if (values['task-project'] !== undefined && !task) throw new UsageError('--task-project is the project of the Task that --task names');
 	return {
 		title: textOrNone(values.title),
 		goal: textOrNone(values.goal),
 		doneWhen: textOrNone(values['done-when']),
 		kind: values.kind === '' ? null : choiceOf('kind', values.kind, WORK_KINDS),
+		mode: mode === 'guided' ? null : mode,
 		topic: textOrNone(values.topic),
 		condition: textOrNone(values.when),
 		state: choiceOf('state', values.state, NOTE_STATES),
@@ -103,17 +107,18 @@ function fieldsOf(values: FieldValues): NoteSet {
 }
 
 function noteLine({ value, place }: Kept<Note>, withLayer = false): string {
-	const about = [value.state, value.made.at.slice(0, 10), ...(value.kind ? [`kind ${value.kind}`] : []), ...(withLayer ? [place.label] : [])].join(', ');
+	const about = [value.state, value.made.at.slice(0, 10), ...(value.kind ? [`kind ${value.kind}`] : []), ...(value.mode ? [value.mode.is] : []), ...(withLayer ? [place.label] : [])].join(', ');
 	return `- ${value.id} (${about}): ${nameOfNote(value)}${value.condition ? `\n  when: ${value.condition}` : ''}`;
 }
 
 /** The whole Note, for a person. What only the board knows is named and not shown: no one but booster reads it. */
 function noteText(kept: Kept<Note>): string {
 	const { value, version, place } = kept;
-	const { words = [], title, body, goal, doneWhen, kind, topic, condition, yours, task, ready, closed, made, booster } = value;
+	const { mode, words = [], title, body, goal, doneWhen, kind, topic, condition, yours, task, ready, closed, made, booster } = value;
 	const facts: [string, string | undefined][] = [
 		['State', value.state],
 		['Kind of work', kind],
+		['Mode', mode && `${mode.is} since ${mode.at}${mode.machine ? ` on ${mode.machine}` : ''}, its text as of ${mode.changed}`],
 		['When', condition],
 		['Topic', topic],
 		['Task', task && `${task.id}${task.key ? ` (${task.key})` : ''}`],
@@ -201,7 +206,7 @@ const addCommand: Command = {
 	name: 'add',
 	audience: 'agent',
 	summary: 'Write down work that is no Task yet',
-	usage: '[--layer project|personal|agent|machine] [--title "<one line>"] [--state inbox|deferred] [--when "<what brings it back>"] [--goal …] [--done-when …] [--kind small|screen|structure|direction|research] [--topic <id>] [--task <id> [--task-project <key>]] [--id <id>] [--json]   (the body on stdin; for the user alone: --operator with --state ready or --words "<their words>")',
+	usage: '[--layer project|personal|agent|machine] [--title "<one line>"] [--state inbox|deferred] [--when "<what brings it back>"] [--goal …] [--done-when …] [--kind small|screen|structure|direction|research] [--topic <id>] [--task <id> [--task-project <key>]] [--id <id>] [--json]   (the body on stdin; for the user alone: --operator with --state ready, --mode autonomous or --words "<their words>")',
 	async run(args, io) {
 		const { values } = parseCommandArgs(args, { ...layerOption, ...operatorOption, ...jsonOption, ...fieldOptions, id: { type: 'string' }, words: { type: 'string' } });
 		const seen = seenFrom(io);
@@ -219,7 +224,7 @@ const changeCommand: Command = {
 	name: 'change',
 	audience: 'agent',
 	summary: 'Set fields of a Note, close it, or move it',
-	usage: '<id> [the fields of add; "" takes one away] [--body (on stdin)] [--state done|dropped --result "<what came of it, or why not>"] [--to <layer>|<project key>] [--base <version>] [--layer …] [--json]   (for the user alone: --operator, for --state ready, what they gave it, and a move between this machine and the Shared home)',
+	usage: '<id> [the fields of add; "" takes one away] [--mode guided] [--body (on stdin)] [--state done|dropped --result "<what came of it, or why not>"] [--to <layer>|<project key>] [--base <version>] [--layer …] [--json]   (for the user alone: --operator, for --state ready, --mode autonomous, what they gave it, and a move between this machine and the Shared home)',
 	async run(args, io) {
 		const { values, positionals } = parseCommandArgs(args, { ...layerOption, ...operatorOption, ...jsonOption, ...fieldOptions, to: { type: 'string' }, body: { type: 'boolean' }, result: { type: 'string' }, base: { type: 'string' } }, true);
 		const id = oneId(positionals);

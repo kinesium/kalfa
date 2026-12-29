@@ -77,14 +77,6 @@
 				"branch": {
 					"type": "string"
 				},
-				"branches": {
-					"minItems": 2,
-					"type": "array",
-					"items": {
-						"type": "string",
-						"minLength": 1
-					}
-				},
 				"plan": {
 					"type": "string"
 				},
@@ -102,6 +94,57 @@
 						"research"
 					]
 				},
+				"mode": {
+					"type": "string",
+					"const": "autonomous"
+				},
+				"end": {
+					"anyOf": [
+						{
+							"type": "object",
+							"properties": {
+								"is": {
+									"type": "string",
+									"const": "design"
+								},
+								"page": {
+									"type": "string",
+									"minLength": 1
+								}
+							},
+							"required": [
+								"is"
+							],
+							"additionalProperties": false
+						},
+						{
+							"type": "object",
+							"properties": {
+								"is": {
+									"type": "string",
+									"const": "stopped"
+								},
+								"for": {
+									"type": "string",
+									"enum": [
+										"payment",
+										"infrastructure",
+										"install",
+										"secret",
+										"data-loss",
+										"unclear-goal",
+										"failed"
+									]
+								}
+							},
+							"required": [
+								"is",
+								"for"
+							],
+							"additionalProperties": false
+						}
+					]
+				},
 				"thread": {
 					"type": "string",
 					"pattern": "^[a-z0-9][a-z0-9-]{0,79}$"
@@ -111,7 +154,10 @@
 					"properties": {
 						"host": {
 							"type": "string",
-							"pattern": "^[a-z][a-z0-9]*$"
+							"enum": [
+								"booster",
+								"herdr"
+							]
 						},
 						"id": {
 							"type": "string",
@@ -133,7 +179,10 @@
 					"properties": {
 						"host": {
 							"type": "string",
-							"pattern": "^[a-z][a-z0-9]*$"
+							"enum": [
+								"booster",
+								"herdr"
+							]
 						},
 						"id": {
 							"type": "string",
@@ -257,6 +306,9 @@
 									"type": "string",
 									"minLength": 1
 								}
+							},
+							"autonomous": {
+								"type": "boolean"
 							}
 						},
 						"additionalProperties": false
@@ -292,7 +344,10 @@
 							"properties": {
 								"host": {
 									"type": "string",
-									"pattern": "^[a-z][a-z0-9]*$"
+									"enum": [
+										"booster",
+										"herdr"
+									]
 								},
 								"id": {
 									"type": "string",
@@ -344,7 +399,10 @@
 					"properties": {
 						"host": {
 							"type": "string",
-							"pattern": "^[a-z][a-z0-9]*$"
+							"enum": [
+								"booster",
+								"herdr"
+							]
 						},
 						"id": {
 							"type": "string",
@@ -369,7 +427,10 @@
 							"properties": {
 								"host": {
 									"type": "string",
-									"pattern": "^[a-z][a-z0-9]*$"
+									"enum": [
+										"booster",
+										"herdr"
+									]
 								},
 								"id": {
 									"type": "string",
@@ -391,7 +452,10 @@
 							"properties": {
 								"host": {
 									"type": "string",
-									"pattern": "^[a-z][a-z0-9]*$"
+									"enum": [
+										"booster",
+										"herdr"
+									]
 								},
 								"id": {
 									"type": "string",
@@ -565,7 +629,10 @@
 							},
 							"host": {
 								"type": "string",
-								"pattern": "^[a-z][a-z0-9]*$"
+								"enum": [
+									"booster",
+									"herdr"
+								]
 							},
 							"id": {
 								"type": "string",
@@ -765,7 +832,9 @@
 			"Decisions",
 			"Remember",
 			"Next",
-			"Done when"
+			"Done when",
+			"See",
+			"Undo"
 		],
 		"Note": {
 			"$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -791,6 +860,33 @@
 						"done",
 						"dropped"
 					]
+				},
+				"mode": {
+					"type": "object",
+					"properties": {
+						"is": {
+							"type": "string",
+							"const": "autonomous"
+						},
+						"at": {
+							"type": "string",
+							"format": "date-time"
+						},
+						"machine": {
+							"type": "string",
+							"minLength": 1
+						},
+						"changed": {
+							"type": "string",
+							"format": "date-time"
+						}
+					},
+					"required": [
+						"is",
+						"at",
+						"changed"
+					],
+					"additionalProperties": false
 				},
 				"title": {
 					"type": "string"
@@ -1064,13 +1160,13 @@
 		}
 	},
 	"files": {
-		"agents.yaml": "schema: 1\nagents:\n  work:\n    store: example.org/team/app\n    systems:\n      - cluster\n",
+		"agents.yaml": "schema: 1\nagents:\n  work:\n    store: example.org/team/app\n    systems:\n      - cluster\n    autonomous: true\n",
 		"projects/example.org/team/app/old-fact.md": "---\nschema: 1\ntype: fact\nstatus: superseded\nsummary: An old fact.\ncreated: 2026-12-13\nconfirmed: 2026-12-13\nsuperseded-by: new-fact\nsource: Task feat-x\nmachine: one\n---\n\nMore on it.\n",
-		"projects/example.org/team/app/tasks/feat-x.md": "---\nschema: 1\ngoal: A goal.\nbranch: feat/x\nbranches:\n  - feat/x\n  - fix/y\nplan: docs/plan.md\ndone-when: it works\nkind: structure\nthread: a-request\nstarter: &a1\n  host: booster\n  id: s1\n  machine: one\nsession: *a1\nparts:\n  - task: feat-y\n    repo: /repo\n  - task: feat-z\n    project: example.org/team/lib\n  - thread: a-request\nstatus: closed\nstarted: 2026-12-13\nstarted-at: 2026-12-13T10:00:00.000Z\nclosed: 2026-12-13\nclosed-at: 2026-12-13T10:00:00.000Z\nreconciled: 2026-12-13\nupdated: 2026-12-13T10:00:00.000Z\n---\n\n## Steps\n\n- [x] One.\n- [ ] Two.\n\n## Decisions\n\nWhat holds.\n\n## Questions\n\nWhat is open.\n\n## Files\n\n- src/a.ts\n\n## Notes\n\nMore.\n\n## Section: One\n\n*Closed 2026-12-13T10:00:00.000Z on one at 0123456789abcdef0123456789abcdef01234567, 2 commits not pushed*\n\n**Done:** The Done part.\n\n**Found:** The Found part.\n\n**Decisions:** The Decisions part.\n\n**Remember:** The Remember part.\n\n**Next:** The Next part.\n\n**docs.pages:** A part of a Module.\n\n## Close\n\n**Done when:** holds — it ran.\n",
-		"projects/example.org/team/app/archive/tasks/feat-x.md": "---\nschema: 1\ngoal: A goal.\nbranch: feat/x\nbranches:\n  - feat/x\n  - fix/y\nplan: docs/plan.md\ndone-when: it works\nkind: structure\nthread: a-request\nstarter: &a1\n  host: booster\n  id: s1\n  machine: one\nsession: *a1\nparts:\n  - task: feat-y\n    repo: /repo\n  - task: feat-z\n    project: example.org/team/lib\n  - thread: a-request\nstatus: closed\nstarted: 2026-12-13\nstarted-at: 2026-12-13T10:00:00.000Z\nclosed: 2026-12-13\nclosed-at: 2026-12-13T10:00:00.000Z\nreconciled: 2026-12-13\nupdated: 2026-12-13T10:00:00.000Z\n---\n\n## Steps\n\n- [x] One.\n- [ ] Two.\n\n## Decisions\n\nWhat holds.\n\n## Questions\n\nWhat is open.\n\n## Files\n\n- src/a.ts\n\n## Notes\n\nMore.\n\n## Section: One\n\n*Closed 2026-12-13T10:00:00.000Z on one at 0123456789abcdef0123456789abcdef01234567, 2 commits not pushed*\n\n**Done:** The Done part.\n\n**Found:** The Found part.\n\n**Decisions:** The Decisions part.\n\n**Remember:** The Remember part.\n\n**Next:** The Next part.\n\n**docs.pages:** A part of a Module.\n\n## Close\n\n**Done when:** holds — it ran.\n",
+		"projects/example.org/team/app/tasks/feat-x.md": "---\nschema: 1\ngoal: A goal.\nbranch: feat/x\nplan: docs/plan.md\ndone-when: it works\nkind: structure\nmode: autonomous\nend:\n  is: design\n  page: docs/plan.md\nthread: a-request\nstarter: &a1\n  host: booster\n  id: s1\n  machine: one\nsession: *a1\nparts:\n  - task: feat-y\n    repo: /repo\n  - task: feat-z\n    project: example.org/team/lib\n  - thread: a-request\nstatus: closed\nstarted: 2026-12-13\nstarted-at: 2026-12-13T10:00:00.000Z\nclosed: 2026-12-13\nclosed-at: 2026-12-13T10:00:00.000Z\nreconciled: 2026-12-13\nupdated: 2026-12-13T10:00:00.000Z\n---\n\n## Section: One\n\n*Closed 2026-12-13T10:00:00.000Z on one at 0123456789abcdef0123456789abcdef01234567, 2 commits not pushed*\n\n**Done:** The Done part.\n\n**Found:** The Found part.\n\n**Decisions:** The Decisions part.\n\n**Remember:** The Remember part.\n\n**Next:** The Next part.\n\n**docs.pages:** A part of a Module.\n\n## Close\n\n**Done when:** holds — it ran.\n\n**See:** How to see it.\n\n**Undo:** How to undo it.\n",
+		"projects/example.org/team/app/archive/tasks/feat-x.md": "---\nschema: 1\ngoal: A goal.\nbranch: feat/x\nplan: docs/plan.md\ndone-when: it works\nkind: structure\nmode: autonomous\nend:\n  is: design\n  page: docs/plan.md\nthread: a-request\nstarter: &a1\n  host: booster\n  id: s1\n  machine: one\nsession: *a1\nparts:\n  - task: feat-y\n    repo: /repo\n  - task: feat-z\n    project: example.org/team/lib\n  - thread: a-request\nstatus: closed\nstarted: 2026-12-13\nstarted-at: 2026-12-13T10:00:00.000Z\nclosed: 2026-12-13\nclosed-at: 2026-12-13T10:00:00.000Z\nreconciled: 2026-12-13\nupdated: 2026-12-13T10:00:00.000Z\n---\n\n## Section: One\n\n*Closed 2026-12-13T10:00:00.000Z on one at 0123456789abcdef0123456789abcdef01234567, 2 commits not pushed*\n\n**Done:** The Done part.\n\n**Found:** The Found part.\n\n**Decisions:** The Decisions part.\n\n**Remember:** The Remember part.\n\n**Next:** The Next part.\n\n**docs.pages:** A part of a Module.\n\n## Close\n\n**Done when:** holds — it ran.\n\n**See:** How to see it.\n\n**Undo:** How to undo it.\n",
 		"projects/example.org/team/app/active-days/one": "2026-12-12\n2026-12-13\n",
 		"projects/example.org/team/app/deferred/later.md": "---\nschema: 1\nstatus: taken\nsummary: Later.\ncreated: 2026-12-13\ncondition: when it is needed\nclosed: 2026-12-13\n---\n\nWhy it waits.\n",
-		"projects/example.org/team/app/notes/3f9a01bc.json": "{\n  \"schema\": 2,\n  \"id\": \"3f9a01bc\",\n  \"key\": \"example.org/team/app\",\n  \"state\": \"done\",\n  \"title\": \"A Note\",\n  \"words\": [\n    {\n      \"text\": \"Words.\",\n      \"written\": \"2026-12-13T10:00:00.123456789Z\"\n    }\n  ],\n  \"body\": \"What an agent wrote.\",\n  \"goal\": \"A goal.\",\n  \"doneWhen\": \"it works\",\n  \"kind\": \"structure\",\n  \"topic\": \"77aa00ff\",\n  \"condition\": \"when it is needed\",\n  \"yours\": [\n    \"title\",\n    \"goal\",\n    \"doneWhen\",\n    \"kind\",\n    \"place\"\n  ],\n  \"task\": {\n    \"id\": \"feat-x\",\n    \"key\": \"example.org/team/lib\"\n  },\n  \"ready\": {\n    \"at\": \"2026-12-13T10:00:00.123456789Z\",\n    \"machine\": \"one\"\n  },\n  \"closed\": {\n    \"at\": \"2026-12-13T10:00:00.123456789Z\",\n    \"result\": \"It became feat-x.\"\n  },\n  \"made\": {\n    \"at\": \"2026-12-13\",\n    \"machine\": \"one\"\n  },\n  \"booster\": {\n    \"schema\": 1,\n    \"rank\": 1.5\n  }\n}\n",
+		"projects/example.org/team/app/notes/3f9a01bc.json": "{\n  \"schema\": 2,\n  \"id\": \"3f9a01bc\",\n  \"key\": \"example.org/team/app\",\n  \"state\": \"done\",\n  \"mode\": {\n    \"is\": \"autonomous\",\n    \"at\": \"2026-12-13T10:00:00.000Z\",\n    \"machine\": \"one\",\n    \"changed\": \"2026-12-13T10:00:00.000Z\"\n  },\n  \"title\": \"A Note\",\n  \"words\": [\n    {\n      \"text\": \"Words.\",\n      \"written\": \"2026-12-13T10:00:00.123456789Z\"\n    }\n  ],\n  \"body\": \"What an agent wrote.\",\n  \"goal\": \"A goal.\",\n  \"doneWhen\": \"it works\",\n  \"kind\": \"structure\",\n  \"topic\": \"77aa00ff\",\n  \"condition\": \"when it is needed\",\n  \"yours\": [\n    \"title\",\n    \"goal\",\n    \"doneWhen\",\n    \"kind\",\n    \"place\"\n  ],\n  \"task\": {\n    \"id\": \"feat-x\",\n    \"key\": \"example.org/team/lib\"\n  },\n  \"ready\": {\n    \"at\": \"2026-12-13T10:00:00.123456789Z\",\n    \"machine\": \"one\"\n  },\n  \"closed\": {\n    \"at\": \"2026-12-13T10:00:00.123456789Z\",\n    \"result\": \"It became feat-x.\"\n  },\n  \"made\": {\n    \"at\": \"2026-12-13\",\n    \"machine\": \"one\"\n  },\n  \"booster\": {\n    \"schema\": 1,\n    \"rank\": 1.5\n  }\n}\n",
 		"projects/example.org/team/app/notes/topic-77aa00ff.json": "{\n  \"schema\": 2,\n  \"id\": \"77aa00ff\",\n  \"key\": \"example.org/team/app\",\n  \"name\": \"A topic\",\n  \"about\": \"What it is about.\",\n  \"yours\": [\n    \"name\",\n    \"about\"\n  ],\n  \"made\": \"2026-12-13T10:00:00.123456789Z\",\n  \"booster\": {\n    \"schema\": 1\n  }\n}\n",
 		"requests/a-request.yaml": "schema: 1\nsummary: A request.\nfrom:\n  agent: work\n  session:\n    host: booster\n    id: s1\n    machine: one\nto: infra\nstatus: taken\nhops: 4\nparent: the-first\ntaker:\n  host: booster\n  id: s1\n  machine: one\nsessions:\n  asker:\n    host: booster\n    id: s1\n    machine: one\n  receiver:\n    host: booster\n    id: s1\n    machine: one\nwaits: operator\ncreated: 2026-12-13T10:00:00.000Z\nnudged: 2026-12-13T10:00:00.000Z\nmessages:\n  - verb: request\n    by: work\n    at: 2026-12-13T10:00:00.000Z\n    text: Please.\n",
 		"projects/example.org/team/app/rules/always.md": "A rule.\nIts reason.\n",

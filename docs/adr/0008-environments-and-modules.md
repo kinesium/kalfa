@@ -123,6 +123,7 @@ A person who writes one down in a hurry does not, and the agent adds it when the
 | Memory record | what was learned or decided | the other lessons of Castro |
 | Handoff | what a session leaves for the next one | Castro's handoff, and kalfa's Checkpoint |
 | Brief | the short view of a Task | kalfa's Handoff |
+| Debrief | how an autonomous Task ended, as the user reads it | the brief of such a Task, which keeps that name in the JSON |
 | the user | the person, in what agents read | the Operator |
 
 **A handoff is written by the session that ends and kept with the Task, whoever renews the context.**

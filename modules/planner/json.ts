@@ -9,9 +9,10 @@ import type { Conflict } from '../../src/core/planner/note-store.ts';
 import { openAnywhere, type Plan, type PlanPart, type PlanStatus, type PlanStep, type Progress, progressOf, type StepState } from '../../src/core/plans.ts';
 import { taskShortId } from '../../src/core/short-id.ts';
 import type { Live } from '../../src/core/task-live.ts';
-import { nextLine, type Parts, taskBranches, type TaskRecord } from '../../src/core/task-record.ts';
+import { type Debrief, debriefOf, nextLine, type Parts, taskBranches, type TaskEnd, type TaskRecord } from '../../src/core/task-record.ts';
 import { lastWrite } from '../../src/core/task-store.ts';
 import type { WorkKind } from '../../src/core/work-kind.ts';
+import type { WorkMode } from '../../src/core/work-mode.ts';
 import type { PartState } from './parts.ts';
 
 /** Parts in the order they were written; an object would lose it in some readers. */
@@ -35,6 +36,10 @@ export interface TaskJson {
 	doneWhen?: string;
 	/** The kind of work; absent where nobody named it. */
 	kind?: WorkKind;
+	/** Its session asks the user nothing; absent on a guided Task. */
+	mode?: WorkMode;
+	/** How an autonomous Task ended that is not done; absent on one that is, and on an open one. */
+	end?: TaskEnd;
 	/** The request thread a worker session's Task does the work of. */
 	thread?: string;
 	/** The session that started the Task's worker or orchestrator for the user's own work. For a Task that went on on another machine (`kalfa agents continue`), a session there: the main one of its Agent, whose `id` is `main` when none lived, or its orchestrator's; one with a `thread` has it only then. */
@@ -119,6 +124,8 @@ export interface TaskDetailJson extends TaskJson {
 	sections: SectionJson[];
 	/** The closing parts. */
 	close?: PartJson[];
+	/** The debrief of an autonomous Task that is closed: the same close as the user reads it. One that is not done has `why` in place of `proof`, and can be without `see` and `undo`. `decisions` is empty when the session took none. */
+	brief?: Debrief;
 }
 
 export interface StepJson {
@@ -217,6 +224,11 @@ export interface NoteJson {
 	/** Whether it goes to the user's other machines. */
 	shared: boolean;
 	state: NoteState;
+	/**
+	 * The user's yes to autonomous work, and the machine that starts it; absent on a guided Note. `changed` is the
+	 * time of the mark, and then of the last change of its title, words, body, goal, doneWhen or kind.
+	 */
+	mode?: { is: WorkMode; at: string; machine?: string; changed: string };
 	/** The user's own words, the newest first. Each time is as it was written, also one with nine digits behind the second. */
 	words: { text: string; written: string }[];
 	title?: string;
@@ -283,8 +295,8 @@ export interface NoteConflictJson {
 const keptJson = ({ value, version, place }: Kept<Note | Topic>) => ({ id: value.id, version, layer: place.layer, key: place.key ?? value.key, shared: place.shared });
 
 export function noteJson(kept: Kept<Note>): NoteJson {
-	const { state, words = [], title, body, goal, doneWhen, kind, topic, condition, yours = [], task, ready, closed, made, booster } = kept.value;
-	return { ...keptJson(kept), state, words, title, body, goal, doneWhen, kind, topic, condition, yours, task, ready, closed, made, booster };
+	const { state, mode, words = [], title, body, goal, doneWhen, kind, topic, condition, yours = [], task, ready, closed, made, booster } = kept.value;
+	return { ...keptJson(kept), state, mode, words, title, body, goal, doneWhen, kind, topic, condition, yours, task, ready, closed, made, booster };
 }
 
 export function topicJson(kept: Kept<Topic>): TopicJson {
@@ -310,6 +322,8 @@ export function taskJson(record: TaskRecord, project: string, moved?: TaskJson['
 		plan: header.plan,
 		doneWhen: header['done-when'],
 		kind: header.kind,
+		mode: header.mode,
+		end: header.end,
 		thread: header.thread,
 		starter: header.starter,
 		session: header.session,
@@ -338,6 +352,7 @@ export function taskDetailJson(record: TaskRecord, project: string, parts?: read
 		parts: parts?.map(workPartJson),
 		sections: record.sections.map(({ title, parts, machine, commit, unpushed }) => ({ title, parts: partsJson(parts), machine, commit, unpushed })),
 		close: record.close && partsJson(record.close),
+		brief: debriefOf(record),
 	};
 }
 

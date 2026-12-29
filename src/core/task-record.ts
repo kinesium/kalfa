@@ -19,6 +19,7 @@ import { isEmptyLive, isLivePart, type Live, LIVE_PARTS, liveLines, noLive, rend
 import { MACHINE_NAME } from './settings.ts';
 import { parseVersioned, type VersionedFormat } from './versioned-file.ts';
 import { workKind } from './work-kind.ts';
+import { AUTONOMOUS, STOP_REASONS } from './work-mode.ts';
 
 /** The part that marks the findings for Long-term memory, one bullet each (ADR 0003). */
 export const REMEMBER_PART = 'Remember';
@@ -28,7 +29,11 @@ export const CORE_PARTS = ['Done', 'Found', 'Decisions', REMEMBER_PART, 'Next'] 
 const RENAMED_PARTS: Readonly<Record<string, string>> = { 'Memory candidates': REMEMBER_PART, 'Lesson candidates': REMEMBER_PART };
 /** The close part that answers the Task's finish line: `holds — <proof>` or `not met — <why>`. */
 export const DONE_WHEN_PART = 'Done when';
-const CLOSE_PARTS: readonly string[] = [...CORE_PARTS, DONE_WHEN_PART];
+/** The parts that only the close of an autonomous Task has: how to see what changed, and how to undo it. */
+export const SEE_PART = 'See';
+export const UNDO_PART = 'Undo';
+const GUIDED_CLOSE_PARTS: readonly string[] = [...CORE_PARTS, DONE_WHEN_PART];
+export const CLOSE_PARTS: readonly string[] = [...GUIDED_CLOSE_PARTS, SEE_PART, UNDO_PART];
 const DONE_WHEN_ANSWER = /^(holds|not met)\s*[—–:-]\s*\S/i;
 const REQUIRED_PART = 'Done';
 const PART_LINE = /^\*\*([^*:]+):\*\*[ \t]*(.*)$/;
@@ -58,6 +63,18 @@ const workPartSchema = z.union([
 
 export type WorkPart = z.infer<typeof workPartSchema>;
 
+/** How an autonomous Task ended whose finish line does not hold: at a design that waits for the user's yes, or stopped for a reason that needs them. */
+const taskEnd = z.union([
+	z.strictObject({
+		is: z.literal('design'),
+		/** The page of the design, by its path from the repository root. */
+		page: z.string().min(1).optional(),
+	}),
+	z.strictObject({ is: z.literal('stopped'), for: z.enum(STOP_REASONS) }),
+]);
+
+export type TaskEnd = z.infer<typeof taskEnd>;
+
 const headerSchema = z.strictObject({
 	schema: z.literal(1),
 	goal: z.string().min(1),
@@ -73,6 +90,10 @@ const headerSchema = z.strictObject({
 		.refine((s) => !s.includes('\n'), 'the Done when line is one line')
 		.optional(),
 	kind: workKind.optional(),
+	/** Its session asks the user nothing and ends with a debrief, since they marked the Note that it does; without it the Task is guided. */
+	mode: z.literal(AUTONOMOUS).optional(),
+	/** Only of an autonomous Task that is closed: one without it is done. */
+	end: taskEnd.optional(),
 	/** The request thread a worker session's Task does the work of (ADR 0005); its close reports there. */
 	thread: recordId.optional(),
 	/** The session that started the worker or the orchestrator of this Task for the user's own work (`kalfa agents worker`, `kalfa agents orchestrator`); its close reports there. */
@@ -196,30 +217,80 @@ export function liveParts(text: string): Parts {
 	return new Map([...parts].map(([name, body]) => [name, /^none\.?$/i.test(body) ? '' : body]));
 }
 
-/** The closing parts of a Task, which may answer its finish line. */
-export function closeParts(text: string, modules: readonly string[]): Parts {
-	return parseParts(text, (module) => modules.includes(module), 'the Task close', CLOSE_PARTS);
+/** The closing parts of the Task with this header, which may answer its finish line. */
+export function closeParts(text: string, modules: readonly string[], { mode }: Pick<TaskHeader, 'mode'>): Parts {
+	return parseParts(text, (module) => modules.includes(module), 'the Task close', mode ? CLOSE_PARTS : GUIDED_CLOSE_PARTS);
 }
+
+/** How the finish line of a guided Task is answered, and that of an autonomous one, whose session asks nobody. */
+const HOW_TO_CLOSE = [
+	'Check it, ask the user whether it holds, then close again with a part:',
+	`  **${DONE_WHEN_PART}:** holds — <proof>`,
+	`  **${DONE_WHEN_PART}:** not met — <why, and the open record or Plan that takes the rest>`,
+].join('\n');
+const HOW_TO_END = [
+	'This Task is autonomous: check the line yourself, ask nobody, and close again with one of the three ends:',
+	`  done:    **${DONE_WHEN_PART}:** holds — <proof>, with **${SEE_PART}:** <how the user sees it, and in which version> and **${UNDO_PART}:** <how it is undone>`,
+	`  design:  --end design [--page <path>] and **${DONE_WHEN_PART}:** not met — <what the yes is needed for>`,
+	`  stopped: --end stopped --reason ${STOP_REASONS.join('|')} and **${DONE_WHEN_PART}:** not met — <what is needed, and the question to the user>`,
+	`Each has **Done:** <what changed> and **Decisions:** with one item per decision, "- <decision> Alternative: <other>", or the word none.`,
+].join('\n');
 
 /**
  * A Task with a finish line closes only when the close answers it, so the
- * agent checks the line and asks the user first. A Task from before the
- * line existed closes as it did.
+ * agent checks the line and, in guided work, asks the user first. A Task
+ * from before the line existed closes as it did.
  */
 export function checkDoneWhen(header: TaskHeader, close: Parts | undefined): void {
 	const line = header['done-when'];
 	if (!line) return;
 	const answer = close?.get(DONE_WHEN_PART);
-	const how = [
-		'Check it, ask the user whether it holds, then close again with a part:',
-		`  **${DONE_WHEN_PART}:** holds — <proof>`,
-		`  **${DONE_WHEN_PART}:** not met — <why, and the open record or Plan that takes the rest>`,
-	].join('\n');
+	const how = header.mode ? HOW_TO_END : HOW_TO_CLOSE;
 	if (!answer) throw new KalfaError(`the Task has a finish line:\n  Done when: ${line}\n${how}`);
 	if (!DONE_WHEN_ANSWER.test(answer)) {
 		const given = answer.split('\n')[0];
 		throw new KalfaError(`the **${DONE_WHEN_PART}:** part starts with "holds — " or "not met — " and the reason, not "${given}".\n${how}`);
 	}
+}
+
+/** A decision that an autonomous session took by itself, with the one that the user can ask for in its place. */
+export interface Decision {
+	text: string;
+	alternative: string;
+}
+
+const onOneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+const NO_DECISION = /^none\.?$/i;
+const DECISION = /^([^]*?\S)\s*\bAlternative:\s*(\S[^]*)$/;
+
+/** The decisions of a close, one item each, and the first line of each item that names no alternative. */
+function decisionsIn(text: string): { decisions: Decision[]; faults: string[] } {
+	if (NO_DECISION.test(text.trim())) return { decisions: [], faults: [] };
+	const found: { decisions: Decision[]; faults: string[] } = { decisions: [], faults: [] };
+	for (const block of text.split(/^(?=- )/m).filter((item) => item.trim())) {
+		const [, decision, alternative] = (block.startsWith('- ') && DECISION.exec(block.slice(2).trim())) || [];
+		if (decision && alternative) found.decisions.push({ text: onOneLine(decision), alternative: onOneLine(alternative) });
+		else found.faults.push(block.trim().split('\n')[0]!);
+	}
+	return found;
+}
+
+/** Refuses the close of an autonomous Task that is not one of its three ends with a whole debrief, and of a guided one that has an end. */
+export function checkEnd(header: TaskHeader, close: Parts | undefined, end: TaskEnd | undefined): void {
+	if (!header.mode) {
+		if (end) throw new KalfaError('this Task is guided, and only an autonomous one closes with --end; say how it stands in **Done when:** alone');
+		return;
+	}
+	const refuse = (why: string): never => {
+		throw new KalfaError(`${why}\n${HOW_TO_END}`);
+	};
+	const holds = /^holds/i.test(close?.get(DONE_WHEN_PART) ?? '');
+	if (holds && end) refuse(`a Task whose finish line holds is done, so it has no --end ${end.is}`);
+	if (!holds && !end) refuse('an autonomous Task whose finish line does not hold says how it ended, with --end');
+	for (const part of [REQUIRED_PART, 'Decisions', ...(holds ? [SEE_PART, UNDO_PART] : [])]) if (!close?.has(part)) refuse(`the close of an autonomous Task needs the part **${part}:**`);
+	const { faults } = decisionsIn(close!.get('Decisions')!);
+	if (faults.length) refuse(`**Decisions:** is a list of "- <decision> Alternative: <other>", or the word none, and this is neither: ${faults.map((fault) => `"${oneLine(fault, 80)}"`).join(', ')}`);
 }
 
 /** How a closed Task's close answered its finish line. */
@@ -230,10 +301,42 @@ export function verdictOf(record: TaskRecord): Verdict {
 	return (answer as Verdict | undefined) ?? 'not answered';
 }
 
-/** The proof of a close whose finish line holds: its answer without "holds" and the dash; empty when it gives none. */
-export function proofOf(record: TaskRecord): string {
-	const proof = (record.close?.get(DONE_WHEN_PART) ?? '').replace(/^holds\s*[—–:-]*\s*/i, '');
-	return /[\p{L}\p{N}]/u.test(proof) ? proof : '';
+/** The verdict, with the end of an autonomous Task that needs the user: `not met, stopped: secret`. */
+export function verdictWords(record: TaskRecord): string {
+	const { end } = record.header;
+	return [verdictOf(record), ...(end ? [end.is === 'design' ? `it ends at a design${end.page ? ` (${end.page})` : ''}` : `stopped: ${end.for}`] : [])].join(', ');
+}
+
+/** What the answer to the finish line says behind its verdict and the dash: the proof, or why it does not hold. Empty when it says nothing. */
+export function reasonOf(record: TaskRecord): string {
+	const reason = (record.close?.get(DONE_WHEN_PART) ?? '').replace(/^(?:holds|not met)\s*[—–:-]*\s*/i, '');
+	return /[\p{L}\p{N}]/u.test(reason) ? reason : '';
+}
+
+/** What the user reads of an autonomous Task that ended. */
+export interface Debrief {
+	changed: string;
+	decisions: Decision[];
+	see?: string;
+	/** Of a Task that is done. */
+	proof?: string;
+	/** Of one that ended at a design or stopped. */
+	why?: string;
+	undo?: string;
+}
+
+/** The debrief of a closed autonomous Task; none of any other. */
+export function debriefOf(record: TaskRecord): Debrief | undefined {
+	const { header, close } = record;
+	if (!header.mode || header.status !== 'closed' || !close) return undefined;
+	const reason = reasonOf(record);
+	return {
+		changed: close.get(REQUIRED_PART) ?? '',
+		decisions: decisionsIn(close.get('Decisions') ?? 'none').decisions,
+		see: close.get(SEE_PART),
+		...(verdictOf(record) === 'holds' ? { proof: reason } : { why: reason }),
+		undo: close.get(UNDO_PART),
+	};
 }
 
 function renderParts(parts: Parts): string {
@@ -368,6 +471,7 @@ export function briefView(record: TaskRecord, more: readonly string[] = [], max 
 	const lines = [`Task ${record.id}: ${cut(header.goal)} (${header.status}${header.plan ? `; Plan ${header.plan}` : ''})`];
 	if (header['done-when']) lines.push(`Done when: ${cut(header['done-when'])}`);
 	if (header.kind) lines.push(`Kind of work: ${header.kind}`);
+	if (header.mode) lines.push(`Mode: ${header.mode}${header.end ? `; ${verdictWords(record)}` : ', so its session asks the user nothing and closes with one of the three ends and a debrief'}`);
 	if (header.thread) lines.push(`Request thread: ${header.thread} (kalfa agents request show ${header.thread}); the Task's close reports there`);
 	if (header.starter) lines.push(`Started by ${sessionWords(header.starter)}; the Task's close reports there`);
 	lines.push(`Record: ${record.path}`, ...more);
@@ -399,6 +503,7 @@ export function compactFocus(record: TaskRecord): string {
 		`This session works on kalfa Task ${record.id} (record: ${record.path}). Keep these in the summary, word for word where you can:`,
 		`- Goal: ${goal}`,
 		...(doneWhen ? [`- Done when: ${doneWhen}`] : []),
+		...(record.header.mode ? [`- Mode: ${record.header.mode}, so the session asks the user nothing`] : []),
 		...(sections.length ? [`- Sections closed: ${cutPart(sections.map((s) => s.title).join('; '), FOCUS_TITLES_MAX)}`] : []),
 	];
 	const next = `- Next: ${cutPart(nextPart(record) ?? openStep(record) ?? 'not recorded; keep the step the session was on', FOCUS_NEXT_MAX)}`;

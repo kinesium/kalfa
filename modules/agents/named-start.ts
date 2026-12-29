@@ -18,10 +18,9 @@ import { loadProject } from '../../src/core/project.ts';
 import { samePath } from '../../src/core/same-path.ts';
 import { type TaskRecord, taskIdOf } from '../../src/core/task-record.ts';
 import { readRecord } from '../../src/core/task-store.ts';
-import type { WorkKind } from '../../src/core/work-kind.ts';
 import { gitRun } from '../../src/core/worktree.ts';
 import { goOnHere, heldTask, taskHeldBy } from './elsewhere.ts';
-import { reportingCheckout, requireWork, setStarter, type StartDeps, type Started, type Work, type WorkSource } from './start.ts';
+import { reportingCheckout, requireWork, setStarter, type StartDeps, type Started, type Work, type WorkSource, type WorkWords, wordsOf } from './start.ts';
 
 /** The work given to a session under a name. */
 export interface NamedOrder extends Work {
@@ -38,7 +37,7 @@ export interface NamedKind {
 	/** The command that starts it, up to the name: `kalfa agents worker`. */
 	command: string;
 	/** Its first prompt, on one line, since the host types it into the session. */
-	prompt(task: string, workKind: WorkKind | undefined): string;
+	prompt(task: string, words: WorkWords): string;
 	/** What the starting session does while the host is older than the role. */
 	meanwhile?: string;
 }
@@ -86,9 +85,9 @@ function reuse(main: string, record: TaskRecord, source: WorkSource, env: NodeJS
 }
 
 /** Starts the session on the Task, which stays when the host refuses, so the same command runs again. */
-function startSession(main: string, task: string, workKind: WorkKind | undefined, agent: Agent, { role, prompt, meanwhile }: NamedKind, host: StartDeps['host']): string {
+function startSession(main: string, task: string, words: WorkWords, agent: Agent, { role, prompt, meanwhile }: NamedKind, host: StartDeps['host']): string {
 	try {
-		return host.start(main, agent.name, role, prompt(task, workKind));
+		return host.start(main, agent.name, role, prompt(task, words));
 	} catch (error) {
 		const stays = `Task ${task} stays open, so the same command can run again`;
 		if (!(error instanceof UnknownRole)) throw new KalfaError(`${host.name} could not start the ${role} session: ${(error as Error).message}. ${stays}`);
@@ -103,12 +102,14 @@ export function startNamed(kind: NamedKind, agent: Agent, order: NamedOrder, dep
 	const main = reportingCheckout(agent, role, deps);
 	const task = taskIdOf(order.name);
 	if (!task) throw new KalfaError(`--name '${order.name}' names no Task: give letters, digits or dashes`);
+	order.card?.check(main, task);
 	const earlier = earlierTask(main, task, kind, deps);
 	if (!earlier) requireWork(order, `'${task}' of ${aRole(role)}`);
 	refuseRunning(main, task, role, deps);
-	const { goal, doneWhen, kind: workKind, plan } = order;
-	const note = earlier ? reuse(main, earlier.record, source, env) : `Task ${task} started: ${startTask(loadProject(main)!, task, { goal, doneWhen, kind: workKind, plan, named: true, ...source, ...(role === 'orchestrator' && { parts: [] }) }, env)}`;
-	const session = startSession(main, task, earlier ? earlier.record.header.kind : workKind, agent, kind, host);
+	const { goal, doneWhen, kind: workKind, mode, plan, card } = order;
+	const make = () => (earlier ? reuse(main, earlier.record, source, env) : `Task ${task} started: ${startTask(loadProject(main)!, task, { goal, doneWhen, kind: workKind, mode, plan, named: true, ...source, ...(role === 'orchestrator' && { parts: [] }) }, env)}`);
+	const note = card ? card.claim(main, task, make) : make();
+	const session = startSession(main, task, wordsOf(order, earlier?.record), agent, kind, host);
 	const held = sessionHere(host.name, session, env);
 	writeLine(env, held, { task, repo: main });
 	nameSession(main, task, held, env);

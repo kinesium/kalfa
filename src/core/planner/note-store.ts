@@ -4,13 +4,14 @@
 // on is compared with what is there: a Note that changed since its `base` is a
 // conflict, and the caller gets it as it is now.
 import { existsSync } from 'node:fs';
+import { closedToAutonomous, readRegistry } from '../agents.ts';
 import { KalfaError } from '../errors.ts';
 import { commitHome, type HomeChange } from '../memory/home.ts';
 import { withHomeLock } from '../memory/home-lock.ts';
-import { isShared, type Place } from '../memory/homes.ts';
+import { homeOfKey, isShared, type Place } from '../memory/homes.ts';
 import { thisMachine } from '../machine-name.ts';
 import { changedNote, changedTopic, type HomeName, isRepeated, newNote, type NoteChange, type NoteSet, type TopicSet, type Writer } from './note-changes.ts';
-import { type Kept, type NoteScan, notePath, notesRefused, scanNotes, topicPath } from './note-files.ts';
+import { type Kept, type NoteScan, notePath, notesRefused, projectOf, scanNotes, topicPath } from './note-files.ts';
 import { type Note, renderNote, renderTopic, type Topic, TOPIC_PREFIX, versionOf } from './note.ts';
 import { everyPlace, machinePlace, type NotePlace, personalPlace, projectPlace } from './note-places.ts';
 
@@ -136,7 +137,7 @@ class Changes {
 			if (!was || isTopicName(name)) throw new KalfaError(`no Note ${name} here`);
 			const { value, place } = was as Kept<Note>;
 			const to = this.destination(change.set, place, value.key);
-			const note = changedNote(value, change.set, this.writer);
+			const note = changedNote(value, change.set, this.writer, projectOf({ value, place }) !== (to.place.key ?? to.key));
 			return { name, verb: 'change', was, isBased, next: this.noteAt(note, to) };
 		}
 		return this.topicStep(name, change, was as Kept<Topic> | undefined);
@@ -199,9 +200,17 @@ class Changes {
 		if (next.place.shared) this.refuseLocalKeys(name, next.value);
 		if (next.path !== was?.path && existsSync(next.path)) throw new KalfaError(`${name}: another file is at its place in ${next.place.label}`);
 		if (!('state' in next.value)) return;
+		if (next.value.mode && next.value.mode.at !== (was?.value as Note | undefined)?.mode?.at) this.refuseClosed(name, projectOf({ value: next.value, place: next.place }));
 		const { topic } = next.value;
 		const isNew = topic !== undefined && (movesHome || topic !== (was?.value as Note | undefined)?.topic);
 		if (isNew && !this.hasTopic(topic, next.place.home, steps)) throw new KalfaError(`${name}: no topic ${topic} in the home where the Note lies`);
+	}
+
+	/** Refuses the mark autonomous outside a project that is open to it. */
+	private refuseClosed(name: string, key: string | undefined): void {
+		if (key === undefined) throw new KalfaError(`${name}: a Note of no project cannot be autonomous`);
+		const closed = closedToAutonomous(readRegistry(homeOfKey(this.run.env, key)), key);
+		if (closed) throw new KalfaError(`${name}: ${closed}`);
 	}
 
 	private refuseLocalKeys(name: string, value: Work): void {

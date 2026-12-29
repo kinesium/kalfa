@@ -11,9 +11,11 @@ export interface AgentJson {
 	store?: string;
 	/** The live systems it owns. */
 	systems: string[];
+	/** Whether the user opened its repository to autonomous work. A kalfa from before that mode writes no such key. */
+	autonomous: boolean;
 }
 
-export const agentJson = ({ name, store, systems }: Agent): AgentJson => ({ name, store, systems });
+export const agentJson = ({ name, store, systems, autonomous }: Omit<Agent, 'home'>): AgentJson => ({ name, store, systems, autonomous });
 
 /** One message of a request thread. */
 export interface RequestMessageJson {
@@ -83,12 +85,12 @@ export interface FoundSessionJson extends HostSessionJson {
 	state?: 'idle' | 'working' | 'asking';
 }
 
-/** `kalfa agents add --json` and `kalfa agents remove --json`, the same with `--dry-run`. A refusal is a RefusalJson. */
+/** `kalfa agents add --json`, `kalfa agents change --json` and `kalfa agents remove --json`, the same with `--dry-run`. A refusal is a RefusalJson. */
 export interface AgentChangeJson {
-	action: 'add' | 'remove';
-	/** Whether the change was written: never with `--dry-run`. */
+	action: 'add' | 'change' | 'remove';
+	/** Whether the change was written: never with `--dry-run`, and not when `change` found what was asked for. */
 	written: boolean;
-	/** The Agent as it is after `add`, or was before `remove`. */
+	/** The Agent as it is after `add` and `change`, or was before `remove`. */
 	agent: AgentJson;
 	/** The absolute path of the registry that has or had it. */
 	registry: string;

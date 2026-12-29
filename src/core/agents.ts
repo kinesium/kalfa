@@ -14,11 +14,10 @@ import { type Document, isMap, parseDocument } from 'yaml';
 import { z } from 'zod';
 import { KalfaError } from './errors.ts';
 import { isProjectKey } from './memory/home.ts';
+import { REGISTRY_FILE } from './memory/home-raise.ts';
 import { homeOfKey, type Place, type TwoHomes } from './memory/homes.ts';
 import { AGENT_ENV, CONVERSATION, ROLE_ENV } from './session-env.ts';
 import { parseVersioned, readVersioned, type VersionedFormat, yamlText } from './versioned-file.ts';
-
-export const REGISTRY_FILE = 'agents.yaml';
 
 /**
  * main: the Agent's way in for the user, kept live by its session host; orchestrator: one piece of the
@@ -58,6 +57,8 @@ const agentSchema = z.strictObject(
 		store: projectKeySchema.optional(),
 		/** The live systems it owns, by name (the cluster, DNS). */
 		systems: z.array(z.string().min(1)).default([]),
+		/** Whether its repository takes autonomous work (work-mode.ts). kalfa writes no `false`: no key is closed. */
+		autonomous: z.boolean().optional(),
 	},
 	{ error: retiredKeyMessage },
 );
@@ -85,6 +86,8 @@ export interface Agent {
 	/** The project key of the one repository it owns; an Agent with none owns no repository. */
 	store?: string;
 	systems: string[];
+	/** Whether its repository is open to autonomous work. */
+	autonomous: boolean;
 }
 
 export const registryPath = (home: string) => join(home, REGISTRY_FILE);
@@ -92,7 +95,7 @@ export const registryPath = (home: string) => join(home, REGISTRY_FILE);
 /** The Agents in the registry, in the file's order; none when there is no registry. */
 export function readRegistry(home: string): Agent[] {
 	const file = readVersioned(registryPath(home), registryFormat);
-	return Object.entries(file?.agents ?? {}).map(([name, { store, systems }]) => ({ name, home, store, systems }));
+	return Object.entries(file?.agents ?? {}).map(([name, { store, systems, autonomous = false }]) => ({ name, home, store, systems, autonomous }));
 }
 
 /** The Agents of the registries of `homes`, in the order of the homes. */
@@ -103,6 +106,14 @@ export const agentNamed = (agents: readonly Agent[], name: string, home?: string
 
 /** The Agents that own the repository `key`. */
 export const ownersOf = (agents: readonly Agent[], key: string): Agent[] => agents.filter((agent) => agent.store === key);
+
+/** Why the project `key` takes no autonomous work; none where it is open to it. */
+export function closedToAutonomous(agents: readonly Agent[], key: string): string | undefined {
+	const owners = ownersOf(agents, key);
+	if (!owners.length) return `no Agent owns ${key}, so it is closed to autonomous work`;
+	const closed = owners.find(({ autonomous }) => !autonomous);
+	return closed && `${key} is closed to autonomous work; the user opens it: kalfa agents change ${closed.name} --autonomous open`;
+}
 
 /** One message per repository that more than one Agent owns. */
 export function registryProblems(agents: readonly Agent[]): string[] {
@@ -186,6 +197,14 @@ export const registryWith = (home: string, name: string, store: string): string 
 		const agent = registry.createNode({ store });
 		if (isMap(agents)) agents.set(name, agent);
 		else registry.set('agents', registry.createNode({ [name]: { store } }));
+	});
+
+/** The registry of `home` with the repository of the Agent `name` open to autonomous work, or closed to it. */
+export const registryWithAutonomous = (home: string, name: string, isOpen: boolean): string =>
+	registryAfter(home, (registry) => {
+		const key = ['agents', name, 'autonomous'];
+		if (isOpen) registry.setIn(key, true);
+		else registry.deleteIn(key);
 	});
 
 /** The registry of `home` without the Agent `name`. */

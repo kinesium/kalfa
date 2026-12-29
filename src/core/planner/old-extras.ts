@@ -25,7 +25,7 @@ export type Extras = z.infer<typeof extrasSchema>;
 type Fields = Record<string, unknown>;
 const BOARD = 'booster.';
 /** What holds only in the state in which it was written. */
-const OF_STATE: ReadonlySet<string> = new Set(['condition', 'ready']);
+const OF_STATE: ReadonlySet<string> = new Set(['condition', 'ready', 'mode']);
 
 const said = (fields: Fields): Fields => Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
 

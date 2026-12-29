@@ -1,10 +1,12 @@
 // What a change makes of one Note or one topic (ADR 0006), and who may make it.
 // An agent adds a Note, shapes it and ties it to a Task. The user's words,
-// what they gave it themselves, and their yes are theirs: a change of those needs
-// the user's rights. Nothing here reads or writes a file (note-store.ts).
+// what they gave it themselves, and their yes, the one to autonomous work too,
+// are theirs: a change of those needs the user's rights. Nothing here reads
+// or writes a file (note-store.ts).
 import { z } from 'zod';
 import { KalfaError } from '../errors.ts';
 import { workKind } from '../work-kind.ts';
+import { AUTONOMOUS } from '../work-mode.ts';
 import { boosterBlock, faultsOf, isClosed, line, longText, NOTE_STATES, type Note, noteId, type NotePart, noteParts, type NoteState, noteTime, projectKeyField, taskField, timeText, type Topic, TOPIC_PREFIX, topicId, topicParts, type Words } from './note.ts';
 import { NOTE_LAYERS } from './note-places.ts';
 
@@ -16,6 +18,8 @@ const placeFields = { key: projectKeyField.nullable().optional(), layer: z.enum(
 const noteFields = {
 	...placeFields,
 	state: z.enum(NOTE_STATES).optional(),
+	/** The mark alone: its times and its machine are the store's to write. Null makes the Note guided. */
+	mode: z.literal(AUTONOMOUS).nullable().optional(),
 	title: line.nullable().optional(),
 	words: wordsField.nullable().optional(),
 	body: longText.nullable().optional(),
@@ -150,6 +154,29 @@ function stateFields(was: Note, set: NoteSet, writer: Writer): Pick<Note, 'state
 	};
 }
 
+const TEXT_PARTS = ['title', 'words', 'body', 'goal', 'doneWhen', 'kind'] as const;
+
+/**
+ * The mark autonomous after a change. It holds in the inbox, and a close keeps
+ * it; it does not come back with a Note that was closed or deferred, go along to
+ * another project (`moves`) or outlive the Task that it started, since that
+ * would start work on an old yes. As with `ready`, one that names another
+ * machine is given anew.
+ */
+function modeOf(was: Note, next: Note, set: NoteSet, moves: boolean, writer: Writer): Note['mode'] {
+	const { now, machine } = writer;
+	const at = timeText(now);
+	const stays = isClosed(next.state) || (next.state === 'inbox' && was.state === 'inbox');
+	const losesTask = was.task !== undefined && next.task === undefined;
+	const kept = set.mode !== null && stays && !moves && !losesTask ? was.mode : undefined;
+	if (set.mode === AUTONOMOUS && !(kept && kept.machine === machine)) {
+		onlyOperator(writer, was.id, 'the mode autonomous');
+		if (next.state !== 'inbox') throw new KalfaError(`${was.id}: only a Note in the inbox can be autonomous, and this one is ${next.state}`);
+		return without({ is: AUTONOMOUS as typeof AUTONOMOUS, at, machine, changed: at });
+	}
+	return kept && (TEXT_PARTS.some((part) => !isSame(next[part], was[part])) ? { ...kept, changed: at } : kept);
+}
+
 /** The parts that the user gave, after a change of these: what they write is theirs until they empty it. */
 function given<T extends string>(yours: readonly T[] | undefined, changed: ReadonlyMap<T, boolean>): T[] | undefined {
 	const kept = (yours ?? []).filter((part) => changed.get(part) !== false);
@@ -172,14 +199,14 @@ function changedParts(was: Note, next: Note, writer: Writer): Map<NotePart, bool
 /** A Note with nothing in it, for an add. */
 const blank = (id: string, { now, machine }: Writer): Note => ({ schema: 2, id, state: 'inbox', made: without({ at: timeText(now), machine }) });
 
-/** The Note after a change; refused when the writer has no right to it, or when it fits no state. */
-export function changedNote(was: Note, set: NoteSet, writer: Writer): Note {
+/** The Note after a change, which `moves` it to another project or not; refused when the writer has no right to it, or when it fits no state. */
+export function changedNote(was: Note, set: NoteSet, writer: Writer, moves = false): Note {
 	const { id } = was;
 	if (set.state === 'ready' && (was.state !== 'ready' || isTakenOver(was, set, writer))) onlyOperator(writer, id, 'ready');
 	const words = set.words === undefined ? was.words : set.words ? timed(set.words, writer.now) : undefined;
 	if (!isSame(words, was.words)) onlyOperator(writer, id, 'a change of its words');
 	if (set.yours !== undefined && !isSame(set.yours ?? undefined, was.yours)) onlyOperator(writer, id, 'what is listed in yours');
-	const next: Note = {
+	const fields: Note = {
 		...was,
 		title: setTo(set.title, was.title),
 		words,
@@ -192,6 +219,7 @@ export function changedNote(was: Note, set: NoteSet, writer: Writer): Note {
 		booster: setTo(set.booster, was.booster),
 		...stateFields(was, set, writer),
 	};
+	const next: Note = { ...fields, mode: modeOf(was, fields, set, moves, writer) };
 	if (!next.words && !next.title) throw new KalfaError(`${id}: a Note has a title or words`);
 	const parts = changedParts(was, next, writer);
 	const theirs = [...parts.keys()].filter((part) => was.yours?.includes(part));

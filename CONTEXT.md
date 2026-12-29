@@ -99,6 +99,18 @@ _Avoid_: todo, Section (a piece that is done, with its proof)
 What a Note or a Task may say of its work, so that the design before the build has a form that fits: small, screen, structure, direction or research. Work of which nobody said it has none.
 _Avoid_: type, category, size
 
+**Mode**:
+Whether the session of a Task asks the user (guided, which is every Task of which nobody said otherwise) or asks nothing and ends with a Debrief (autonomous). The user alone marks a Note as autonomous, in a repository that they opened to it, and the Task gets the mode from its Note.
+_Avoid_: auto mode (another thing: it starts a fresh context between two Sections), unattended
+
+**End**:
+How an autonomous Task closed: done, at a design that waits for the user's yes, or stopped for one of seven reasons that need them.
+_Avoid_: outcome, result (that of any Task)
+
+**Debrief**:
+The close of an autonomous Task, as the user reads it: what changed, the decisions with their alternatives, how to see it, the proof or what is needed, and how to undo it. Its JSON key is `brief`.
+_Avoid_: brief (what a session reads to go on with a Task), report
+
 **Section**:
 One logical step inside a Task, recorded when it closes, with the machine it closed on, the commit that was checked out and how many commits were not pushed.
 _Avoid_: chunk, phase, step
@@ -180,7 +192,7 @@ The Project layer of an Agent's Store. A session in the Store has it as its Proj
 _Avoid_: Agent layer as a third kind of Memory layer (it is a Project layer)
 
 **Agent registry**:
-The private file in the Memory home that names each Agent, its Store and its live systems; each repository is the Store of exactly one Agent. With two homes each has its own, for the Agents of its projects. The user adds and removes an Agent (`kalfa agents add`, `kalfa agents remove`); a repository without one is the normal case.
+The private file in the Memory home that names each Agent, its Store and its live systems; each repository is the Store of exactly one Agent. With two homes each has its own, for the Agents of its projects. The user adds and removes an Agent (`kalfa agents add`, `kalfa agents remove`) and opens its repository to autonomous work (`kalfa agents change`); a repository without an Agent is the normal case.
 _Avoid_: ownership map, project list (booster's list of repositories)
 
 **Main session**:

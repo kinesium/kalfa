@@ -68,9 +68,9 @@ test('the registry lists each Agent with its Store, the one repository it owns; 
 	const home = memoryHome(machine());
 	const agents = readRegistry(home);
 	assert.deepEqual(agents, [
-		{ name: 'infra', home, store: 'github.com/o/infra', systems: ['cluster'] },
-		{ name: 'work', home, store: 'github.com/o/work', systems: [] },
-		{ name: 'tools', home, store: undefined, systems: [] },
+		{ name: 'infra', home, store: 'github.com/o/infra', systems: ['cluster'], autonomous: false },
+		{ name: 'work', home, store: 'github.com/o/work', systems: [], autonomous: false },
+		{ name: 'tools', home, store: undefined, systems: [], autonomous: false },
 	]);
 	assert.deepEqual(registryProblems(agents), []);
 	assert.deepEqual(ownersOf(agents, 'github.com/o/work').map((a) => a.name), ['work']);
@@ -174,9 +174,9 @@ test('kalfa agents list shows each Agent and this session\'s; --json pins the re
 		schema: 2,
 		registry: registryPath(memoryHome(env)),
 		agents: [
-			{ name: 'infra', store: 'github.com/o/infra', systems: ['cluster'] },
-			{ name: 'work', store: 'github.com/o/work', systems: [] },
-			{ name: 'tools', systems: [] },
+			{ name: 'infra', store: 'github.com/o/infra', systems: ['cluster'], autonomous: false },
+			{ name: 'work', store: 'github.com/o/work', systems: [], autonomous: false },
+			{ name: 'tools', systems: [], autonomous: false },
 		],
 		problems: [],
 	});

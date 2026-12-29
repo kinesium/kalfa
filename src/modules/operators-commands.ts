@@ -10,10 +10,10 @@ import type { Handler } from '../core/modules.ts';
 /** What can stand between two words of a command line: blanks, quotes, and a line that goes on. */
 const GAP = `["'\\\\\\s]+`;
 // Without the word kalfa, so a call through the file of the CLI counts too.
-const COMMAND = new RegExp(`\\b(?:(?:agents?|modules?)${GAP}(?:add|remove)|(?:setup|modules?)${GAP}(?:enable|disable))\\b`, 'g');
+const COMMAND = new RegExp(`\\b(?:agents?${GAP}(?:add|change|remove)|modules?${GAP}(?:add|remove|enable|disable)|setup${GAP}(?:enable|disable))\\b`, 'g');
 
 /** For the shim: over the raw payload, where a new line or a tab is a backslash and a letter. */
-export const OPERATORS_COMMANDS_FILTER = '(agents?|setup|modules?)([^[:alnum:]]|\\\\[nrt])+(add|remove|enable|disable)';
+export const OPERATORS_COMMANDS_FILTER = '(agents?|setup|modules?)([^[:alnum:]]|\\\\[nrt])+(add|change|remove|enable|disable)';
 
 /** Words that need no shell to be read. What ends them (a quote, a comment, a `;`) ends what is known of the command. */
 const PLAIN = /^[\w ./:=@%+,~-]*/;
@@ -30,7 +30,7 @@ function writesNothing(rest: string): boolean {
 export function refusedToAgent(command: string): string | undefined {
 	const found = [...command.matchAll(COMMAND)].find((match) => !writesNothing(command.slice(match.index + match[0].length)));
 	if (!found) return undefined;
-	return `kalfa refused: '${found[0].replace(new RegExp(GAP, 'g'), ' ')}' is the user's alone, as is each of kalfa agents add, kalfa agents remove, kalfa setup enable, kalfa setup disable, kalfa setup modules add and kalfa setup modules remove. Tell the user what to run and why; --dry-run right behind the command shows the change and is free. A text that only names the command goes in a file (Write tool), not on the command line.`;
+	return `kalfa refused: '${found[0].replace(new RegExp(GAP, 'g'), ' ')}' is the user's alone, as is each of kalfa agents add, kalfa agents change, kalfa agents remove, kalfa setup enable, kalfa setup disable, kalfa setup modules add and kalfa setup modules remove. Tell the user what to run and why; --dry-run right behind the command shows the change and is free. A text that only names the command goes in a file (Write tool), not on the command line.`;
 }
 
 export const refuseOperatorsCommands: Handler = (event) => {

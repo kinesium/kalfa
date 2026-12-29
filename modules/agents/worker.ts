@@ -31,15 +31,14 @@ import { namedRole } from '../../src/core/own-task.ts';
 import { loadProject } from '../../src/core/project.ts';
 import { mainCheckout } from '../../src/core/private-dir.ts';
 import { samePath } from '../../src/core/same-path.ts';
-import { DONE_WHEN_PART, proofOf, type TaskRecord, taskIdOf, verdictOf } from '../../src/core/task-record.ts';
+import { DONE_WHEN_PART, reasonOf, type TaskRecord, taskIdOf, verdictOf, verdictWords } from '../../src/core/task-record.ts';
 import { readRecord } from '../../src/core/task-store.ts';
-import type { WorkKind } from '../../src/core/work-kind.ts';
 import { worktreePath } from '../../src/core/worktree.ts';
 import { goOnHere, heldTask, heldThread, sideHeldBy, taskHeldBy } from './elsewhere.ts';
 import { type NamedOrder, startNamed } from './named-start.ts';
 import { type Nudge, nudgeTo } from './nudge.ts';
 import { isActor, leaveFor, receiverOf, type ResultKind, takesPrompts } from './results.ts';
-import { kindLine, reportingCheckout, requireWork, setStarter, type StartDeps, type Started, type Work, type WorkSource } from './start.ts';
+import { reportingCheckout, requireWork, setStarter, type StartDeps, type Started, type Work, workLines, type WorkSource, type WorkWords, wordsOf } from './start.ts';
 import { applyVerb, type Thread } from './threads.ts';
 
 /** Work whose result is a file of the repository, such as code, a Plan page or a mockup. */
@@ -66,12 +65,12 @@ export const readTask = (task: string): string => `Read the Task: kalfa planner 
 export const WORKER_LINE = "Do it under this repository's rules; record each logical Section with kalfa planner section close, and close the Task with kalfa planner task close when its Done when holds or cannot hold.";
 
 /** The first prompt of a worker on a branch: one line, since the host types it into the session. */
-export function workerPrompt(agent: string, source: WorkSource, task: string, branch: string, kind?: WorkKind): string {
+export function workerPrompt(agent: string, source: WorkSource, task: string, branch: string, words: WorkWords = {}): string {
 	const { work, report } = sourceWords(agent, source);
 	return [
 		`kalfa worker: ${work} as Task ${task}, in this worktree on branch ${branch}.`,
 		readTask(task),
-		...kindLine(kind),
+		...workLines(words, 'worker'),
 		WORKER_LINE,
 		report,
 	].join(' ');
@@ -84,9 +83,9 @@ export const NAMED_WORKER_LINE =
 export const NAMED_CLOSE_LINE = "Do the work under this repository's rules, and close the Task with kalfa planner task close when its Done when holds or cannot hold.";
 
 /** The first prompt of a worker with a name. */
-export function namedWorkerPrompt(agent: string, source: WorkSource, task: string, kind?: WorkKind): string {
+export function namedWorkerPrompt(agent: string, source: WorkSource, task: string, words: WorkWords = {}): string {
 	const { work, report } = sourceWords(agent, source);
-	return [`kalfa worker: ${work} as Task ${task}.`, readTask(task), ...kindLine(kind), NAMED_WORKER_LINE, NAMED_CLOSE_LINE, report].join(' ');
+	return [`kalfa worker: ${work} as Task ${task}.`, readTask(task), ...workLines(words, 'worker'), NAMED_WORKER_LINE, NAMED_CLOSE_LINE, report].join(' ');
 }
 
 /** The command that gives work of this source to a worker, up to the branch or the name. */
@@ -112,6 +111,7 @@ function earlierTask(root: string, task: string, source: WorkSource, branch: str
 function startOnBranch(source: WorkSource, agent: Agent, order: BranchOrder, deps: WorkerDeps): Started {
 	const main = reportingCheckout(agent, 'worker', deps);
 	const task = taskIdOf(order.branch);
+	order.card?.check(main, task);
 	const earlier = earlierTask(main, task, source, order.branch, deps);
 	const path = worktreePath(main, task);
 	const running = deps.host.sessions().find((s) => s.role === 'worker' && samePath(s.dir, path));
@@ -120,16 +120,18 @@ function startOnBranch(source: WorkSource, agent: Agent, order: BranchOrder, dep
 	if (earlier?.moves && 'starter' in source) setStarter(main, earlier.record, source.starter, deps.env);
 	const worktree = taskWorktree(main, order.branch, deps, order.base);
 	const notes = [...(earlier?.notes ?? []), worktree.note];
+	const claimed = (make: () => string): string => (order.card ? order.card.claim(main, task, make) : make());
 	if (earlier) {
-		notes.push(`Task ${task} exists for this ${'thread' in source ? 'thread' : 'work'}: using it`);
+		notes.push(claimed(() => `Task ${task} exists for this ${'thread' in source ? 'thread' : 'work'}: using it`));
 	} else {
 		const project = loadProject(worktree.path);
 		if (!project) throw new KalfaError(`${worktree.path} is not a repository`);
-		notes.push(`Task ${task} started: ${startTask(project, task, { goal: order.goal, doneWhen: order.doneWhen, kind: order.kind, ...source }, deps.env)}`);
+		const { goal, doneWhen, kind, mode } = order;
+		notes.push(`Task ${task} started: ${claimed(() => startTask(project, task, { goal, doneWhen, kind, mode, ...source }, deps.env))}`);
 	}
 	let session: string;
 	try {
-		session = deps.host.start(worktree.path, agent.name, 'worker', workerPrompt(agent.name, source, task, order.branch, earlier ? earlier.record.header.kind : order.kind));
+		session = deps.host.start(worktree.path, agent.name, 'worker', workerPrompt(agent.name, source, task, order.branch, wordsOf(order, earlier?.record)));
 	} catch (error) {
 		throw new KalfaError(`${deps.host.name} could not start the worker session: ${(error as Error).message}. Task ${task} and its worktree stay, so the same command can run again`);
 	}
@@ -142,7 +144,7 @@ function startOnBranch(source: WorkSource, agent: Agent, order: BranchOrder, dep
 export const startWorker = (source: WorkSource, agent: Agent, order: WorkerOrder, deps: WorkerDeps): Started =>
 	'branch' in order
 		? startOnBranch(source, agent, order, deps)
-		: startNamed({ role: 'worker', source, command: commandOf(source), prompt: (task, workKind) => namedWorkerPrompt(agent.name, source, task, workKind) }, agent, order, deps);
+		: startNamed({ role: 'worker', source, command: commandOf(source), prompt: (task, words) => namedWorkerPrompt(agent.name, source, task, words) }, agent, order, deps);
 
 /** A worktree by its folder and the one it lies in, for the text of a thread: a thread goes to the other machines, and the whole path holds on this one alone. */
 const worktreeWords = (path: string): string => join(basename(dirname(path)), basename(path));
@@ -190,7 +192,7 @@ export function closeNudge(thread: Thread, record: TaskRecord, root: string): Nu
 
 /** The prompt that tells a starting session the user does not talk to, an orchestrator, of its worker's result. */
 export const resultPrompt = (record: TaskRecord, root: string): string =>
-	`kalfa worker result: Task ${record.id} closed (Done when ${verdictOf(record)}): ${oneLine(record.header.goal, GOAL_MAX)}. Read its result (kalfa planner task show --brief --task ${record.id} in ${root}), check its proof, then go on with the parts that waited for it, or give what is left to another worker.`;
+	`kalfa worker result: Task ${record.id} closed (Done when ${verdictWords(record)}): ${oneLine(record.header.goal, GOAL_MAX)}. Read its result (kalfa planner task show --brief --task ${record.id} in ${root}), check its proof, then go on with the parts that waited for it, or give what is left to another worker.`;
 
 /** The most characters of a goal and of a finish line's answer in a result; the Task Record holds the rest. */
 const GOAL_MAX = 200;
@@ -206,7 +208,7 @@ export function resultOf(record: TaskRecord, root: string): { text: string; line
 	const check = namedRole(record) === 'worker' ? 'see that it answers the goal, without doing the work again,' : 'check its proof once with a read-only command';
 	return {
 		text: [`Task ${record.id} closed by its ${doerOf(record)}: ${goal}`, `  Done when: ${oneLine(record.close?.get(DONE_WHEN_PART) ?? 'not answered', ANSWER_MAX)}`, `  Its record: ${show}`].join('\n'),
-		line: `Task ${record.id} closed, Done when ${verdictOf(record)}: ${goal}`,
+		line: `Task ${record.id} closed, Done when ${verdictWords(record)}: ${goal}`,
 		turn: `Read its record (${show}), ${check} and tell the user in a few lines.`,
 	};
 }
@@ -239,7 +241,7 @@ export function reportResult(record: TaskRecord, starter: HostSession | undefine
 export function closeOwnSession(role: Role, record: TaskRecord, session: HostSession | undefined, host: AgentHost | undefined): string | undefined {
 	if (!host || session?.host !== host.name) return undefined;
 	try {
-		host.closeFinished(session.id, record.id, oneLine(proofOf(record) || record.header.goal, ANSWER_MAX));
+		host.closeFinished(session.id, record.id, oneLine(reasonOf(record) || record.header.goal, ANSWER_MAX));
 		return `This ${role} session closes once your turn has ended: do the Cleanup of the Task in this turn, and start no new work.`;
 	} catch (error) {
 		return `this ${role} session stays open: ${(error as Error).message}`;

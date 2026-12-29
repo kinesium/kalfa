@@ -15,7 +15,9 @@ import { findTask } from '../../src/core/task-arrival.ts';
 import { type TaskRecord, taskIdOf } from '../../src/core/task-record.ts';
 import { changeRecord, checkTaskHome } from '../../src/core/task-store.ts';
 import type { WorkKind } from '../../src/core/work-kind.ts';
+import type { WorkMode } from '../../src/core/work-mode.ts';
 import type { GitRun } from '../../src/core/worktree.ts';
+import { autonomousLines } from './autonomous.ts';
 
 const MODULE = 'agents';
 
@@ -24,6 +26,24 @@ export interface Work {
 	goal: string;
 	doneWhen: string;
 	kind?: WorkKind;
+	mode?: WorkMode;
+	/** The Note that it comes from. */
+	card?: Card;
+}
+
+/** The marked Note that a start takes its work from (from-note.ts). Both refuse where it may not become the Task `task` of the repository at `main`. */
+export interface Card {
+	id: string;
+	check(main: string, task: string): void;
+	/** Ties the Note to the Task and runs `make`, which makes the Task and says so, with no other start of this Note between the two. */
+	claim(main: string, task: string, make: () => string): string;
+}
+
+/** What a first prompt says of the work beside where its Task is. */
+export interface WorkWords {
+	kind?: WorkKind;
+	mode?: WorkMode;
+	card?: Pick<Card, 'id'>;
 }
 
 /** Whom the work is for, and so where the Task's close reports: a request thread, or the session that starts the worker. */
@@ -58,8 +78,18 @@ export function setStarter(root: string, { id, header }: TaskRecord, starter: Ho
 	if (!sameSession(header.starter, starter)) changeRecord(root, id, env, `started by ${sessionWords(starter)}`, (record) => record && { ...record, header: { ...record.header, starter } });
 }
 
-/** The sentence of a first prompt that names the kind of the Task's work, where the Task has one. */
-export const kindLine = (kind: WorkKind | undefined): string[] => (kind ? [`The kind of this work is ${kind}.`] : []);
+/** The sentences of a first prompt that name the kind of the Task's work and the Note that it comes from, and say how autonomous work goes; none of what the Task does not have. */
+export const workLines = ({ kind, mode, card }: WorkWords, role: TaskRole): string[] => [
+	...(card ? [`Read also its Note, which has the user's words: kalfa planner note show ${card.id}.`] : []),
+	...(kind ? [`The kind of this work is ${kind}.`] : []),
+	...autonomousLines(mode, role),
+];
+
+/** The words of the Task `earlier`, which goes on, or else of the new work. */
+export const wordsOf = (order: Work, earlier: TaskRecord | undefined): WorkWords => {
+	const { kind, mode } = earlier?.header ?? order;
+	return { kind, mode, card: order.card };
+};
 
 /** Refuses a start with no goal or finish line where no earlier one made the Task, which `what` names. */
 export function requireWork({ goal, doneWhen }: Work, what: string): void {
