@@ -31,8 +31,13 @@ function machine() {
 	return { env, run, ok, start, shown, event };
 }
 
-const repository = () => gitRepo({ '.gitignore': '.kalfa/\n' });
-const git = (root: string, ...args: string[]) => execFileSync('git', ['-C', root, ...args], { stdio: 'pipe' });
+const git = (root: string, ...args: string[]) => execFileSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@localhost', '-c', 'commit.gpgsign=false', ...args], { stdio: 'pipe' });
+
+function repository(): string {
+	const root = gitRepo({ '.gitignore': '.kalfa/\n' });
+	git(root, 'commit', '-q', '--allow-empty', '-m', 'first');
+	return root;
+}
 
 test('the live part is replaced part by part, ticked step by step, and loads into each session of the Task', async () => {
 	const { run, ok, start, shown, event } = machine();
