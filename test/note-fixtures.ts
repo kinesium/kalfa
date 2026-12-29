@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { noteCommand } from '../src/cli/commands/note.ts';
-import type { NoteConflictJson, NoteFolderJson, NoteJson, TopicJson } from '../src/cli/json.ts';
+import { noteCommand } from '../modules/planner/commands/note.ts';
+import type { NoteConflictJson, NoteFolderJson, NoteJson, TopicJson } from '../modules/planner/json.ts';
 import { KalfaError } from '../src/core/errors.ts';
 import { commitHome, projectLayerOfKey } from '../src/core/memory/home.ts';
 import { BEFORE_NOTES, formatPath } from '../src/core/memory/home-format.ts';

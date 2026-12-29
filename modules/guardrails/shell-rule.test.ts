@@ -4,8 +4,8 @@ import { test } from 'node:test';
 import { claudeAdapter } from '../../src/adapters/claude/adapter.ts';
 import { dispatch } from '../../src/core/dispatcher.ts';
 import { DEFAULT_SETTINGS } from '../../src/core/settings.ts';
-import { guardrailsModule } from './handlers.ts';
 import { hookSkips, simpleCommands } from './shell-rule.ts';
+import { ownModule, withModules } from '../../test/fakes.ts';
 
 test('a command line splits into simple commands; a quoted text is one word, and each line starts with no quote open', () => {
 	assert.deepEqual(simpleCommands(`cd x && git push -f origin "HEAD:main"; echo $(git push) | cat`), [
@@ -43,7 +43,7 @@ const SKIPS = [
 ];
 
 test('every command that makes the agent\'s git skip its hooks is refused, and the Module filter lets each through', () => {
-	const filter = new RegExp(guardrailsModule.filters['command.before']);
+	const filter = new RegExp(ownModule('guardrails').filters!['command.before']!);
 	for (const line of SKIPS) {
 		assert.notDeepEqual(hookSkips(line), [], line);
 		assert.match(line, filter, `the shim filter misses: ${line}`);
@@ -75,10 +75,10 @@ test('pushes, reads and texts that only name the words pass, the old false refus
 });
 
 test('the Module blocks through the Dispatcher and names the way out', async () => {
-	const registry = new Map([['guardrails', guardrailsModule]]);
+	const registry = withModules('guardrails');
 	const context = {
 		project: { root: '/repo', file: { schema: 1 as const, modules: ['guardrails'], plans: [], settings: {} } },
-		settings: DEFAULT_SETTINGS,
+		machine: DEFAULT_SETTINGS,
 		env: {},
 		capabilities: claudeAdapter.capabilities,
 	};

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import type { FoundJson } from '../../src/cli/json.ts';
+import type { FoundJson } from './json.ts';
 import type { AgentHost } from '../../src/core/agent-host.ts';
 import { KalfaError } from '../../src/core/errors.ts';
 import { projectLayerOfKey } from '../../src/core/memory/home.ts';

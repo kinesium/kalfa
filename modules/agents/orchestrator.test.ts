@@ -17,7 +17,7 @@ import { memoryHome } from '../../src/core/memory/homes.ts';
 import type { WorkPart } from '../../src/core/task-record.ts';
 import { readRecord } from '../../src/core/task-store.ts';
 import { waitingResults } from '../../src/core/waiting-results.ts';
-import { partsOf } from '../../src/modules/parts.ts';
+import { partsOf } from '../planner/parts.ts';
 import { gitRepo, otherNames } from '../../test/helpers.ts';
 import { agentEnv, cli, end, handlerContext, inSession, modulesOf, named, orchestrator, ownArgs, ownMachine, promptsOf, request, worker } from '../../test/request-fixtures.ts';
 import { cloned, git } from '../../test/space-fixtures.ts';
@@ -384,7 +384,7 @@ test('when the session that started it has ended, its result comes to the Agent\
 test('the session start gives an orchestrator its way of working and no list of threads; no other session start names the command', async () => {
 	const { base, infra, host, root, own } = await started();
 	await request(root, own.env, ['new', '--to', 'tools', '--summary', 'A field'], 'x', host);
-	const start = { harness: 'fake', name: 'session.start', source: 'startup', sessionId: 's', cwd: infra } as CoreEvent;
+	const start = { harness: 'fake', name: 'session.start', source: 'startup', sessionId: 's', cwd: infra } as const;
 	const contextFor = async (env: NodeJS.ProcessEnv) => (await sessionStartHandler(() => host)(start, handlerContext(infra, env)))?.context ?? '';
 	const line = orchestratorSessionLine('infra');
 	assert.equal(await contextFor(own.env), line);

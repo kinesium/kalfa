@@ -1,14 +1,15 @@
 // `kalfa planner plan`: the Plans that the project file's `plans:` globs find. The
 // session report shows the open ones; these commands serve a harness without
 // that report, and `check` serves CI.
-import { localDay } from '../../core/active-days.ts';
-import { KalfaError } from '../../core/errors.ts';
-import { firstCommitDay } from '../../core/git.ts';
-import { findPlans, isOpenPlan, OPEN_STEPS_MAX, openAnywhere, type Plan, planLengthNotes, planStatementNotes, planStepProblems, planSummary, type PlanStep, STATEMENTS_SINCE, STEP_WORDS_MAX } from '../../core/plans.ts';
-import { PROJECT_FILE, type Project } from '../../core/project.ts';
-import { commandGroup, parseCommandArgs, type Run, UsageError } from '../command.ts';
-import { jsonOption, planDetailJson, planJson, printJson } from '../json.ts';
-import { requireProject } from '../project.ts';
+import { localDay } from '../../../src/core/active-days.ts';
+import { KalfaError } from '../../../src/core/errors.ts';
+import { firstCommitDay } from '../../../src/core/git.ts';
+import { findPlans, isOpenPlan, OPEN_STEPS_MAX, openAnywhere, type Plan, planLengthNotes, planStatementNotes, planStepProblems, planSummary, type PlanStep, STATEMENTS_SINCE, STEP_WORDS_MAX } from '../../../src/core/plans.ts';
+import { PROJECT_FILE, type Project } from '../../../src/core/project.ts';
+import { commandGroup, parseCommandArgs, type Run, UsageError } from '../../../src/cli/command.ts';
+import { jsonOption, printJson } from '../../../src/cli/json.ts';
+import { planDetailJson, planJson } from '../json.ts';
+import { requireProject } from '../../../src/cli/project.ts';
 
 function plansOf(project: Project): ReturnType<typeof findPlans> {
 	const globs = project.file?.plans ?? [];

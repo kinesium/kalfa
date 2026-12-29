@@ -1,51 +1,86 @@
-// A Module's code side: its handlers per Core event. Its declarative side
-// (skills, rules, Capabilities, pins) is `module.yaml`, read by `kalfa setup build`.
+// A Module as the core runs it: its handlers per event, what decides whether
+// they run, and what it says of itself. registry.ts makes one of its
+// `module.yaml` and its `module.ts`; which Modules are on here is
+// listed-modules.ts's to say.
 import type { z } from 'zod';
-import type { Capability } from './capabilities.ts';
+import type { EventOf } from '../module.ts';
+import type { Capability, Duty } from './capabilities.ts';
 import { KalfaError } from './errors.ts';
 import type { CoreEvent, CoreEventName, HandlerResult } from './events.ts';
-import type { HomeSync } from './home-sync.ts';
-import { currentNames, defaultsOn } from './listed-modules.ts';
-import { isCoreModule, type ModuleKind } from './module-source.ts';
-import { modulesRoot } from './package-root.ts';
+import type { HomeSync, HomeSyncOf } from './home-sync.ts';
+import type { MachineStep } from './machine-step.ts';
+import type { ModuleManifest } from './module-source.ts';
 import type { Project } from './project.ts';
+import type { ReportOf } from './report.ts';
 import type { RuleLayouts } from './rules/session.ts';
 import type { Settings } from './settings.ts';
 import type { UsageSource } from './usage.ts';
 
-export interface HandlerContext {
+/** What the one who raises an event knows of the session. */
+export interface DispatchContext {
 	project: Project | undefined;
-	settings: Settings;
+	/** The machine settings. */
+	machine: Settings;
 	env: NodeJS.ProcessEnv;
-	/** The Capabilities of the Adapter that raised the event. */
+	/** The Capabilities of the harness that raised the event. */
 	capabilities: ReadonlySet<Capability>;
+	/** The duties that the environment has itself, so that the Modules for them stay out. */
+	duties?: ReadonlySet<Duty>;
 	/** The token use of the session, from an Adapter with the `usage` Capability. */
 	usage?: UsageSource;
-	/** The Adapter's cap on one hook's context (`Adapter.contextCap`); none for an event a command raises, whose output is no hook's. */
+	/** The harness's cap on one hook's context; none for an event a command raises, whose output is no hook's. */
 	contextCap?: number;
 	/** Where the Adapter writes the layers' rules (`UserFiles.rules`, `ProjectFiles.rules`). */
 	rules?: RuleLayouts;
 	/** The sync of the Shared home on a machine that has one, for a session start (home-sync.ts). */
 	homeSync?: () => Promise<HomeSync | undefined>;
-	/** On an event this Module asked a wake for in this session (`HandlerResult.wake`): the data it left. */
+}
+
+/** What a Module's handler gets besides the event. */
+export interface HandlerContext<Own = unknown> extends DispatchContext {
+	/** The Module's own settings, checked, with their defaults. */
+	settings: Own;
+	/** On an event this Module asked a wake for in this session (`Answer.wake`): the data it left. */
 	wake?: Readonly<Record<string, string>>;
 }
 
 /** What decides whether a handler runs here: the project and the machine settings, nothing from the event. */
-export type GateContext = Pick<HandlerContext, 'project' | 'settings'>;
+export type GateContext = Pick<DispatchContext, 'project' | 'machine'>;
 
-export type Handler = (event: CoreEvent, context: HandlerContext) => Promise<HandlerResult | undefined> | HandlerResult | undefined;
+type Given<T> = Promise<T | undefined> | T | undefined;
+
+export type Handler = (event: CoreEvent, context: HandlerContext) => Given<HandlerResult>;
+
+/** The handlers of a Module by event, each with the event it handles. */
+export type Handlers<Own> = { readonly [Name in CoreEventName]?: (event: EventOf<Name>, context: HandlerContext<Own>) => Given<HandlerResult> };
+
+/** What the `module.ts` of a Module of kalfa exports: that of a Module written elsewhere (src/module.ts), with what only kalfa's own need. */
+export interface ModuleCode<Own = unknown> {
+	on?: Handlers<Own>;
+	/** Its parts of the session report. */
+	report?: ReportOf<Own>;
+	machine?: MachineStep;
+	/** What brings the Shared home up to date before a session reads it: the Module `sync` alone has it. */
+	homeSyncOf?: HomeSyncOf;
+	/** What has to follow a command that wrote to a Memory home; `sync` alone has it too. */
+	followWrite?: (env: NodeJS.ProcessEnv) => void;
+	/** Its commands; the CLI knows what they are (src/cli/module-commands.ts). */
+	commands?: unknown;
+}
 
 export interface ModuleDefinition {
 	name: string;
-	/** As in its `module.yaml`; the Dispatcher runs a core Module everywhere without a read of that file. */
-	kind?: ModuleKind;
+	/** As its `module.yaml` has it; none for the Core. */
+	manifest?: ModuleManifest;
 	handlers: Partial<Record<CoreEventName, Handler>>;
+	report?: ReportOf<unknown>;
+	/** Its code, loaded when it is first asked for. */
+	code?: () => Promise<ModuleCode>;
 	/**
 	 * Events whose handler failure stops the action instead of letting it pass
 	 * with a notice (a guard that cannot run must not wave a push through).
 	 */
-	failClosed?: CoreEventName[];
+	failClosed?: readonly CoreEventName[];
 	/**
 	 * Per event, a POSIX extended regex over the raw hook payload: the shim
 	 * starts Node for this Module only on a match. It must match every payload
@@ -67,14 +102,12 @@ export interface ModuleDefinition {
 	 */
 	wakeOnly?: Partial<Record<CoreEventName, true | ((context: GateContext) => boolean)>>;
 	/**
-	 * Per event, whether the handler runs here at all (a setting turns it on).
-	 * When it says no, the shim does not start Node for this Module and the
-	 * Dispatcher skips the handler, so a feature that is off costs nothing.
+	 * Per event, whether the handler runs here at all. When it says no, the shim
+	 * does not start Node for this Module and the Dispatcher skips the handler,
+	 * so a feature that is off costs nothing.
 	 */
 	when?: Partial<Record<CoreEventName, (context: GateContext) => boolean>>;
-	/** For a Module that does nothing before it has settings of its own: whether it has them, and the command that makes them. */
-	setup?: { command: string; isDone: (machine: Settings) => boolean };
-	/** The schema of the Module's part of `settings:` in `kalfa.yaml`. */
+	/** The schema of the Module's part of `settings:`. */
 	settings?: z.ZodType;
 }
 
@@ -84,11 +117,12 @@ const settingsObject = (value: unknown): Record<string, unknown> => (value && ty
  * The Module's settings, checked against its schema (defaults filled in): the
  * machine settings' part, then `kalfa.yaml`'s part over it, key by key.
  */
-export function moduleSettings<S extends z.ZodType>(module: ModuleDefinition & { settings: S }, project: Project | undefined, machine?: Settings): z.infer<S> {
-	const merged = { ...settingsObject(machine?.settings?.[module.name]), ...settingsObject(project?.file?.settings[module.name]) };
-	const result = module.settings.safeParse(merged);
-	if (!result.success) throw new KalfaError(`settings.${module.name} (kalfa.yaml or the machine settings): ${result.error.issues.map((i) => `${i.path.join('.') || '(top)'}: ${i.message}`).join('; ')}`);
-	return result.data;
+export function moduleSettings<Own>({ name, settings }: Pick<ModuleDefinition, 'name' | 'settings'>, { project, machine }: GateContext): Own {
+	const merged = { ...settingsObject(machine.settings?.[name]), ...settingsObject(project?.file?.settings[name]) };
+	if (!settings) return merged as Own;
+	const result = settings.safeParse(merged);
+	if (!result.success) throw new KalfaError(`settings.${name} (kalfa.yaml or the machine settings): ${result.error.issues.map((i) => `${i.path.join('.') || '(top)'}: ${i.message}`).join('; ')}`);
+	return result.data as Own;
 }
 
 /**
@@ -96,7 +130,7 @@ export function moduleSettings<S extends z.ZodType>(module: ModuleDefinition & {
  * (a broken setting) counts as yes, so the handler runs and reports the error.
  */
 export function handlesEvent(module: ModuleDefinition, name: CoreEventName, context: GateContext | undefined): boolean {
-	if (!module.handlers[name]) return false;
+	if (!module.handlers[name] && !(name === 'session.start' && module.report)) return false;
 	const gate = module.when?.[name];
 	if (!gate || !context) return true;
 	try {
@@ -122,22 +156,5 @@ export function isWakeOnly(module: ModuleDefinition, name: CoreEventName, contex
 	}
 }
 
-/** What turns a Module on: that it is a core Module, the machine settings (in every repository), that it is a default Module which they do not turn off, or the project file. */
-export type ModuleSwitch = 'core' | 'machine' | 'default' | 'project';
-
-/** What turns the Module on here, also by a name of it that is gone; `core` is not looked at. */
-export function moduleSwitches(name: string, project: Project | undefined, machine: Settings): ModuleSwitch[] {
-	const switches: ModuleSwitch[] = [];
-	if (currentNames(machine.modules).includes(name)) switches.push('machine');
-	else if (defaultsOn(machine).includes(name)) switches.push('default');
-	if (currentNames(project?.file?.modules ?? []).includes(name)) switches.push('project');
-	return switches;
-}
-
-/** The Module runs here: the machine settings, the defaults or the project file turn it on, or it is a core Module. */
-export function isModuleOn(name: string, project: Project | undefined, machine: Settings, env: NodeJS.ProcessEnv): boolean {
-	return moduleSwitches(name, project, machine).length > 0 || isCoreModule(modulesRoot(env), name);
-}
-
-/** The Core's own handlers; they run in every repository, before those of every Module. */
+/** The name under which the Core's own handlers run, before those of every Module. */
 export const CORE_MODULE = 'core';

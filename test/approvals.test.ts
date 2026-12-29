@@ -7,14 +7,16 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
-import { commands } from '../src/cli/main.ts';
+import { commandTree } from '../src/cli/main.ts';
 import { find, onceAlone } from '../src/cli/tree.ts';
+
+const commands = await commandTree();
 
 const folder = fileURLToPath(new URL('../modules/', import.meta.url));
 const allowed = readdirSync(folder)
 	.map((name) => join(folder, name, 'module.yaml'))
 	.filter((path) => existsSync(path))
-	.flatMap((path) => (parse(readFileSync(path, 'utf8')) as { commands?: { allow?: string[] } }).commands?.allow ?? [])
+	.flatMap((path) => (parse(readFileSync(path, 'utf8')) as { approvals?: { allow?: string[] } }).approvals?.allow ?? [])
 	.filter((line) => line.startsWith('kalfa '))
 	.map((line) => line.slice('kalfa '.length));
 

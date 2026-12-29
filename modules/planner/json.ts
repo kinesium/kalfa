@@ -1,0 +1,344 @@
+// The documents of `kalfa planner … --json`, and of `kalfa defer` and `kalfa
+// notes`, which it replaces (src/cli/json.ts has the rules of their number).
+import type { HostSessionJson } from '../../src/cli/json.ts';
+import type { NotesPlace } from '../../src/core/memory/notes.ts';
+import type { BoosterBlock, Note, NotePart, NoteState, Topic, TopicPart } from '../../src/core/planner/note.ts';
+import type { Kept } from '../../src/core/planner/note-files.ts';
+import type { NoteLayer, NotePlace } from '../../src/core/planner/note-places.ts';
+import type { Conflict } from '../../src/core/planner/note-store.ts';
+import { openAnywhere, type Plan, type PlanPart, type PlanStatus, type PlanStep, type Progress, progressOf, type StepState } from '../../src/core/plans.ts';
+import { taskShortId } from '../../src/core/short-id.ts';
+import { nextLine, type Parts, type TaskRecord } from '../../src/core/task-record.ts';
+import { lastWrite } from '../../src/core/task-store.ts';
+import type { WorkKind } from '../../src/core/work-kind.ts';
+import type { PartState } from './parts.ts';
+
+/** Parts in the order they were written; an object would lose it in some readers. */
+export interface PartJson {
+	name: string;
+	text: string;
+}
+
+/** `kalfa planner task list --json`: `{ schema, tasks: TaskJson[] }`. */
+export interface TaskJson {
+	id: string;
+	shortId: string;
+	goal: string;
+	status: 'open' | 'closed';
+	branch?: string;
+	/** The Plan's path from the repository root. */
+	plan?: string;
+	doneWhen?: string;
+	/** The kind of work; absent where nobody named it. */
+	kind?: WorkKind;
+	/** The request thread a worker session's Task does the work of. */
+	thread?: string;
+	/** The session that started the Task's worker or orchestrator for the Operator's own work. For a Task that went on on another machine (`kalfa agents continue`), a session there: the main one of its Agent, whose `id` is `main` when none lived, or its orchestrator's; one with a `thread` has it only then. */
+	starter?: HostSessionJson;
+	/** The session that has the Task as its own where the Task has no `branch`: an orchestrator (the Task has `parts`) or a worker that was started with a name (it has none). The last one where it started more than once, also after the Task closed. Absent for any other Task, whose session is the one on its branch, and for an orchestrator's Task from before 2026-12-13 that its session has not written since. */
+	session?: HostSessionJson;
+	/** The Task went on on another machine: which one, since when, and the session of this machine that had it, live or not. Absent for every other Task. `since` is absent once the Task is closed, and where the history of the memory does not say it. */
+	moved?: { to: string; since?: string; session: HostSessionJson };
+	/** The local day; `startedAt` is the exact time. */
+	started: string;
+	/** ISO 8601 in UTC, as every `…At` and `…Times` here; absent for a Task started before 2026-12-12. */
+	startedAt?: string;
+	/** The local day; `closedAt` is the exact time. */
+	closed?: string;
+	/** Absent while the Task is open, and for one closed before 2026-12-12. */
+	closedAt?: string;
+	reconciled?: string;
+	/** The absolute path of the Task Record: in the project's layer of the Memory home, or in the main checkout of a repository whose records have not moved there. */
+	record: string;
+	/** When the Task Record was last written, ISO 8601 in UTC. */
+	updated: string;
+	sectionTitles: string[];
+	/** When each Section of `sectionTitles` closed, in the same order; null for one closed before 2026-12-12. */
+	sectionTimes: (string | null)[];
+	/** The first line of the Next part: the close's, else the last Section's. */
+	next?: string;
+}
+
+/** A part of an orchestrator's work: the Task of one of its workers, or a request thread it sent. Its state is read from the part's own record when the command runs. */
+export interface WorkPartJson {
+	kind: 'task' | 'thread';
+	/** The Task's id (`kalfa planner task show`), or the thread's (`kalfa agents request show`). */
+	id: string;
+	/** `open` or `closed` for a Task, a thread's status for a thread; absent when the record cannot be read. */
+	status?: string;
+	/** The Task's goal, or the request's summary. */
+	title?: string;
+	/** A closed Task: `holds`, `not met` or `not answered`. */
+	verdict?: string;
+	/** A Task: the first line of its Next. */
+	next?: string;
+	/** A thread: the Agent that received the request. */
+	to?: string;
+	/** A thread: `operator` while it waits for the Operator's release. */
+	waits?: 'operator';
+	/** Why the record cannot be read; `kind` and `id` are all that is known then. */
+	problem?: string;
+}
+
+/** A closed Section: its parts, and where it was made; absent in one from before 2026-12-13. */
+export interface SectionJson {
+	title: string;
+	parts: PartJson[];
+	/** The machine it closed on. */
+	machine?: string;
+	/** The commit that was checked out there; absent in a checkout without one. */
+	commit?: string;
+	/** How many commits up to `commit` no remote branch had. */
+	unpushed?: number;
+}
+
+/** `kalfa planner task show --json`: `{ schema, task: TaskDetailJson }`. */
+export interface TaskDetailJson extends TaskJson {
+	/** The parts of an orchestrator's Task, in the order they started; absent for any other Task. */
+	parts?: WorkPartJson[];
+	sections: SectionJson[];
+	/** The closing parts. */
+	close?: PartJson[];
+}
+
+export interface StepJson {
+	state: StepState;
+	text: string;
+	label: string;
+	/** Line in the file (1-based). */
+	line: number;
+	subItems: StepJson[];
+}
+
+/** The first open step of a Plan or a part, and its first open sub-item. */
+export interface NextStepJson {
+	label: string;
+	line: number;
+	subItem?: { label: string; line: number };
+}
+
+export interface PlanPartJson {
+	/** The `##` heading; none for the steps above the first one. */
+	group?: string;
+	line: number;
+	doneWhen?: string;
+	progress: Progress;
+	next?: NextStepJson;
+}
+
+/** `kalfa planner plan list --json`: `{ schema, plans: PlanJson[], problems: string[] }`. */
+export interface PlanJson {
+	path: string;
+	title: string;
+	status: PlanStatus;
+	progress: Progress;
+	next?: NextStepJson;
+	parts: PlanPartJson[];
+}
+
+/** `kalfa planner plan show --json`: `{ schema, plan: PlanDetailJson }`, with every step, not only the open ones. */
+export interface PlanDetailJson extends PlanJson {
+	parts: (PlanPartJson & { steps: StepJson[] })[];
+}
+
+/** `kalfa defer list --json`: `{ schema, items: DeferredJson[], problems: string[] }`. */
+export interface DeferredJson {
+	id: string;
+	layer: 'personal' | 'project';
+	/** The project key; the Personal layer has none. */
+	key?: string;
+	status: 'open' | 'taken' | 'dropped';
+	summary: string;
+	created: string;
+	/** What brings it back: only reported, it never starts the work. */
+	condition?: string;
+	closed?: string;
+}
+
+/** `kalfa defer show --json`: `{ schema, item: DeferredDetailJson }`. */
+export interface DeferredDetailJson extends DeferredJson {
+	/** Markdown. */
+	body: string;
+}
+
+/**
+ * `kalfa notes --json`: `{ schema, places: NotesPlaceJson[], problems: string[] }`,
+ * a place per folder in the order they were given, or with `--all` every place
+ * that holds notes.
+ */
+export interface NotesPlaceJson {
+	/** The absolute path of the folder that was asked for; absent with `--all`. */
+	folder?: string;
+	/** The project key; absent for the place of what belongs to no repository, a folder that is gone included. */
+	key?: string;
+	/** The absolute path of the folder for the notes, one JSON file each; it may not be there yet. */
+	dir: string;
+	/** Whether what is written there goes to the Operator's other machines. */
+	shared: boolean;
+}
+
+export const notesPlaceJson = ({ folder, key, dir, shared }: NotesPlace & { folder?: string }): NotesPlaceJson => ({ folder, key, dir, shared });
+
+/**
+ * A Note (ADR 0006). `kalfa planner note list --json`: `{ schema, machine, notes:
+ * NoteJson[], topics: TopicJson[], places: NoteFolderJson[], problems: string[] }`;
+ * `show`, `add` and `change`: `{ schema, note: NoteJson }`; `apply`: `{ schema,
+ * notes, topics }` with what it added or changed. `machine` is the name that this
+ * machine has in `ready` and `made` of what is written here.
+ */
+export interface NoteJson {
+	id: string;
+	/** Names the text of its file: what a change gives as `base`. */
+	version: string;
+	/** `machine` is for what is of no one project and stays on this machine. */
+	layer: NoteLayer;
+	/** The project key; on a Note of no project's layer only where the file says it. */
+	key?: string;
+	/** Whether it goes to the Operator's other machines. */
+	shared: boolean;
+	state: NoteState;
+	/** The Operator's own words, the newest first. Each time is as it was written, also one with nine digits behind the second. */
+	words: { text: string; written: string }[];
+	title?: string;
+	/** Markdown. */
+	body?: string;
+	goal?: string;
+	doneWhen?: string;
+	/** The kind of work; absent where nobody named it. */
+	kind?: WorkKind;
+	/** The id of its topic. */
+	topic?: string;
+	/** What brings it back: only reported, it never starts the work. */
+	condition?: string;
+	/** What the Operator gave it themselves. */
+	yours: NotePart[];
+	task?: { id: string; key?: string };
+	/** The Operator's yes, and the machine that starts the work. */
+	ready?: { at: string; machine?: string };
+	/** A day where no time is known, as in `made`. */
+	closed?: { at: string; result?: string };
+	made: { at: string; machine?: string };
+	/** booster's own fields, as it wrote them. */
+	booster?: BoosterBlock;
+}
+
+/** A group of Notes. */
+export interface TopicJson {
+	id: string;
+	version: string;
+	layer: NoteLayer;
+	key?: string;
+	shared: boolean;
+	name: string;
+	about?: string;
+	yours: TopicPart[];
+	made: string;
+	booster?: BoosterBlock;
+}
+
+/** A folder for Notes; it may not be there yet. */
+export interface NoteFolderJson {
+	layer: NoteLayer;
+	key?: string;
+	shared: boolean;
+	/** The absolute path. */
+	dir: string;
+	/** What is written there: 1 the cards and deferred items from before the Note, 2 Notes. */
+	form: 1 | 2;
+	/** The folders given with `--folder` whose Notes lie there, as absolute paths; absent when there is none. */
+	folders?: string[];
+}
+
+/** With the exit code 3: `{ schema, conflicts: NoteConflictJson[] }`. Nothing was written. */
+export interface NoteConflictJson {
+	/** `topic-<id>` for a topic. */
+	id: string;
+	/** `home`: its text would land in another home than `expectedHome` names. */
+	why: 'changed' | 'gone' | 'home';
+	/** The Note, or the topic, as it is now; absent when there is none. */
+	note?: NoteJson;
+	topic?: TopicJson;
+}
+
+const keptJson = ({ value, version, place }: Kept<Note | Topic>) => ({ id: value.id, version, layer: place.layer, key: place.key ?? value.key, shared: place.shared });
+
+export function noteJson(kept: Kept<Note>): NoteJson {
+	const { state, words = [], title, body, goal, doneWhen, kind, topic, condition, yours = [], task, ready, closed, made, booster } = kept.value;
+	return { ...keptJson(kept), state, words, title, body, goal, doneWhen, kind, topic, condition, yours, task, ready, closed, made, booster };
+}
+
+export function topicJson(kept: Kept<Topic>): TopicJson {
+	const { name, about, yours = [], made, booster } = kept.value;
+	return { ...keptJson(kept), name, about, yours, made, booster };
+}
+
+export const noteFolderJson = ({ layer, key, shared, dir }: NotePlace, form: 1 | 2, folders?: string[]): NoteFolderJson => ({ layer, key, shared, dir, form, folders });
+
+export const noteConflictJson = ({ id, why, note, topic }: Conflict): NoteConflictJson => ({ id, why, note: note && noteJson(note), topic: topic && topicJson(topic) });
+
+const partsJson = (parts: Parts): PartJson[] => [...parts].map(([name, text]) => ({ name, text }));
+
+export function taskJson(record: TaskRecord, project: string, moved?: TaskJson['moved']): TaskJson {
+	const { id, path, header, sections } = record;
+	return {
+		id,
+		shortId: taskShortId(project, id),
+		goal: header.goal,
+		status: header.status,
+		branch: header.branch,
+		plan: header.plan,
+		doneWhen: header['done-when'],
+		kind: header.kind,
+		thread: header.thread,
+		starter: header.starter,
+		session: header.session,
+		moved,
+		started: header.started,
+		startedAt: header['started-at'],
+		closed: header.closed,
+		closedAt: header['closed-at'],
+		reconciled: header.reconciled,
+		record: path,
+		updated: lastWrite(record).toISOString(),
+		sectionTitles: sections.map((s) => s.title),
+		sectionTimes: sections.map((s) => s.closedAt ?? null),
+		next: nextLine(record),
+	};
+}
+
+const workPartJson = ({ kind, id, status, title, verdict, next, to, waits, problem }: PartState): WorkPartJson => ({ kind, id, status, title, verdict, next, to, waits, problem });
+
+export function taskDetailJson(record: TaskRecord, project: string, parts?: readonly PartState[], moved?: TaskJson['moved']): TaskDetailJson {
+	return {
+		...taskJson(record, project, moved),
+		parts: parts?.map(workPartJson),
+		sections: record.sections.map(({ title, parts, machine, commit, unpushed }) => ({ title, parts: partsJson(parts), machine, commit, unpushed })),
+		close: record.close && partsJson(record.close),
+	};
+}
+
+const stepJson = ({ state, text, label, line, subItems }: PlanStep): StepJson => ({ state, text, label, line, subItems: subItems.map(stepJson) });
+
+function nextStepJson(steps: PlanStep[]): NextStepJson | undefined {
+	const [next] = openAnywhere(steps);
+	if (!next) return undefined;
+	const [sub] = openAnywhere(next.subItems);
+	return { label: next.label, line: next.line, subItem: sub && { label: sub.label, line: sub.line } };
+}
+
+const planPartJson = ({ group, line, doneWhen, steps }: PlanPart): PlanPartJson => ({ group, line, doneWhen, progress: progressOf(steps), next: nextStepJson(steps) });
+
+export function planJson(plan: Plan): PlanJson {
+	return {
+		path: plan.path,
+		title: plan.title,
+		status: plan.status,
+		progress: progressOf(plan.steps),
+		next: nextStepJson(plan.steps),
+		parts: plan.parts.map(planPartJson),
+	};
+}
+
+export function planDetailJson(plan: Plan): PlanDetailJson {
+	return { ...planJson(plan), parts: plan.parts.map((part) => ({ ...planPartJson(part), steps: part.steps.map(stepJson) })) };
+}

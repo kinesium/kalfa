@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs';
 import { parseCommandArgs, UsageError } from '../../src/cli/command.ts';
 import type { Io } from '../../src/cli/io.ts';
-import { type FoundJson, type FoundSessionJson, jsonOption, printJson } from '../../src/cli/json.ts';
+import type { FoundJson, FoundSessionJson } from './json.ts';
+import { jsonOption, printJson } from '../../src/cli/json.ts';
 import { type Detail, printDetail, say } from '../../src/cli/output.ts';
 import type { AgentHost, Doing, HostAgentSession, HostOf } from '../../src/core/agent-host.ts';
 import { type Agent, agentNamed, ownersOf, readRegistries } from '../../src/core/agents.ts';
@@ -20,7 +21,7 @@ import { parseShortId, type RequestSide, requestShortId, SHORT_ID_FORM, taskShor
 import { CONVERSATION } from '../../src/core/session-env.ts';
 import { nextLine, SHORT_MAX, type TaskRecord } from '../../src/core/task-record.ts';
 import { isInCheckout, liveAndArchivedIdsOf, liveOrArchivedRecordOf, scanRecords, taskProject } from '../../src/core/task-store.ts';
-import { type Machines, machinesOf } from '../sync/machines.ts';
+import { type Machines, machinesOf } from '../sync/api.ts';
 import { hasWork, holderOf, inWorkOn } from './continue-look.ts';
 import { isTask, knownLine, sessionsOf, sideHeldBy } from './elsewhere.ts';
 import { askerWords, isFromConversation, isLive, readThread, type Thread, threadIdsIn } from './threads.ts';

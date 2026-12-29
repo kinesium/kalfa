@@ -4,12 +4,13 @@
 // of the Core, which places everything in one of the two homes, so it answers in
 // a repository without a kalfa.yaml too.
 import { resolve } from 'node:path';
-import { KalfaError } from '../../core/errors.ts';
-import { type Place, placeOf } from '../../core/memory/homes.ts';
-import { isNotesLeftBehind, keyOfFolder, notesPlaceOf, type NotesPlace, placesWithNotes } from '../../core/memory/notes.ts';
-import { type Command, parseCommandArgs, UsageError } from '../command.ts';
-import type { Io } from '../io.ts';
-import { jsonOption, notesPlaceJson, printJson } from '../json.ts';
+import { KalfaError } from '../../../src/core/errors.ts';
+import { type Place, placeOf } from '../../../src/core/memory/homes.ts';
+import { isNotesLeftBehind, keyOfFolder, notesPlaceOf, type NotesPlace, placesWithNotes } from '../../../src/core/memory/notes.ts';
+import { type Command, parseCommandArgs, UsageError } from '../../../src/cli/command.ts';
+import type { Io } from '../../../src/cli/io.ts';
+import { jsonOption, printJson } from '../../../src/cli/json.ts';
+import { notesPlaceJson } from '../json.ts';
 
 /** A place, and the folder it was asked for. */
 type Answer = NotesPlace & { folder?: string };

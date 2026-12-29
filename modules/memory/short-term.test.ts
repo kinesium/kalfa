@@ -7,8 +7,8 @@ import type { TaskHeader, TaskRecord } from '../../src/core/task-record.ts';
 import { tempDir } from '../../test/helpers.ts';
 import { DAYS, header, PLACES, setup } from '../../test/short-term-fixtures.ts';
 import { setWritten } from '../../test/task-fixtures.ts';
-import { memoryModule } from './handlers.ts';
 import { idleTasks, lastWriteDay, missedCleanups, shortTermReport } from './short-term.ts';
+import { raise } from '../../test/fakes.ts';
 
 // A zone east of UTC, as in the Active days tests: the days are local ones.
 process.env.TZ = 'Europe/Skopje';
@@ -64,26 +64,26 @@ const startEvent = (root: string) => ({ name: 'session.start' as const, harness:
 const noon = (day: string) => new Date(`${day}T12:00:00`);
 
 for (const place of PLACES) {
-	test(`session start names the missed Cleanups and the open Tasks idle for idle-task-days Active days (${place})`, () => {
+	test(`session start names the missed Cleanups and the open Tasks idle for idle-task-days Active days (${place})`, async () => {
 		const { root, env, project, write } = setup('settings:\n  memory:\n    idle-task-days: 5\n', place);
 		write('feat-missed', { reconciled: undefined });
 		write('feat-idle', { status: 'open', closed: undefined, reconciled: undefined });
 		setWritten(root, 'feat-idle', env, noon('2026-03-01'));
 		write('feat-busy', { status: 'open', closed: undefined, reconciled: undefined });
 		setWritten(root, 'feat-busy', env, noon('2026-03-02'));
-		const result = memoryModule.handlers['session.start'](startEvent(root), { project, settings: loadSettings(env), env, capabilities: new Set() });
+		const result = await raise('memory', startEvent(root), { project, machine: loadSettings(env), env, capabilities: new Set() });
 		assert.match(result?.context ?? '', /^Closed Task Records that missed their Cleanup \(not reconciled\): feat-missed\. /m);
 		assert.match(result?.context ?? '', /^Open Tasks with no write to their record for 5 or more Active days: feat-idle \(last write 2026-03-01, 5 Active days since\)\. /m);
 		assert.match(result?.notice ?? '', /1 missed Cleanup · 1 idle Task: feat-idle/);
 	});
 }
 
-test('session start says nothing of Short-term memory when no Cleanup was missed and no Task is idle by the default seven days', () => {
+test('session start says nothing of Short-term memory when no Cleanup was missed and no Task is idle by the default seven days', async () => {
 	const { root, env, project, write } = setup();
 	write('feat-done');
 	write('feat-idle', { status: 'open', closed: undefined, reconciled: undefined });
 	setWritten(root, 'feat-idle', env, noon('2026-03-01'));
-	const result = memoryModule.handlers['session.start'](startEvent(root), { project, settings: loadSettings(env), env, capabilities: new Set() });
+	const result = await raise('memory', startEvent(root), { project, machine: loadSettings(env), env, capabilities: new Set() });
 	assert.doesNotMatch(`${result?.context}\n${result?.notice}`, /missed|idle|Open Tasks with no write/);
 });
 
@@ -95,7 +95,7 @@ function remembering({ put }: World, id: string, fields: Partial<TaskHeader>, re
 	put({ id, header: header(fields), sections: [{ title: `Work on ${id}`, parts: new Map([['Done', 'Work.'], ['Remember', remember], ['Next', 'Nothing.']]) }] });
 }
 
-test('task close takes in the missed Cleanups, the oldest first and a few at a time, each with its findings and its reconciled command', () => {
+test('task close takes in the missed Cleanups, the oldest first and a few at a time, each with its findings and its reconciled command', async () => {
 	const world = setup();
 	const { env, project } = world;
 	remembering(world, 'feat-now', { reconciled: undefined, closed: '2026-03-06' }, '- the finding of now');
@@ -104,7 +104,7 @@ test('task close takes in the missed Cleanups, the oldest first and a few at a t
 	remembering(world, 'feat-m3', { reconciled: undefined, closed: '2026-03-03' }, '- the finding of m3');
 	remembering(world, 'feat-m4', { reconciled: undefined, closed: '2026-03-04' }, '- the finding of m4');
 	remembering(world, 'feat-done', { closed: '2026-03-05' }, '- the finding of done');
-	const result = memoryModule.handlers['task.close'](closeEvent(world, 'feat-now'), { project, settings: loadSettings(env), env, capabilities: new Set() });
+	const result = await raise('memory', closeEvent(world, 'feat-now'), { project, machine: loadSettings(env), env, capabilities: new Set() });
 	const steps = (result?.context ?? '').split('\n');
 	const block = steps.indexOf('Closed Task Records that missed their Cleanup: take their findings in too, then mark each one.');
 	assert.ok(block > 0, steps.join('\n'));
@@ -126,11 +126,11 @@ test('task close takes in the missed Cleanups, the oldest first and a few at a t
 	assert.match(result?.notice ?? '', /^kalfa: memory: the Cleanup takes in 3 missed Cleanups: feat-m1, feat-m2, feat-m3$/m);
 });
 
-test('task close with no missed Cleanup keeps the Cleanup as it was', () => {
+test('task close with no missed Cleanup keeps the Cleanup as it was', async () => {
 	const world = setup();
 	const { env, project } = world;
 	remembering(world, 'feat-now', { reconciled: undefined }, '- the finding of now');
-	const result = memoryModule.handlers['task.close'](closeEvent(world, 'feat-now'), { project, settings: loadSettings(env), env, capabilities: new Set() });
+	const result = await raise('memory', closeEvent(world, 'feat-now'), { project, machine: loadSettings(env), env, capabilities: new Set() });
 	assert.ok(!(result?.context ?? '').includes('missed'));
 	assert.ok((result?.context ?? '').includes('--source "Task feat-now ('));
 	assert.doesNotMatch(result?.notice ?? '', /missed/);

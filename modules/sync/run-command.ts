@@ -6,7 +6,8 @@
 import { existsSync } from 'node:fs';
 import { parseCommandArgs, UsageError } from '../../src/cli/command.ts';
 import type { Io } from '../../src/cli/io.ts';
-import { jsonOption, printJson, type SyncStateJson } from '../../src/cli/json.ts';
+import { jsonOption, printJson } from '../../src/cli/json.ts';
+import type { SyncStateJson } from './json.ts';
 import { say } from '../../src/cli/output.ts';
 import { hostWithin } from '../../src/core/agent-host.ts';
 import { checkoutsOf } from '../../src/core/git.ts';

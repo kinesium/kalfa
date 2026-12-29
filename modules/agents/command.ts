@@ -30,10 +30,11 @@ import { loadSettings } from '../../src/core/settings.ts';
 import { SHORT_ID_FORM, taskShortId } from '../../src/core/short-id.ts';
 import { taskProject } from '../../src/core/task-store.ts';
 import { WORK_KINDS } from '../../src/core/work-kind.ts';
-import { choiceOf, type Command, type CommandGroup, commandGroup, type ModuleCommands, parseCommandArgs, UsageError } from '../../src/cli/command.ts';
-import { listAgents } from '../../src/cli/commands/agent.ts';
+import { choiceOf, type Command, type CommandGroup, commandGroup, parseCommandArgs, UsageError } from '../../src/cli/command.ts';
+import { listAgents } from './list.ts';
 import type { Io } from '../../src/cli/io.ts';
 import { jsonOption, printJson } from '../../src/cli/json.ts';
+import type { Kalfa, ModuleBranch } from '../../src/cli/module-commands.ts';
 import { firstOf, plural, printDetail, printList, say } from '../../src/cli/output.ts';
 import { isAskedBy, NO_WORKERS, tellConversation, waitsToBeTold } from './conversation.ts';
 import { goOnHere, heldSide, heldThread, knowsOthers, moveSide, nextSide } from './elsewhere.ts';
@@ -465,13 +466,10 @@ export const continueCommand = (adapters: ReadonlyMap<string, Adapter>, hostOf: 
 	run: async (args, io) => (await import('./continue.ts')).runContinue(args, io, adapters, hostOf),
 });
 
-/** The branch of the agents Module: the registry, the request threads, the workers, the orchestrators and the work of other machines. */
-export const agentsCommands = (adapters: ReadonlyMap<string, Adapter>, homeSyncOf?: HomeSyncOf): ModuleCommands =>
-	commandGroup({
-		name: 'agents',
-		summary: 'Who owns which repository, and the requests between them',
-		commands: [listAgents, addAgent, removeAgent, requestCommand(), workerCommand(adapters, agentHostOf, homeSyncOf), orchestratorCommand(agentHostOf, homeSyncOf), findCommand(), continueCommand(adapters)],
-	});
+/** The registry, the request threads, the workers, the orchestrators and the work of other machines. */
+export const agentsBranch = ({ adapters, homeSyncOf }: Pick<Kalfa, 'adapters' | 'homeSyncOf'>): ModuleBranch => ({
+	commands: [listAgents, addAgent, removeAgent, requestCommand(), workerCommand(adapters, agentHostOf, homeSyncOf), orchestratorCommand(agentHostOf, homeSyncOf), findCommand(), continueCommand(adapters)],
+});
 
 export function requestCommand(hostOf: HostOf = agentHostOf): CommandGroup {
 	return commandGroup({

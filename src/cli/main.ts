@@ -1,23 +1,27 @@
 import { KalfaError } from '../core/errors.ts';
-import { isModuleOn } from '../core/modules.ts';
+import { isModuleOn } from '../core/listed-modules.ts';
+import { hasWritten } from '../core/memory/home.ts';
 import { countOldName } from '../core/old-names.ts';
 import { loadProject } from '../core/project.ts';
+import { registryOf } from '../core/registry.ts';
 import { loadSettings } from '../core/settings.ts';
 import { adapters } from '../adapters/index.ts';
-import { followWrite } from '../modules/index.ts';
 import { type ModuleCommands, UsageError } from './command.ts';
-import { commands } from './commands/index.ts';
+import { type Commands, commandsOf } from './commands/index.ts';
 import { type HelpView, printCommandHelp, printGroupHelp, printKalfaHelp, turnOn, usageLines } from './help.ts';
 import type { Io } from './io.ts';
-import { entriesOnceBelow, find, type Found, nearest, onceAlone } from './tree.ts';
+import { type CommandTree, entriesBelow, entriesOnceBelow, find, type Found, nearest, onceAlone } from './tree.ts';
 import { version } from './version.ts';
 
-export { commands, version };
+export { version };
+
+/** Every command that `env` can reach. */
+export const commandTree = (env: NodeJS.ProcessEnv = {}): Promise<CommandTree> => commandsOf(env).tree();
 
 const HELP: ReadonlySet<string> = new Set(['--help', '-h']);
 const ALL = '--agent';
 
-const isOn = ({ name, core }: ModuleCommands, io: Io): boolean => core === true || isModuleOn(name, loadProject(io.cwd), loadSettings(io.env), io.env);
+const isOn = ({ name, itself }: ModuleCommands, { cwd, env }: Io): boolean => itself === true || isModuleOn(name, { project: loadProject(cwd), machine: loadSettings(env), env });
 
 function helpView(args: readonly string[], io: Io): HelpView {
 	return {
@@ -34,8 +38,8 @@ function helpView(args: readonly string[], io: Io): HelpView {
 	};
 }
 
-const unknownLines = (argv: readonly string[], { word, within }: Extract<Found, { kind: 'none' }>): string[] => {
-	const near = nearest(commands, argv);
+const unknownLines = (tree: CommandTree, argv: readonly string[], { word, within }: Extract<Found, { kind: 'none' }>): string[] => {
+	const near = nearest(tree, argv);
 	return [
 		within ? `kalfa ${within}: there is no command '${word}'` : `kalfa: there is no Module '${word}'`,
 		near.length ? `Did you mean: ${near.map((name) => `kalfa ${name}`).join(', ')}` : `See: kalfa ${within ? `${within} ` : ''}--help`,
@@ -46,6 +50,12 @@ type Called = Extract<Found, { kind: 'command' }>;
 
 /** The name in front of an error. An old name keeps its first word, which booster cuts off. */
 const calledName = ({ entry, old }: Called): string => (old || !entry.module ? (old?.name ?? entry.name).split(' ')[0]! : entry.name);
+
+/** What the sync has to do after a command that wrote to a Memory home. */
+async function followWrite(env: NodeJS.ProcessEnv): Promise<void> {
+	const registry = registryOf(env);
+	if (hasWritten() && registry.has('sync')) (await registry.get('sync')!.code!()).followWrite?.(env);
+}
 
 async function runCommand(called: Called, io: Io): Promise<number> {
 	const { entry, args, old } = called;
@@ -59,7 +69,7 @@ async function runCommand(called: Called, io: Io): Promise<number> {
 		io.err([`kalfa ${calledName(called)}: ${error.message}`, ...(isUsage ? usageLines(entry) : [])].join('\n'));
 		return isUsage ? 2 : 1;
 	} finally {
-		if (!command.sends) followWrite(io.env);
+		if (!command.sends) await followWrite(io.env);
 	}
 }
 
@@ -68,31 +78,43 @@ function noteOldName({ entry, args, old }: Called, io: Io): void {
 	if (old && entry.command.audience !== 'program' && !args.includes('--json')) io.err(`kalfa ${old.name} is now kalfa ${entry.name}`);
 }
 
-function findCalled(argv: readonly string[], asksHelp: boolean): Found {
-	return (asksHelp ? undefined : onceAlone(commands, argv)) ?? find(commands, argv);
+/** Says that a command line names nothing: the nearest right names, or for the first word of old names, such as `task`, the commands it had. */
+async function sayUnknown(argv: readonly string[], found: Extract<Found, { kind: 'none' }>, asksHelp: boolean, commands: Commands, io: Io): Promise<number> {
+	const tree = await commands.tree();
+	const [first = '', ...rest] = argv;
+	const once = rest.length && !asksHelp ? [] : entriesOnceBelow(tree, first);
+	if (found.within || !once.length) {
+		io.err(unknownLines(tree, argv, found).join('\n'));
+		return 2;
+	}
+	const lines = once.map((entry) => `  kalfa ${entry.name}`).join('\n');
+	(asksHelp ? io.out : io.err)(`kalfa ${first} is gone. Its commands now:\n${lines}`);
+	return asksHelp ? 0 : 2;
 }
 
 /** Runs one kalfa command line and returns the exit code. */
 export async function main(argv: string[], io: Io): Promise<number> {
-	const [first, ...rest] = argv;
-	if (first === undefined) {
-		// The help in the place of an answer is an error, so a pipe does not take it for one.
-		printKalfaHelp({ ...io, out: io.err }, commands, version, helpView(argv, io));
-		return 2;
-	}
+	const [first] = argv;
 	if (first === 'version' || first === '--version' || first === '-v') {
 		io.out(version);
 		return 0;
 	}
+	const commands = commandsOf(io.env);
+	if (first === undefined) {
+		// The help in the place of an answer is an error, so a pipe does not take it for one.
+		printKalfaHelp({ ...io, out: io.err }, await commands.tree(), version, helpView(argv, io));
+		return 2;
+	}
 	const asksHelp = argv.some((arg) => HELP.has(arg));
 	if (first === 'help' || HELP.has(first) || (first === ALL && asksHelp)) {
-		printKalfaHelp(io, commands, version, helpView(argv, io));
+		printKalfaHelp(io, await commands.tree(), version, helpView(argv, io));
 		return 0;
 	}
 
+	const tree = await commands.tree(first);
 	let found: Found;
 	try {
-		found = findCalled(argv, asksHelp);
+		found = (asksHelp ? undefined : onceAlone(tree, argv)) ?? find(tree, argv);
 	} catch (error) {
 		// A name that is gone says why.
 		if (!(error instanceof UsageError)) throw error;
@@ -100,22 +122,12 @@ export async function main(argv: string[], io: Io): Promise<number> {
 		return 2;
 	}
 	if (found.kind === 'group') {
-		printGroupHelp(io, commands, found.name, found.group, found.module, helpView(argv, io));
+		printGroupHelp(io, tree, found.name, found.group, found.module, helpView(argv, io));
 		return 0;
 	}
-	if (found.kind === 'none') {
-		// The first word of old names, such as `task`: the commands it had.
-		const once = rest.length && !asksHelp ? [] : entriesOnceBelow(commands, first);
-		if (found.within || !once.length) {
-			io.err(unknownLines(argv, found).join('\n'));
-			return 2;
-		}
-		const lines = once.map((entry) => `  kalfa ${entry.name}`).join('\n');
-		(asksHelp ? io.out : io.err)(`kalfa ${first} is gone. Its commands now:\n${lines}`);
-		return asksHelp ? 0 : 2;
-	}
+	if (found.kind === 'none') return sayUnknown(argv, found, asksHelp, commands, io);
 	if (asksHelp) {
-		printCommandHelp(io, found.entry);
+		printCommandHelp(io, found.entry, entriesBelow(tree, found.entry.name));
 		return 0;
 	}
 	// Before the run, since an uninstall takes the count away with the rest of the cache.

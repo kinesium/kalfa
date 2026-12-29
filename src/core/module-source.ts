@@ -1,16 +1,17 @@
-// A Module's declarative side: the folder `<name>/` in one of the Module
-// folders (the kalfa package's `modules/`, then the machine's `module-dirs`). Skills (`skills/<skill>/SKILL.md`) and rules (`rules/<rule>.md`)
-// are found from the folder; `module.yaml` names only what the folder cannot
-// say: its kind (a core Module is always on), the Capabilities the Module needs, its command approvals and its pinned
-// third-party skills with their Overlays.
+// What a Module is, read without running anything (ADR 0008): the folder
+// `<name>/` in one of the Module folders (module-dirs.ts). Skills
+// (`skills/<skill>/SKILL.md`) and rules (`rules/<rule>.md`) are found from the
+// folder; `module.yaml` says what the folder cannot: how a person sees the
+// Module, the Modules and Capabilities it needs, the events it handles, its
+// settings, its command approvals and its pinned third-party skills with their
+// Overlays. What it does is in its `module.ts` (registry.ts).
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { parse } from 'yaml';
 import { z } from 'zod';
-import { CAPABILITIES, type Capability } from './capabilities.ts';
+import { CAPABILITIES, type Capability, DUTIES, type Duty } from './capabilities.ts';
 import { KalfaError } from './errors.ts';
-import { currentNames, defaultsOn } from './listed-modules.ts';
-import type { Settings } from './settings.ts';
+import { CORE_EVENTS } from './events.ts';
 import { readVersioned, type VersionedFormat } from './versioned-file.ts';
 
 export const MODULE_FILE = 'module.yaml';
@@ -39,30 +40,81 @@ const thirdPartySkill = z.strictObject({
 
 export type ThirdPartySkill = z.infer<typeof thirdPartySkill>;
 
-/** A core Module is on in every repository, and no list names it; an optional one is on where a list does (ADR 0006). */
-export const MODULE_KINDS = ['core', 'optional'] as const;
-export type ModuleKind = (typeof MODULE_KINDS)[number];
+/** What decides whether an event reaches the Module, and what a failure of its handler does. An event with none of it always does. */
+const eventConditions = z
+	.strictObject({
+		/** A POSIX extended regular expression over the raw payload of the hook: kalfa starts for this Module only where it matches. */
+		matches: z.string().min(1).optional(),
+		/** The context size, in tokens, from which it starts too; with `matches`, either one is enough. */
+		'from-tokens': z.int().positive().optional(),
+		/** Only after the Module asked for the event (`Answer.wake`), or always while one of these settings of its own is on. */
+		'on-wake': z.union([z.literal(true), z.strictObject({ 'or-with': z.array(name).min(1) })]).optional(),
+		/** Only once the machine settings have settings of this Module, which its `setup` makes. */
+		'once-set-up': z.literal(true).optional(),
+		/** `block`: a guard whose handler fails stops the action, instead of letting it pass with a notice. */
+		'on-failure': z.literal('block').optional(),
+	})
+	.nullable();
+
+export type EventConditions = NonNullable<z.infer<typeof eventConditions>>;
+
+const names = z.array(name).default([]);
+const oneOf = <T extends string>(record: Readonly<Record<T, string>>) => z.enum(Object.keys(record) as [T, ...T[]]);
 
 const manifestSchema = z.strictObject({
-	schema: z.literal(1),
-	kind: z.enum(MODULE_KINDS).default('optional'),
-	description: z.string().min(1),
-	/** One line of at most 80 characters, for a Module that has no commands: the others have theirs in the tree of commands. */
-	summary: z.string().min(1).max(80).optional(),
-	/** Whether kalfa recommends to turn the Module on for the whole machine, and why, for a person who sets it up. A core or a default Module is on already and has none. */
-	advice: z.strictObject({ recommended: z.boolean(), why: z.string().min(1).max(120) }).optional(),
+	schema: z.literal(2),
+	/** How a person sees it in a list, such as `Tasks and notes`; its name when left out. */
+	title: z.string().min(1).max(30).optional(),
+	/** What it gives, in one line of at most 80 characters. */
+	summary: z.string().min(1).max(80),
+	/** More on it, for `kalfa setup modules <name>`. */
+	about: z.string().min(1).optional(),
+	/** Whether kalfa recommends to turn it on for the whole machine: a machine where nobody chose has those. `hosted`: where a session host runs the sessions. */
+	recommended: z.union([z.boolean(), z.literal('hosted')]).default(false),
+	/** Why it is recommended or not, for a person who chooses. */
+	why: z.string().min(1).max(120).optional(),
+	/** What a person needs before it does anything, such as `a private repository`. */
+	first: z.string().min(1).max(60).optional(),
+	/** The command that sets it up, for one that does nothing before that. */
+	setup: z.string().startsWith('kalfa ').optional(),
+	/** The Modules it cannot do without: they are turned on with it. */
+	requires: names,
+	/** The Modules it works with where they are on. */
+	uses: names,
+	/** The duties it has: where the environment has all of them itself, the Module stays out. */
+	does: z.array(oneOf<Duty>(DUTIES)).default([]),
 	/** What the Module does on a harness without each Capability; `kalfa setup doctor` lists it. */
-	needs: z
-		.array(z.strictObject({ capability: z.enum(Object.keys(CAPABILITIES) as [Capability, ...Capability[]]), without: z.string().min(1) }))
-		.default([]),
+	needs: z.array(z.strictObject({ capability: oneOf<Capability>(CAPABILITIES), without: z.string().min(1) })).default([]),
+	/** The events its `module.ts` handles. */
+	events: z.partialRecord(z.enum(CORE_EVENTS), eventConditions).default({}),
+	/** Its settings by name, each as a JSON Schema with a `description` and mostly a `default`. */
+	settings: z.record(name, z.looseObject({ description: z.string().min(1) })).default({}),
 	/** Shell command patterns; each Adapter writes them in its harness's own form. */
-	commands: z.strictObject({ allow: patterns, ask: patterns, deny: patterns }).default({ allow: [], ask: [], deny: [] }),
+	approvals: z.strictObject({ allow: patterns, ask: patterns, deny: patterns }).default({ allow: [], ask: [], deny: [] }),
 	'third-party': z.array(thirdPartySkill).default([]),
 });
 
 export type ModuleManifest = z.infer<typeof manifestSchema>;
 
-export const moduleManifestFormat: VersionedFormat<ModuleManifest> = { name: MODULE_FILE, current: 1, schema: manifestSchema };
+const SUMMARY_MAX = 80;
+
+/** The first sentence of a text, as a summary. */
+function firstSentence(text: string): string {
+	const sentence = text.trim().replace(/\s+/g, ' ').split(/(?<=\.)\s/)[0]!.replace(/\.$/, '');
+	return sentence.length > SUMMARY_MAX ? `${sentence.slice(0, SUMMARY_MAX - 1).trimEnd()}…` : sentence;
+}
+
+/** A manifest from before ADR 0008, which had skills, rules and approvals and no code. Its `kind` says nothing any more. */
+function fromFirst({ kind: _, description, summary, advice, commands, ...rest }: Record<string, unknown>): Record<string, unknown> {
+	return {
+		...rest,
+		...(typeof description === 'string' && { summary: summary ?? firstSentence(description), about: description }),
+		...(advice as object | undefined),
+		...(commands !== undefined && { approvals: commands }),
+	};
+}
+
+export const moduleManifestFormat: VersionedFormat<ModuleManifest> = { name: MODULE_FILE, current: 2, schema: manifestSchema, older: { 1: fromFirst } };
 
 export interface Rule {
 	name: string;
@@ -108,46 +160,31 @@ export function parseRule(text: string, ruleName: string, path: string): Rule {
 const subdirs = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter((entry) => statSync(join(dir, entry)).isDirectory()).sort() : []);
 const markdownFiles = (dir: string) => (existsSync(dir) ? readdirSync(dir).filter((entry) => entry.endsWith('.md')).sort() : []);
 
-/** The names of the Modules in `dirs` (each has a `module.yaml`), sorted, each once. */
+const isModule = (dir: string): boolean => existsSync(join(dir, MODULE_FILE));
+
+/** The names of the Modules in `dirs`, sorted, each once. A folder holds Modules, or is one itself. */
 export function moduleFolders(dirs: readonly string[]): string[] {
-	const names = dirs.flatMap((root) => subdirs(root).filter((entry) => existsSync(join(root, entry, MODULE_FILE))));
+	const names = dirs.flatMap((root) => (isModule(root) ? [basename(root)] : subdirs(root).filter((entry) => isModule(join(root, entry)))));
 	return [...new Set(names)].sort();
 }
 
-/** Whether the Module folder `root` of the package holds `moduleName` as a core Module. A Module that cannot be read is none: who loads it reports why. */
-export function isCoreModule(root: string, moduleName: string): boolean {
-	try {
-		return readVersioned(join(root, moduleName, MODULE_FILE), moduleManifestFormat)?.kind === 'core';
-	} catch (error) {
-		if (error instanceof KalfaError) return false;
-		throw error;
-	}
+/** The folder of the Module `moduleName` in `root`, or `root` when it is that Module; none where it has it not. */
+function moduleIn(root: string, moduleName: string): string | undefined {
+	if (isModule(root)) return basename(root) === moduleName ? root : undefined;
+	const dir = join(root, moduleName);
+	return isModule(dir) ? dir : undefined;
 }
 
-/** Whether a Module is a core one of the package's own folder, the first of `dirs`. */
-export const coreIn = (dirs: readonly string[]) => (name: string): boolean => dirs[0] !== undefined && isCoreModule(dirs[0], name);
-
-/** The Modules that are on where a list names `listed`: the core ones, then those, each once. `dirs` starts with the package's own folder. */
-export function modulesOn(dirs: readonly string[], listed: readonly string[]): string[] {
-	const core = moduleFolders(dirs.slice(0, 1)).filter(coreIn(dirs));
-	return [...new Set([...core, ...currentNames(listed)])];
-}
-
-/** The Modules that are on in every repository of this machine: as `modulesOn`, with the default ones that `dirs` holds. */
-export function machineModulesOn(dirs: readonly string[], machine: Settings): string[] {
-	const held = moduleFolders(dirs);
-	return modulesOn(dirs, [...machine.modules, ...defaultsOn(machine).filter((name) => held.includes(name))]);
-}
+/** Those of `dirs` that hold the Module `moduleName`. */
+export const holding = (dirs: readonly string[], moduleName: string): string[] => [...new Set(dirs)].filter((root) => moduleIn(root, moduleName) !== undefined);
 
 /** The Module `moduleName` from the one folder in `dirs` that holds it, checked. */
 export function loadModuleSource(dirs: readonly string[], moduleName: string): ModuleSource {
-	const homes = [...new Set(dirs)].filter((root) => existsSync(join(root, moduleName, MODULE_FILE)));
+	const homes = holding(dirs, moduleName);
 	if (homes.length > 1) throw new KalfaError(`Module '${moduleName}' is in more than one Module folder (${homes.join(', ')}); keep one`);
 	if (!homes.length) throw new KalfaError(`unknown Module '${moduleName}' (no ${join(moduleName, MODULE_FILE)} in ${dirs.join(', ')})`);
-	const dir = join(homes[0]!, moduleName);
+	const dir = moduleIn(homes[0]!, moduleName)!;
 	const manifest = readVersioned(join(dir, MODULE_FILE), moduleManifestFormat)!;
-	// Nobody could turn off a core Module from elsewhere.
-	if (manifest.kind === 'core' && homes[0] !== dirs[0]) throw new KalfaError(`Module '${moduleName}' in ${homes[0]} says kind: core, and only the Module folder of the kalfa package holds core Modules; take the line out`);
 
 	const skills = subdirs(join(dir, 'skills')).map((skill) => ({ name: skill, dir: join(dir, 'skills', skill) }));
 	for (const skill of skills) {

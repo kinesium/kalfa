@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
-import type { ContinueJson, ContinueReason } from '../../src/cli/json.ts';
+import type { ContinueJson, ContinueReason } from './json.ts';
 import { registryPath } from '../../src/core/agents.ts';
 import { KalfaError } from '../../src/core/errors.ts';
 import { HOME_FORMAT } from '../../src/core/memory/home-format.ts';

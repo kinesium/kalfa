@@ -8,13 +8,13 @@ import { buildCommand } from '../src/cli/commands/build.ts';
 import { captureIo, gitRepo, tempDir, tempRepo } from './helpers.ts';
 
 const modulesDir = tempRepo({
-	'guardrails/module.yaml': "schema: 1\ndescription: Hard rules.\ncommands:\n  ask: ['terraform *', 'kubectl apply *']\n",
+	'guardrails/module.yaml': "schema: 2\nsummary: Hard rules\napprovals:\n  ask: ['terraform *', 'kubectl apply *']\n",
 	'guardrails/skills/push-gate/SKILL.md': '---\nname: push-gate\n---\nGate.\n',
 	'guardrails/skills/push-gate/scripts/check.sh': 'echo ok\n',
 	'guardrails/rules/infra.md': "---\npaths: ['core/**/*.yaml']\n---\nPin every image.\n",
-	'docs/module.yaml': 'schema: 1\ndescription: Docs.\n',
+	'docs/module.yaml': 'schema: 2\nsummary: Docs\n',
 	'docs/rules/always.md': 'Write a Log.\n',
-	'clash/module.yaml': 'schema: 1\ndescription: Clash.\n',
+	'clash/module.yaml': 'schema: 2\nsummary: Clash\n',
 	'clash/skills/push-gate/SKILL.md': 'other\n',
 });
 
@@ -137,7 +137,7 @@ function upstream(): { url: string; old: string } {
 
 function pinnedBuild(pin: string, overlay = true) {
 	const modules = tempRepo({
-		'grill/module.yaml': `schema: 1\ndescription: d\nthird-party:\n  - name: grill-me\n    source: ${pin}\n${overlay ? '    overlay: overlays/grill-me.md\n' : ''}`,
+		'grill/module.yaml': `schema: 2\nsummary: d\nthird-party:\n  - name: grill-me\n    source: ${pin}\n${overlay ? '    overlay: overlays/grill-me.md\n' : ''}`,
 		'grill/overlays/grill-me.md': 'Start each question with a Background section.\n',
 	});
 	return buildCommand(new Map([['claude', claudeAdapter]]), () => [modules]);
@@ -173,35 +173,24 @@ test('a commit the source does not have is refused and leaves no partial cache',
 	assert.deepEqual(execFileSync('find', [join(env.HOME, '.cache/kalfa/sources'), '-mindepth', '2']).toString(), '');
 });
 
-const withCore = tempRepo({
-	'planner/module.yaml': "schema: 1\nkind: core\ndescription: The work data.\ncommands:\n  allow: ['kalfa plan list*']\n",
-	'planner/skills/defer/SKILL.md': 'Defer.\n',
-	'docs/module.yaml': 'schema: 1\ndescription: Docs.\n',
-	'docs/skills/log/SKILL.md': 'Log.\n',
-});
-
-async function buildWithCore(root: string) {
-	const io = captureIo(root);
-	const code = await buildCommand(new Map([['claude', claudeAdapter]]), () => [withCore]).run([], io);
-	return { code, out: io.stdout.join('\n'), err: io.stderr.join('\n') };
-}
-
-test('a core Module is in every build; the gone name plans builds it too, with a notice', async () => {
+test('a Module brings the ones it requires into the build; those of the machine are not in it', async () => {
+	const folder = tempRepo({
+		'planner/module.yaml': "schema: 2\nsummary: The work\nrecommended: true\napprovals:\n  allow: ['kalfa plan list*']\n",
+		'planner/skills/defer/SKILL.md': 'Defer.\n',
+		'docs/module.yaml': 'schema: 2\nsummary: Docs\nrequires: [planner]\n',
+		'docs/skills/log/SKILL.md': 'Log.\n',
+	});
 	const root = repo('[]');
-	assert.deepEqual(await buildWithCore(root), { code: 0, out: 'claude:\n  approvals: add allow Bash(kalfa plan list*)\n  write .claude/skills/defer/SKILL.md', err: '' });
-	setModules(root, '[plans, docs]');
-	const named = await buildWithCore(root);
-	assert.equal(named.err, 'kalfa: modules: of kalfa.yaml names plans, which is now planner; the core Module planner is always on, so the name can go');
-	assert.equal(read(root, '.claude/skills/defer/SKILL.md'), 'Defer.\n');
-	assert.equal(read(root, '.claude/skills/log/SKILL.md'), 'Log.\n');
-});
-
-test('where git does not ignore its files a core Module is left out with a note, and an optional one is still refused', async () => {
-	const root = repo('[]', '.kalfa/\n.claude/rules/\n!.claude/settings.local.json\n');
-	const { code, out } = await buildWithCore(root);
-	assert.equal(code, 0);
-	assert.match(out, /\nnote: claude: the core Module planner is here without \.claude\/skills\/defer\/, \.claude\/settings\.local\.json, which git does not ignore; add it to \.gitignore to have it$/);
-	assert.equal(existsSync(join(root, '.claude')), false);
+	const build = async () => {
+		const io = captureIo(root);
+		assert.equal(await buildCommand(new Map([['claude', claudeAdapter]]), () => [folder]).run([], io), 0);
+		return { out: io.stdout.join('\n'), err: io.stderr.join('\n') };
+	};
+	assert.deepEqual(await build(), { out: 'claude:\n  nothing to write', err: '' });
 	setModules(root, '[docs]');
-	await assert.rejects(buildWithCore(root), /skills\/log\/SKILL\.md: git does not ignore it/);
+	assert.match((await build()).out, /approvals: add allow Bash\(kalfa plan list\*\)/);
+	assert.deepEqual([read(root, '.claude/skills/defer/SKILL.md'), read(root, '.claude/skills/log/SKILL.md')], ['Defer.\n', 'Log.\n']);
+	setModules(root, '[plans]');
+	assert.equal((await build()).err, 'kalfa: modules: of kalfa.yaml names plans, which is now planner; write planner in its place');
+	assert.equal(existsSync(join(root, '.claude/skills/log')), false, 'what is off goes');
 });

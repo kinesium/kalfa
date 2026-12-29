@@ -3,20 +3,19 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { NO_DECISIONS, sectionCommand, taskCommand } from '../src/cli/commands/task.ts';
+import { NO_DECISIONS, sectionCommand, taskCommand } from '../modules/planner/commands/task.ts';
 import { main } from '../src/cli/main.ts';
 import { writeCheckpoint } from '../src/core/checkpoint.ts';
 import { ago, lastActivity, markSession, recapView } from '../src/core/recap.ts';
 import { coreModule } from '../src/modules/core.ts';
-import { plannerModule } from '../modules/planner/handlers.ts';
-import { fakeAdapter, registry } from './fakes.ts';
+import { fakeAdapter, machineWith, ownModule, registry, sessionStart } from './fakes.ts';
 import { captureIo, gitRepo, tempDir } from './helpers.ts';
 import { setWritten } from './task-fixtures.ts';
 
 /** The machine of these tests. */
 const env = { HOME: tempDir() };
 
-const modules = registry(coreModule, plannerModule);
+const modules = registry(coreModule, ownModule('planner'));
 const adapters = new Map([['fake', fakeAdapter]]);
 const task = taskCommand(adapters, modules);
 const section = sectionCommand(adapters, modules);
@@ -137,7 +136,7 @@ test('a Section without Decisions gets a warning; one with Decisions does not', 
 	assert.deepEqual((await sectionOf(root, 'b', '**Done:** d\n**Decisions:** c.\n')).stderr, []);
 });
 
-const settings = (afterDays?: number) => ({ schema: 1 as const, modules: [], ...(afterDays ? { recap: { 'after-days': afterDays } } : {}) });
+const settings = (afterDays?: number) => machineWith(afterDays ? { recap: { 'after-days': afterDays } } : {});
 
 /** A repository with an open Task and no activity for `days` days. */
 async function idleRepo(days: number) {
@@ -149,9 +148,9 @@ async function idleRepo(days: number) {
 }
 
 const start = (root: string, afterDays?: number, source: 'startup' | 'resume' = 'startup') =>
-	coreModule.handlers['session.start']!(
-		{ harness: 'fake', cwd: root, name: 'session.start', source },
-		{ project: { root, file: { schema: 1, modules: [], plans: [], settings: {} } }, settings: settings(afterDays), env, capabilities: new Set() },
+	sessionStart(
+		{ cwd: root, source },
+		{ project: { root, file: { schema: 1, modules: [], plans: [], settings: {} } }, machine: settings(afterDays), env, capabilities: new Set() },
 	);
 
 test('a new session after 3 idle days starts with the Recap, once', async () => {

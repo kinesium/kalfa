@@ -10,7 +10,7 @@ import { fakeAdapter } from './fakes.ts';
 import { captureIo, factLines, gitRepo, tempDir, tempRepo } from './helpers.ts';
 
 const modulesDir = tempRepo({
-	'guardrails/module.yaml': 'schema: 1\ndescription: d\nneeds:\n  - capability: command-block\n    without: the push gate only warns\n',
+	'guardrails/module.yaml': 'schema: 2\nsummary: d\nneeds:\n  - capability: command-block\n    without: the push gate only warns\n',
 	'guardrails/rules/r.md': 'Rule.\n',
 });
 const adapters = new Map([['claude', claudeAdapter]]);
@@ -64,10 +64,10 @@ test('init --dry-run writes nothing, and an unknown Module is refused', async ()
 
 test('init names the Modules the machine settings turn on, the ones the project can turn on, and a chosen one already on', async () => {
 	const folder = tempRepo({
-		'guardrails/module.yaml': 'schema: 1\ndescription: d\n',
-		'infra/module.yaml': 'schema: 1\ndescription: d\n',
-		'meter/module.yaml': 'schema: 1\ndescription: d\n',
-		'docs/module.yaml': 'schema: 1\ndescription: d\n',
+		'guardrails/module.yaml': 'schema: 2\nsummary: d\n',
+		'infra/module.yaml': 'schema: 2\nsummary: d\n',
+		'meter/module.yaml': 'schema: 2\nsummary: d\n',
+		'docs/module.yaml': 'schema: 2\nsummary: d\n',
 	});
 	const home = tempDir();
 	mkdirSync(join(home, '.config/kalfa'), { recursive: true });
@@ -82,13 +82,10 @@ test('init names the Modules the machine settings turn on, the ones the project 
 	assert.match(bare.out, /\nOn in every repository of this machine: none\nYou can turn on here: guardrails \(kalfa setup modules says what each does\)\n/);
 });
 
-test('init offers no core Module and refuses one by name, also by a name of it that is gone', async () => {
-	const folder = tempRepo({ 'planner/module.yaml': 'schema: 1\nkind: core\ndescription: d\n', 'docs/module.yaml': 'schema: 1\ndescription: d\n' });
-	const command = initCommand(adapters, () => [folder]);
+test('init refuses a name that is gone and says the new one', async () => {
 	const root = gitRepo();
-	assert.match((await run(command, root, ['--dry-run'])).out, /\nYou can turn on here: docs \(/);
-	await assert.rejects(run(command, root, ['--module', 'plans']), /^KalfaError: --module names plans, which is now planner; the core Module planner is always on, so the name can go$/);
-	await assert.rejects(run(command, root, ['--module', 'planner']), /the core Module planner is always on/);
+	const command = initCommand(adapters, () => [tempRepo({ 'planner/module.yaml': 'schema: 2\nsummary: d\n' })]);
+	await assert.rejects(run(command, root, ['--module', 'plans']), /^KalfaError: --module names plans, which is now planner; write planner in its place$/);
 	assert.equal(existsSync(join(root, 'kalfa.yaml')), false);
 });
 
@@ -133,10 +130,10 @@ test('doctor shows the install mode, the Capabilities that are off and whether t
 
 	const before = factLines((await run(doctor, root, [], env)).out);
 	assert.match(before, new RegExp(`install: linked to this checkout \\(${bin}/kalfa\\)`));
-	assert.match(before, /user settings: claude: \d+ change\(s\) waiting; run kalfa setup install\n {4}hooks: write kalfa-hook for every Core event\n[\s\S]* {4}idle-compact: env\.CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS = "100000"/);
+	assert.match(before, /user settings: claude: \d+ change\(s\) waiting; run kalfa setup install\n {4}hooks: write kalfa-hook for every Core event/);
 	assert.match(
 		before,
-		/Capabilities: claude: all on\n {2}limited: 4 off\n {4}core without instruction-file: .*\n {4}core without path-rules: a path-scoped rule loads in every session.*\n {4}core without skills: a skill-form rule loads as a pointer line.*\n {4}guardrails without command-block: the push gate only warns/,
+		/Capabilities: claude: all on\n {2}limited: 1 off\n {4}guardrails without command-block: the push gate only warns/,
 	);
 	assert.match(before, /build: 1 change\(s\) waiting; run kalfa setup build\n[\s\S]*write \.claude\/rules\/kalfa-guardrails-r\.md/);
 	assert.equal(existsSync(join(root, '.claude')), false, 'doctor writes nothing');
@@ -146,37 +143,36 @@ test('doctor shows the install mode, the Capabilities that are off and whether t
 	assert.match(factLines((await run(doctor, root, [], env)).out), /build: problem: kalfa setup build changed nothing:\n {2}- \.claude\/rules\/kalfa-guardrails-r\.md: exists and kalfa did not write it/);
 });
 
-test('doctor counts the core Modules in, and says which names in the lists can go', async () => {
-	const folder = tempRepo({ 'planner/module.yaml': 'schema: 1\nkind: core\ndescription: d\nneeds:\n  - capability: task-list\n    without: the record only\n' });
+test('doctor names what each Module that is on loses on a harness, and a name in a list that is gone', async () => {
+	const folder = tempRepo({ 'planner/module.yaml': 'schema: 2\nsummary: d\nneeds:\n  - capability: task-list\n    without: the record only\n' });
 	const limited = { ...fakeAdapter, name: 'limited', capabilities: new Set(['context-injection'] as const) };
 	const doctor = doctorCommand(new Map([['limited', limited]]), () => [folder], () => checkout());
 	const root = gitRepo({ '.gitignore': '.kalfa/\n', 'kalfa.yaml': 'schema: 1\nmodules: [plans]\n' });
 	const out = factLines((await run(doctor, root, [], { HOME: tempDir() })).out);
-	assert.match(out, /\nModule names: modules: of kalfa\.yaml names plans, which is now planner; the core Module planner is always on, so the name can go\n/);
+	assert.match(out, /\nModule names: modules: of kalfa\.yaml names plans, which is now planner; write planner in its place\n/);
 	assert.match(out, /\n {4}planner without task-list: the record only\n/);
 	writeFileSync(join(root, 'kalfa.yaml'), 'schema: 1\nmodules: []\n');
 	const without = factLines((await run(doctor, root, [], { HOME: tempDir() })).out);
-	assert.doesNotMatch(without, /Module names:/);
-	assert.match(without, /planner without task-list/);
+	assert.doesNotMatch(without, /Module names:|planner without task-list/);
 });
 
 test("doctor shows what the machine Modules' steps would still change, and their entries for the agent's environment", async () => {
-	const home = tempRepo({ '.config/kalfa/config.yaml': 'schema: 1\nmodules: [guardrails]\n' });
-	const step = {
-		install: (context: { dryRun: boolean }) => [`hooks folder missing (dry run ${context.dryRun})`],
-		uninstall: () => [],
-		agentEnv: () => ({ GIT_CONFIG_COUNT: '1' }),
+	const home = tempRepo({ '.config/kalfa/config.yaml': 'schema: 2\nmodules: [guardrails]\n' });
+	const doctorWith = (install: string) => {
+		const dir = tempRepo({
+			'guardrails/module.yaml': 'schema: 2\nsummary: d\n',
+			'guardrails/module.mjs': `export default { machine: { install: ${install}, uninstall: () => [], agentEnv: () => ({ GIT_CONFIG_COUNT: '1' }) } };\n`,
+		});
+		return doctorCommand(adapters, () => [dir], () => checkout());
 	};
-	const doctor = doctorCommand(adapters, () => [modulesDir], () => checkout(), new Map([['guardrails', step]]));
-	const out = factLines((await run(doctor, tempDir(), [], { HOME: home })).out);
+	const said = async (doctor: ReturnType<typeof doctorCommand>) => factLines((await run(doctor, tempDir(), [], { HOME: home })).out);
+	const out = await said(doctorWith('({ dryRun }) => [`hooks folder missing (dry run ${dryRun})`]'));
 	assert.match(out, /machine steps: guardrails: hooks folder missing \(dry run true\)\n/);
 	assert.match(out, / {4}agent-env:GIT_CONFIG_COUNT: env\.GIT_CONFIG_COUNT = "1"; in the environment of the agent's commands/);
 	assert.equal(existsSync(join(home, '.claude')), false, 'doctor writes nothing');
 
-	const broken = { ...step, install: () => { throw new Error('git is gone'); } };
-	const failing = doctorCommand(adapters, () => [modulesDir], () => checkout(), new Map([['guardrails', broken]]));
-	assert.match(factLines((await run(failing, tempDir(), [], { HOME: home })).out), /machine steps: guardrails: problem: git is gone/);
-	assert.match(factLines((await run(doctorCommand(adapters, () => [modulesDir], () => checkout()), tempDir(), [], { HOME: home })).out), /machine steps: none/);
+	assert.match(await said(doctorWith("() => { throw new Error('git is gone'); }")), /machine steps: guardrails: problem: git is gone/);
+	assert.match(await said(doctorCommand(adapters, () => [modulesDir], () => checkout())), /machine steps: none/);
 });
 
 test('doctor names the skill references that no installed skill answers', async () => {
@@ -194,7 +190,7 @@ test('doctor leaves out the skill references that kalfa.yaml ignores, and counts
 });
 
 test('doctor lists the Module folders and flags a missing one and a Module in two', async () => {
-	const clash = tempRepo({ 'guardrails/module.yaml': 'schema: 1\ndescription: d\n' });
+	const clash = tempRepo({ 'guardrails/module.yaml': 'schema: 2\nsummary: d\n' });
 	const missing = join(tempDir(), 'gone');
 	const doctor = doctorCommand(adapters, () => [modulesDir, clash, missing], () => checkout());
 	const out = factLines((await run(doctor, tempDir(), [], { HOME: tempDir() })).out);
@@ -204,8 +200,8 @@ test('doctor lists the Module folders and flags a missing one and a Module in tw
 test('doctor names the Modules that the machine settings turn on', async () => {
 	const doctor = doctorCommand(adapters, () => [modulesDir], () => checkout());
 	const home = tempDir();
-	assert.match(factLines((await run(doctor, tempDir(), [], { HOME: home })).out), /machine settings: .*config\.yaml \(not found, defaults\); Modules: none; on by default: agents, memory, sync\n/);
+	assert.match(factLines((await run(doctor, tempDir(), [], { HOME: home })).out), /machine settings: .*config\.yaml \(not found, defaults\); Modules: none \(nobody chose yet: the ones that kalfa recommends\)\n/);
 	mkdirSync(join(home, '.config/kalfa'), { recursive: true });
-	writeFileSync(join(home, '.config/kalfa/config.yaml'), 'schema: 1\nmodules: [guardrails, meter]\n');
-	assert.match(factLines((await run(doctor, tempDir(), [], { HOME: home })).out), /machine settings: .*config\.yaml; Modules: guardrails, meter; on by default: agents, memory, sync\n/);
+	writeFileSync(join(home, '.config/kalfa/config.yaml'), 'schema: 2\nmodules: [guardrails, meter]\n');
+	assert.match(factLines((await run(doctor, tempDir(), [], { HOME: home })).out), /machine settings: .*config\.yaml; Modules: guardrails, meter\n/);
 });

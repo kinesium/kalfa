@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { sectionCommand, taskCommand } from '../src/cli/commands/task.ts';
+import { sectionCommand, taskCommand } from '../modules/planner/commands/task.ts';
 import { main } from '../src/cli/main.ts';
 import { continuePrompt, isContinueWord } from '../src/core/continue-word.ts';
 import { readLine, recentLines, writeLine } from '../src/core/line-of-work.ts';
@@ -18,8 +18,7 @@ import { taskStore } from '../src/core/task-store.ts';
 import { wakePath } from '../src/core/wake.ts';
 import { promptOfResult } from '../src/core/waiting-results.ts';
 import { coreModule } from '../src/modules/core.ts';
-import { plannerModule } from '../modules/planner/handlers.ts';
-import { fakeAdapter, registry } from './fakes.ts';
+import { fakeAdapter, machineWith, ownModule, raise, registry, sessionStart } from './fakes.ts';
 import { captureIo, gitRepo, tempDir } from './helpers.ts';
 import { oldPlace, putOldRecord, putRecord } from './task-fixtures.ts';
 
@@ -28,7 +27,7 @@ const env = { HOME: tempDir() };
 const inHarness = { ...env, KALFA_FAKE_HARNESS: '1' };
 
 const docs = { name: 'docs', handlers: { 'section.close': () => ({ context: 'docs saw it' }), 'task.close': () => ({ context: 'docs closes' }) } };
-const modules = registry(coreModule, plannerModule, docs);
+const modules = registry(coreModule, ownModule('planner'), docs);
 const adapters = new Map([['fake', fakeAdapter]]);
 const task = taskCommand(adapters, modules);
 const section = sectionCommand(adapters, modules);
@@ -50,7 +49,7 @@ async function openTask(on: NodeJS.ProcessEnv = env) {
 	const root = repo();
 	await task.run(['start', '--done-when', 'it works', 'Build the monitoring'], captureIo(root, on));
 	await section.run(['close', 'proven'], captureIo(root, on, '**Done:** x\n**Found:** the API answers.\n**Next:** render it.\n'));
-	const context = { project: { root, file: undefined }, settings: { schema: 1 as const, modules: [] }, env, capabilities: new Set<never>() };
+	const context = { project: { root, file: undefined }, machine: machineWith(), env, capabilities: new Set<never>() };
 	const base = { harness: 'fake', cwd: root, name: 'session.start' as const };
 	return { root, context, base };
 }
@@ -212,15 +211,15 @@ test('a Section for a Module that is off is refused through main, with exit 1', 
 
 test('the session report lists open Tasks on startup', async () => {
 	const { context, base } = await openTask();
-	const startup = await coreModule.handlers['session.start']!({ ...base, source: 'startup' }, context);
+	const startup = await sessionStart({ ...base, source: 'startup' }, context);
 	assert.match(startup?.context ?? '', /- feat-monitoring: Build the monitoring \(1 Section\(s\)\)\n  Done when: it works\n  Next: render it\./);
 	assert.equal(startup?.notice, 'kalfa: Task feat-monitoring open on this branch (after /clear, "continue" loads its Handoff)');
-	assert.equal(plannerModule.handlers['session.start']({ ...base, source: 'startup' }, context), undefined, 'outside a host session no wake');
+	assert.equal(await raise('planner', { ...base, source: 'startup' }, context), undefined, 'outside a host session no wake');
 });
 
 test('after /clear the Operator sees the brief, and the agent gets a pointer, not the Handoff', async () => {
 	const { context, base } = await openTask();
-	const clear = await coreModule.handlers['session.start']!({ ...base, source: 'clear', sessionId: 's1' }, context);
+	const clear = await sessionStart({ ...base, source: 'clear', sessionId: 's1' }, context);
 	assert.equal(
 		clear?.notice,
 		[
@@ -281,10 +280,10 @@ test("a worker's result that comes first after /clear leaves the wake for the Op
 for (const source of ['compact', 'fork'] as const) {
 	test(`after ${source} the Handoff loads at once, with no brief`, async () => {
 		const { context, base } = await openTask();
-		const result = await coreModule.handlers['session.start']!({ ...base, source }, context);
+		const result = await sessionStart({ ...base, source }, context);
 		assert.match(result?.context ?? '', /^Continue the Task[\s\S]*\nDone when: it works\n[\s\S]*Next: render it\.$/);
 		assert.equal(result?.notice, 'kalfa: Handoff of Task feat-monitoring loaded again');
-		assert.equal(plannerModule.handlers['session.start']({ ...base, source }, context), undefined, 'no wake: the Handoff is loaded already');
+		assert.equal(await raise('planner', { ...base, source }, context), undefined, 'no wake: the Handoff is loaded already');
 	});
 }
 
@@ -325,7 +324,7 @@ test('after /clear a host session goes on with its own line of work: a closed Ta
 	await task.run(['close'], captureIo(other, env, '**Done:** built.\n**Done when:** holds — it renders\n**Next:** Slice 2: the alerts.\n'));
 	// The session's folder is another repository, whose branch has no Task.
 	const here = repo();
-	const context = { project: { root: here, file: undefined }, settings: { schema: 1 as const, modules: [] }, env, capabilities: new Set<never>() };
+	const context = { project: { root: here, file: undefined }, machine: machineWith(), env, capabilities: new Set<never>() };
 	const start = await dispatch({ harness: 'fake', cwd: here, name: 'session.start', source: 'clear', sessionId: 's2' }, modules, context);
 	assert.match(start.notice.join('\n'), new RegExp(`^kalfa: Task feat-monitoring: Build the monitoring\\n[\\s\\S]*  Next: Slice 2: the alerts\\.\\n  Repository: ${other}\\nType "continue" to load its Handoff`));
 	assert.match(start.context.join('\n'), /^Task feat-monitoring is the line of work of this session, closed in \//);
@@ -338,7 +337,7 @@ test('"continue" in a host session with no line of its own lists the lines of th
 	const home = tempDir();
 	const env = booster('b3', home);
 	const { root } = await openTask({ HOME: home });
-	const context = { project: { root, file: undefined }, settings: { schema: 1 as const, modules: [] }, env, capabilities: new Set<never>() };
+	const context = { project: { root, file: undefined }, machine: machineWith(), env, capabilities: new Set<never>() };
 	const firstPrompt = async (sessionId: string) => {
 		const start = await dispatch({ harness: 'fake', cwd: root, name: 'session.start', source: 'startup', sessionId }, modules, context);
 		assert.deepEqual(start.notice.filter((n) => n.includes('continue"')).length, 1, 'only the open Tasks line names it');
@@ -372,7 +371,7 @@ async function agentRepo() {
 	/** The text a continue word brings after /clear in a session with the role `role`. */
 	const goOn = async (role: string | undefined, { id = 'b1', path = bin, on = ['agents'] } = {}) => {
 		const env = { ...booster(id, home), PATH: path, KALFA_AGENT_ROLE: role };
-		const context = { project: { root, file: undefined }, settings: { schema: 1 as const, modules: on, 'modules-off': on.length ? [] : ['agents'] }, env, capabilities: new Set<never>() };
+		const context = { project: { root, file: undefined }, machine: machineWith({ modules: ['planner', ...on] }), env, capabilities: new Set<never>() };
 		await dispatch({ harness: 'fake', cwd: root, name: 'session.start', source: 'clear', sessionId: 's1' }, modules, context);
 		return (await dispatch({ harness: 'fake', cwd: root, name: 'prompt.submit', prompt: 'continue', sessionId: 's1' }, modules, context)).context.join('\n');
 	};
@@ -419,10 +418,10 @@ test('before a compaction the summary is told what the Task needs: goal, finish 
 	const { root, context } = await openTask();
 	await section.run(['close', 'chose'], captureIo(root, env, '**Done:** y\n**Decisions:** Grafana, not Kibana.\n**Next:** wire the alerts.\n'));
 	const event = { harness: 'fake', cwd: root, name: 'compact.before' as const, trigger: 'auto' };
-	const focus = await plannerModule.handlers['compact.before'](event, context);
+	const focus = await raise('planner', event, context);
 	assert.match(focus?.context ?? '', /^This session works on kalfa Task feat-monitoring \(record: .*feat-monitoring\.md\)\. Keep these in the summary/);
 	assert.match(focus?.context ?? '', /\n- Goal: Build the monitoring\n- Done when: it works\n- Sections closed: proven; chose\n- Decisions:\n {2}chose:\n {4}Grafana, not Kibana\.\n- Next: wire the alerts\.\n/);
-	assert.equal(await plannerModule.handlers['compact.before']({ ...event, subagent: true }, context), undefined, "a subagent's compaction is its own");
+	assert.equal(await raise('planner', { ...event, subagent: true }, context), undefined, "a subagent's compaction is its own");
 });
 
 test('the compact focus keeps the newest Decisions when they do not all fit', () => {
@@ -453,7 +452,7 @@ test('the compact focus stays under its limit with texts of 5,000 characters, an
 
 test('after a compaction the summary is the Task\'s newest Checkpoint; only the newest few are kept', async () => {
 	const { root, context } = await openTask();
-	const after = (summary: string) => plannerModule.handlers['compact.after']({ harness: 'fake', cwd: root, name: 'compact.after', trigger: 'manual', summary, sessionId: 's1' }, context);
+	const after = (summary: string) => raise('planner', { harness: 'fake', cwd: root, name: 'compact.after', trigger: 'manual', summary, sessionId: 's1' }, context);
 	const result = await after('## 1. Primary request\nBuild it.');
 	assert.match(result?.notice ?? '', /^kalfa: checkpoint of Task feat-monitoring saved \(manual compaction\): .*\/checkpoints\/feat-monitoring\/\d{8}T\d{6}Z-manual\.md$/);
 	const last = lastCheckpoint(root, 'feat-monitoring', env);
@@ -470,17 +469,17 @@ test('after a compaction the summary is the Task\'s newest Checkpoint; only the 
 
 test('a compaction on a branch without an open Task does nothing', async () => {
 	const root = repo();
-	const context = { project: { root, file: undefined }, settings: { schema: 1 as const, modules: [] }, env, capabilities: new Set<never>() };
-	assert.equal(await plannerModule.handlers['compact.before']({ harness: 'fake', cwd: root, name: 'compact.before', trigger: 'auto' }, context), undefined);
-	assert.equal(await plannerModule.handlers['compact.after']({ harness: 'fake', cwd: root, name: 'compact.after', trigger: 'auto', summary: 's' }, context), undefined);
+	const context = { project: { root, file: undefined }, machine: machineWith(), env, capabilities: new Set<never>() };
+	assert.equal(await raise('planner', { harness: 'fake', cwd: root, name: 'compact.before', trigger: 'auto' }, context), undefined);
+	assert.equal(await raise('planner', { harness: 'fake', cwd: root, name: 'compact.after', trigger: 'auto', summary: 's' }, context), undefined);
 	assert.equal(existsSync(taskStore(root, env).checkpoints), false);
 });
 
 test('the session report puts the open Plans before the Tasks, and a broken glob is a notice', async () => {
 	const root = repo("schema: 1\nplans: ['docs/**/*.md', 'nowhere/*.md']\n");
 	await task.run(['start', '--done-when', 'it works', 'Build the monitoring', '--plan', 'docs/plan.md'], captureIo(root, env));
-	const context = { project: { root, file: { schema: 1 as const, modules: [], plans: ['docs/**/*.md', 'nowhere/*.md'], settings: {} } }, settings: { schema: 1 as const, modules: [] }, env, capabilities: new Set<never>() };
-	const result = await coreModule.handlers['session.start']!({ harness: 'fake', cwd: root, name: 'session.start', source: 'startup' }, context);
+	const context = { project: { root, file: { schema: 1 as const, modules: [], plans: ['docs/**/*.md', 'nowhere/*.md'], settings: {} } }, machine: machineWith(), env, capabilities: new Set<never>() };
+	const result = await sessionStart({ cwd: root, source: 'startup' }, context);
 	assert.match(
 		result?.context ?? '',
 		/^Open Plans in this repository \(kalfa planner plan list\):\n- Monitoring \(active, 1 of 2 steps done; docs\/plan\.md\)\n  Next: Render\n\nOpen Tasks/,
@@ -490,15 +489,15 @@ test('the session report puts the open Plans before the Tasks, and a broken glob
 
 test('a repository without Plans or Tasks gets no session report', async () => {
 	const root = repo();
-	const context = { project: { root, file: { schema: 1 as const, modules: [], plans: [], settings: {} } }, settings: { schema: 1 as const, modules: [] }, env, capabilities: new Set<never>() };
-	assert.equal(await coreModule.handlers['session.start']!({ harness: 'fake', cwd: root, name: 'session.start', source: 'startup' }, context), undefined);
+	const context = { project: { root, file: { schema: 1 as const, modules: [], plans: [], settings: {} } }, machine: machineWith(), env, capabilities: new Set<never>() };
+	assert.deepEqual(await sessionStart({ cwd: root, source: 'startup' }, context), {});
 });
 
 test('section close hands the handlers the session the harness names and --switch (or its older name --go-on); --keep and --wait still parse and change nothing', async () => {
 	const seen: unknown[] = [];
 	const spy = { name: 'docs', handlers: { 'section.close': (event: unknown) => void seen.push(event) } };
 	const withSession = new Map([['fake', { ...fakeAdapter, currentSession: (env: NodeJS.ProcessEnv) => env.FAKE_SESSION }]]);
-	const close = sectionCommand(withSession, registry(coreModule, plannerModule, spy));
+	const close = sectionCommand(withSession, registry(coreModule, ownModule('planner'), spy));
 	const root = repo();
 	await task.run(['start', '--done-when', 'it works', 'Build'], captureIo(root, inHarness));
 	const io = () => captureIo(root, { ...inHarness, FAKE_SESSION: 's9' }, '**Done:** x\n');

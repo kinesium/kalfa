@@ -4,8 +4,7 @@
 // left it. Each prompt is one line, since the session host types it, and begins
 // as every prompt of kalfa does (isAgentPrompt).
 import type { HostSession } from '../../src/core/host-session.ts';
-import { codeWords } from '../sync/code-words.ts';
-import type { Brought } from '../sync/bring-code.ts';
+import { type Brought, codeWords } from '../sync/api.ts';
 import type { AwayWork } from './continue-look.ts';
 import { ORCHESTRATOR_LINE } from './orchestrator.ts';
 import { kindLine } from './start.ts';

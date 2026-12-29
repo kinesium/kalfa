@@ -10,7 +10,7 @@ import { sessionLayers } from '../../src/core/memory/session-layers.ts';
 import { isClosed, NOTE_STATES } from '../../src/core/planner/note.ts';
 import { formOf, scanNotes } from '../../src/core/planner/note-files.ts';
 import { sessionPlaces } from '../../src/core/planner/note-places.ts';
-import { plural } from '../../src/modules/report-part.ts';
+import { plural } from '../../src/core/report.ts';
 import { scanDeferred } from './deferred.ts';
 
 /** What one form of the work has to say. */

@@ -14,6 +14,7 @@ import { readPlace } from '../src/core/task-store.ts';
 import { coreModule } from '../src/modules/core.ts';
 import { gitRepo, machineNamed } from './helpers.ts';
 import { putOldRecord, putRecord } from './task-fixtures.ts';
+import { machineWith, sessionStart } from './fakes.ts';
 
 // A zone east of UTC, so that near midnight the local day and the UTC day differ (CI runs in UTC).
 process.env.TZ = 'Europe/Skopje';
@@ -52,9 +53,9 @@ function oldRepo(committed: string): string {
 }
 
 const start = (root: string, source: SessionStartSource) =>
-	coreModule.handlers['session.start']!(
-		{ harness: 'fake', cwd: root, name: 'session.start', source },
-		{ project: { root, file: { schema: 1, modules: [], plans: [], settings: {} } }, settings: { schema: 1, modules: [] }, env, capabilities: new Set() },
+	sessionStart(
+		{ cwd: root, source },
+		{ project: { root, file: { schema: 1, modules: [], plans: [], settings: {} } }, machine: machineWith(), env, capabilities: new Set() },
 	);
 
 test('a day is the local date, not the UTC one', () => {

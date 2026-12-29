@@ -11,9 +11,8 @@ import { projectKey } from '../../src/core/memory/home.ts';
 import { withHomeLock } from '../../src/core/memory/home-lock.ts';
 import { missingBranches } from '../../src/core/task-branches.ts';
 import type { TaskRecord } from '../../src/core/task-record.ts';
-import { originLines } from '../../src/modules/parts.ts';
-import { codeElsewhere, codeThere } from '../sync/code-words.ts';
-import { didWords, heardWords, inUseWords, type Machines, machinesOf, type WorkSession } from '../sync/machines.ts';
+import { originLines } from '../planner/api.ts';
+import { codeElsewhere, codeThere, didWords, heardWords, inUseWords, type Machines, machinesOf, type WorkSession } from '../sync/api.ts';
 import type { NudgeSide } from './nudge.ts';
 import { isFromConversation, readThread, type Thread, writeThread } from './threads.ts';
 

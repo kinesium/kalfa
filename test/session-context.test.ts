@@ -7,16 +7,14 @@ import { claudeAdapter } from '../src/adapters/claude/adapter.ts';
 import { doctorCommand } from '../src/cli/commands/doctor.ts';
 import { hookCommand } from '../src/cli/commands/hook.ts';
 import { installCommand, uninstallCommand } from '../src/cli/commands/install.ts';
-import { sectionCommand, taskCommand } from '../src/cli/commands/task.ts';
+import { sectionCommand, taskCommand } from '../modules/planner/commands/task.ts';
 import { contextSizeLine, contextSizes, recordContextSize } from '../src/core/context-size.ts';
 import { personalLayer, projectKey, projectLayerOfKey } from '../src/core/memory/home.ts';
 import { memoryHome } from '../src/core/memory/homes.ts';
 import { formatPath, HOME_FORMAT, NOTES_FORMAT } from '../src/core/memory/home-format.ts';
 import { DEFAULT_SETTINGS } from '../src/core/settings.ts';
 import { coreModule } from '../src/modules/core.ts';
-import { plannerModule } from '../modules/planner/handlers.ts';
-import { modules } from '../src/modules/index.ts';
-import { fakeAdapter, registry } from './fakes.ts';
+import { fakeAdapter, kalfaModules, ownModule, registry, sessionStart, withModules } from './fakes.ts';
 import { captureIo, factLines, gitRepo, legacyRecord, seedRecord, tempDir, tempRepo } from './helpers.ts';
 import { setWritten } from './task-fixtures.ts';
 
@@ -48,9 +46,10 @@ const personalRule = (env: NodeJS.ProcessEnv, summary: string) => legacyRecord(p
 const projectRule = (env: NodeJS.ProcessEnv, repo: string) => legacyRecord(projectLayerOfKey(memoryHome(env), projectKey(repo)), 'a-project-rule', { type: 'rule', summary: 'A project rule.' });
 
 const start = (repo: string, env: NodeJS.ProcessEnv, capabilities: string[], contextCap?: number) =>
-	coreModule.handlers['session.start']!(
-		{ name: 'session.start', source: 'startup', harness: 'claude', cwd: repo },
-		{ project: { root: repo, file: undefined }, settings: DEFAULT_SETTINGS, env, capabilities: new Set(capabilities), contextCap } as never,
+	sessionStart(
+		{ source: 'startup', cwd: repo },
+		{ project: { root: repo, file: undefined }, machine: DEFAULT_SETTINGS, env, capabilities: new Set(capabilities) as never, contextCap },
+		withModules('memory'),
 	);
 
 test('install writes no instruction file; install removes the retired one that install.yaml records and keeps the Operator\'s files', async () => {
@@ -106,7 +105,7 @@ test('the session start and kalfa setup doctor name a conflict that stops each w
 	const home = memoryHome(env);
 	const doctor = async () => {
 		const io = captureIo(repo, env);
-		await doctorCommand(adapters, () => [], () => pkg, new Map(), () => undefined).run([], io);
+		await doctorCommand(adapters, () => [], () => pkg, undefined, () => undefined).run([], io);
 		return factLines(io.stdout.join('\n'));
 	};
 	assert.match(await doctor(), /^Memory home: .*memory \(none yet; the first write makes it\)$/m);
@@ -145,7 +144,8 @@ test('a personal Root Hub leaves the Personal index lines out of the report', as
 	seedRecord(personalLayer(memoryHome(env)), 'never-push-to-main', { type: 'fact', summary: 'Never push to main.' });
 	assert.match((await start(repo, env, ['instruction-file']))!.context!, /Never push to main\./);
 	seedRecord(personalLayer(memoryHome(env)), 'root', { type: 'hub', summary: 'The map of the Personal layer.' });
-	assert.equal((await start(repo, env, ['instruction-file']))?.context, undefined, 'the Core loads no Personal index line; the memory Module loads the Root Hub');
+	const { context } = await start(repo, env, ['instruction-file']);
+	assert.match(context!, /^Root Hub of the Personal layer;[^]*\nThe map of the Personal layer\.$/, 'the Root Hub alone');
 });
 
 test('under a cap the report keeps room for each Root Hub, also the Personal one, and the other layer still loads its index lines', async () => {
@@ -163,11 +163,12 @@ test('under a cap the report keeps room for each Root Hub, also the Personal one
 	const after = await start(repo, env, ['instruction-file'], cap);
 	assert.match(after!.context!, /Project layer \(github\.com\/someone\/project\)\nIndex/, 'a layer without a Root Hub still loads its index lines');
 	assert.match(after!.context!, /Stored: [45] more active records/, 'the Personal Root Hub takes 1,500 characters of the room');
-	assert.ok(after!.context!.length <= cap - 2500 - 1500, `${after!.context!.length} characters`);
+	const report = after.context!.split('\n\n').filter((part) => !part.startsWith('Root Hub')).join('\n\n');
+	assert.ok(report.length <= cap - 2500 - 1500, `${report.length} characters`);
 
 	seedRecord(layer, 'root', { type: 'hub', summary: 'The map of the project.' });
 	const both = await start(repo, env, ['instruction-file'], cap);
-	assert.equal(both?.context, undefined, 'with two Root Hubs the Core loads no index lines');
+	assert.doesNotMatch(both.context!, /Index|Fact number/, 'with two Root Hubs no index lines load');
 });
 
 test('the hook records the session start size; doctor reads it against the cap', () => {
@@ -203,15 +204,15 @@ test('a session start with goals, finish lines and Next steps of 5,000 character
 	const harnesses = new Map([['claude', claudeAdapter]]);
 	writeFileSync(join(env.HOME, '.config/kalfa/config.yaml'), 'schema: 1\nmodules: [memory]\n');
 	const long = (what: string) => `${what} ${'of a long text '.repeat(400)}`.slice(0, 4995) + ' END.';
-	const task = taskCommand(harnesses, modules);
-	const section = sectionCommand(harnesses, modules);
+	const task = taskCommand(harnesses, kalfaModules);
+	const section = sectionCommand(harnesses, kalfaModules);
 	for (const id of ['feat-own', 'other-1', 'other-2', 'other-3', 'other-4']) {
 		await task.run(['start', '--task', id, '--done-when', long(`finish ${id}`), long(`goal ${id}`)], captureIo(repo, env));
 		await section.run(['close', 'first', '--task', id], captureIo(repo, env, `**Done:** d\n**Decisions:** c\n**Next:** ${long(`next ${id}`)}\n`));
 	}
 	const startOf = async (source: string) => {
 		const io = captureIo(repo, env, JSON.stringify({ session_id: 's1', cwd: repo, hook_event_name: 'SessionStart', source }));
-		assert.equal(await hookCommand(harnesses, modules).run(['claude', 'session.start'], io), 0);
+		assert.equal(await hookCommand(harnesses, kalfaModules).run(['claude', 'session.start'], io), 0);
 		const out = JSON.parse(io.stdout.join('')) as { systemMessage: string; hookSpecificOutput: { additionalContext: string } };
 		return { context: out.hookSpecificOutput.additionalContext, notice: out.systemMessage };
 	};
@@ -241,19 +242,19 @@ test('the session report shows the branch Task in full and only the three most r
 	const root = gitRepo({ 'kalfa.yaml': 'schema: 1\n', '.gitignore': '.kalfa/\n' });
 	execFileSync('git', ['-C', root, 'checkout', '-q', '-b', 'feat/own']);
 	const env = { HOME: tempDir() };
-	const task = taskCommand(new Map([['fake', fakeAdapter]]), registry(coreModule, plannerModule));
+	const task = taskCommand(new Map([['fake', fakeAdapter]]), registry(coreModule, ownModule('planner')));
 	await task.run(['start', '--done-when', 'it works', 'Own work'], captureIo(root, env));
 	for (const n of [1, 2, 3, 4, 5]) {
 		await task.run(['start', '--task', `other-${n}`, '--done-when', `x${n}`, `Other work ${n}`], captureIo(root, env));
 		const then = new Date(Date.now() - (10 - n) * 60_000);
 		setWritten(root, `other-${n}`, env, then);
 	}
-	const report = await coreModule.handlers['session.start']!(
-		{ name: 'session.start', source: 'startup', harness: 'fake', cwd: root },
-		{ project: { root, file: { schema: 1, modules: [], plans: [], settings: {} } }, settings: DEFAULT_SETTINGS, env, capabilities: new Set() } as never,
+	const report = await sessionStart(
+		{ source: 'startup', cwd: root },
+		{ project: { root, file: { schema: 1, modules: [], plans: [], settings: {} } }, machine: DEFAULT_SETTINGS, env, capabilities: new Set() } as never,
 	);
-	const context = report!.context!;
+	const context = report.context!;
 	assert.match(context, /- feat-own: Own work \(0 Section\(s\)\)\n {2}Done when: it works\n- other-5: Other work 5\n- other-4: Other work 4\n- other-3: Other work 3\n- … and 2 more open \(kalfa planner task list\)/);
 	assert.doesNotMatch(context, /Done when: x/);
-	assert.match(report!.notice!, /5 other open Tasks/);
+	assert.match(report.notice!, /5 other open Tasks/);
 });

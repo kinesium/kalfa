@@ -6,16 +6,14 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { test } from 'node:test';
-import { sectionCommand, taskCommand } from '../src/cli/commands/task.ts';
+import { sectionCommand, taskCommand } from '../modules/planner/commands/task.ts';
 import { dispatch } from '../src/core/dispatcher.ts';
 import type { SessionStartSource } from '../src/core/events.ts';
 import { personalLayer, projectLayerOfKey } from '../src/core/memory/home.ts';
 import { memoryHome } from '../src/core/memory/homes.ts';
-import type { ModuleDefinition } from '../src/core/modules.ts';
 import { loadProject } from '../src/core/project.ts';
 import { loadSettings } from '../src/core/settings.ts';
-import { modules } from '../src/modules/index.ts';
-import { fakeAdapter } from './fakes.ts';
+import { fakeAdapter, kalfaModules } from './fakes.ts';
 import { captureIo, gitRepo, legacyRecord, seedRecord, tempRepo } from './helpers.ts';
 import { setWritten } from './task-fixtures.ts';
 
@@ -38,10 +36,10 @@ async function world() {
 	legacyRecord(personalLayer(memoryHome(env)), 'tide', { type: 'rule', summary: 'Look at the tide first.' });
 	seedRecord(project, 'depth', { type: 'fact', summary: 'The harbour is nine metres deep.' });
 	const run = async (command: ReturnType<typeof taskCommand>, args: string[], stdin = '') => assert.equal(await command.run(args, captureIo(root, env, stdin)), 0);
-	const task = taskCommand(adapters, modules);
+	const task = taskCommand(adapters, kalfaModules);
 	for (const id of ['buoys', 'cranes', 'ferries', 'nets']) await run(task, ['start', '--task', id, '--done-when', 'it floats', `Paint the ${id} in the colours of the coast`]);
 	await run(task, ['start', '--done-when', 'a ship docks', 'Build the harbour']);
-	await run(sectionCommand(adapters, modules), ['close', 'the wall'], '**Done:** built.\n**Decisions:** stone, not wood.\n**Next:** the gate.\n');
+	await run(sectionCommand(adapters, kalfaModules), ['close', 'the wall'], '**Done:** built.\n**Decisions:** stone, not wood.\n**Next:** the gate.\n');
 	const written = (daysAgo: number) => ['nets', 'ferries', 'cranes', 'buoys', 'feat-harbour'].forEach((id, n) => setWritten(root, id, env, new Date(Date.now() - daysAgo * DAY - n * 1000)));
 	written(0);
 	return { root, home, env, written };
@@ -50,8 +48,8 @@ async function world() {
 type World = Awaited<ReturnType<typeof world>>;
 
 async function report({ root, home, env }: World, source: SessionStartSource, contextCap?: number): Promise<string> {
-	const context = { project: loadProject(root), settings: loadSettings(env), env, capabilities: fakeAdapter.capabilities, contextCap };
-	const result = await dispatch({ harness: 'fake', cwd: root, name: 'session.start', source, sessionId: 's' }, modules as ReadonlyMap<string, ModuleDefinition>, context);
+	const context = { project: loadProject(root), machine: loadSettings(env), env, capabilities: fakeAdapter.capabilities, contextCap };
+	const result = await dispatch({ harness: 'fake', cwd: root, name: 'session.start', source, sessionId: 's' }, kalfaModules, context);
 	if (contextCap) assert.ok(result.context.join('\n\n').length <= contextCap, 'under the cap');
 	return `${[...result.context, '== the Operator sees', ...result.notice].join('\n\n')}\n`
 		.replaceAll(root, '<repo>')

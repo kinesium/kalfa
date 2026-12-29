@@ -34,7 +34,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { continuePrompt } from '../../src/core/continue-word.ts';
 import { hostSessionSchema, hostTag } from '../../src/core/host-session.ts';
-import { errorText } from '../herdr/launcher.ts';
+import { errorText } from '../herdr/api.ts';
 import { CLAIM_MS, holdsClaim, releaseClaim } from './claim.ts';
 import type { HostDriver, HostName } from './host.ts';
 import { readState, writeState } from './state.ts';

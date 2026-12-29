@@ -2,12 +2,11 @@
 // that the session goes on with after /clear, /compact or a fork. After /clear
 // the Operator sees the brief of that Task, and its Handoff waits for a continue
 // word (continue.ts). After some days with no activity in the repository, a new
-// session starts with the Recap instead of the list of open Tasks. The Core
-// puts these parts into its report (src/modules/core.ts): it alone knows the
-// room that they leave for the memory, and what the sync brought.
+// session starts with the Recap instead of the list of open Tasks.
+import { markActiveDay } from '../../src/core/active-days.ts';
 import type { ContextPart } from '../../src/core/context-fit.ts';
 import { taskRoleOf } from '../../src/core/agents.ts';
-import type { CoreEvent, SessionStartSource } from '../../src/core/events.ts';
+import type { SessionStartSource } from '../../src/core/events.ts';
 import type { SyncView } from '../../src/core/home-sync.ts';
 import { hasNamedTask, heldElsewhere, isOrchestrator, ownTaskId } from '../../src/core/own-task.ts';
 import { findPlans, isOpenPlan, planSummary } from '../../src/core/plans.ts';
@@ -18,11 +17,10 @@ import { recapAfterDays, type Settings } from '../../src/core/settings.ts';
 import { missingBranches } from '../../src/core/task-branches.ts';
 import { briefView, LISTED_MAX, taskInShort, type TaskRecord } from '../../src/core/task-record.ts';
 import { lastWrite, scanRecords } from '../../src/core/task-store.ts';
-import { GO_ON_HERE, heldWords } from '../../src/modules/parts.ts';
-import { givingEnd, givingList, plural, type ReportPart } from '../../src/modules/report-part.ts';
+import { GO_ON_HERE, heldWords } from './parts.ts';
+import { givingEnd, givingList, plural, type ReportContext, type ReportPart, type SessionStart } from '../../src/core/report.ts';
+import { isConversation } from '../../src/core/session-env.ts';
 import { type Continuation, continuation, handoffContext } from './continue.ts';
-
-type SessionStart = Extract<CoreEvent, { name: 'session.start' }>;
 
 function planReport(project: Project): ReportPart {
 	const globs = project.file?.plans ?? [];
@@ -128,14 +126,12 @@ function recapReport(project: Project, settings: Settings, event: SessionStart, 
 	};
 }
 
-/** What a session start says of the work: the Recap leads the whole report, the other parts end it. */
-export interface WorkReport {
-	recap?: ReportPart;
-	parts: ReportPart[];
-}
-
-/** The work of the repository `project`; `code` is the unfinished code of the other machines. */
-export function workReport(project: Project, settings: Settings, event: SessionStart, env: NodeJS.ProcessEnv, code: SyncView['code']): WorkReport {
-	const recap = recapReport(project, settings, event, env);
-	return recap ? { recap, parts: [planReport(project)] } : { parts: [planReport(project), taskReport(project, event, env, code)] };
+/** What a session start says of the work in its repository: after days away the Recap, in the place of the open Tasks. */
+export function workParts(event: SessionStart, { project, machine, env, arrived }: ReportContext): ReportPart[] {
+	if (!project) return [];
+	// Every session start is an Active day, whatever started it (a /clear on a new day too).
+	markActiveDay(project.root, env);
+	if (isConversation(env)) return [];
+	const recap = recapReport(project, machine, event, env);
+	return [{ at: 'plans', ...planReport(project) }, recap ? { at: 'recap', ...recap } : { at: 'tasks', ...taskReport(project, event, env, arrived?.view.code) }];
 }

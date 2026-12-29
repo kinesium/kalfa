@@ -64,13 +64,14 @@ export interface UserFiles {
 	/**
 	 * The status line wrapped in `tap` (the Adapter's status-tap), which hands
 	 * the input on to the Operator's own command; `undefined` unwraps it. Throws
-	 * a KalfaError when the Operator's command cannot be wrapped.
+	 * a KalfaError when the Operator's command cannot be wrapped. The tap saves
+	 * the usage limits, so it is there for the Modules that read them.
 	 */
 	statusLine?(data: Record<string, unknown>, tap: string | undefined): Record<string, unknown>;
 	approvals: ApprovalLayout;
 	/** The programs the Adapter's shell scripts run that a machine can lack, and what happens without each. */
 	programs?: readonly ScriptProgram[];
-	/** The settings `kalfa setup install` sets to kalfa's value; `uninstall` puts back the value each had. */
+	/** The settings `kalfa setup install` sets to kalfa's value for a Module; `uninstall` puts back the value each had. */
 	owned?: readonly OwnedSetting[];
 	/**
 	 * The keys to the map of environment variables the harness sets for the
@@ -133,6 +134,8 @@ export interface ScriptProgram {
 export interface OwnedSetting {
 	/** Its name in `install.yaml` and in the report, e.g. `native-memory`. */
 	name: string;
+	/** The Module that needs it: kalfa sets it only where that one is on for the machine. */
+	module: string;
 	/** The keys to it in the settings file, e.g. `['env', 'SOME_VARIABLE']`. */
 	path: readonly string[];
 	value: unknown;

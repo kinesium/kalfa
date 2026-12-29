@@ -5,7 +5,6 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { agentsModule } from '../modules/agents/handlers.ts';
 import { isAgentPrompt } from '../src/core/agent-host.ts';
 import { continuePrompt } from '../src/core/continue-word.ts';
 import { writeMachineEventTable } from '../src/core/fast-path.ts';
@@ -13,6 +12,7 @@ import { UNTYPED_PROMPT } from '../src/core/typed-prompt.ts';
 import { leaveResult, promptOfResult } from '../src/core/waiting-results.ts';
 import { pathOf, tempDir, tempRepo } from './helpers.ts';
 import { shimIn } from './shim-fixtures.ts';
+import { ownModule } from './fakes.ts';
 
 const bin = tempDir();
 const shim = shimIn(bin, ['session.start']);
@@ -170,7 +170,7 @@ test('a prompt starts Node while a result waits for its booster session, or for 
 
 test('a prompt that names a result starts Node also when the result is gone, so the late one can be stopped; no other prompt does', () => {
 	const dirs = machineSettings();
-	writeMachineEventTable(dirs, [agentsModule]);
+	writeMachineEventTable(dirs, [ownModule('agents')]);
 	const root = tempRepo();
 	const runs = (prompt: string) =>
 		execFileSync('bash', [shim, 'fake', 'prompt.submit'], { cwd: root, input: JSON.stringify({ session_id: 's', prompt }), env: { ...env, ...dirs, BOOSTER_SESSION_ID: 's1' } }).toString() !== '';

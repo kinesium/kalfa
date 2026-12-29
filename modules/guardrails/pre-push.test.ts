@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { captureIo, gitRepo, tempDir } from '../../test/helpers.ts';
-import { guardrailsCommand } from './command.ts';
+import { prePush } from './command.ts';
 import { protectedRefs } from './pre-push.ts';
+import { branchOf } from '../../test/fakes.ts';
 
 const ZERO = '0'.repeat(40);
 const ref = (local: string, remote: string, object = 'a'.repeat(40)) => `${local} ${object} ${remote} ${'b'.repeat(40)}`;
@@ -23,7 +24,7 @@ test('kalfa guardrails pre-push reads the protected branches from kalfa.yaml, el
 	const plain = gitRepo();
 	const run = async (cwd: string, stdin: string, args = ['pre-push', 'origin', 'git@x:y.git']) => {
 		const io = captureIo(cwd, env, stdin);
-		return { status: await guardrailsCommand().run(args, io), err: io.stderr.join('') };
+		return { status: await branchOf([prePush]).run(args, io), err: io.stderr.join('') };
 	};
 
 	const main = await run(plain, ref('refs/heads/main', 'refs/heads/main'));

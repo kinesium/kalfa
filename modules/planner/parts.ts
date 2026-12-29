@@ -5,19 +5,19 @@
 // reason, and the others still show. A thread is the agents Module's record,
 // so this stands here and not in the Core.
 import { existsSync } from 'node:fs';
-import { agentHostOf, type HostOf } from '../core/agent-host.ts';
-import type { ContextPart } from '../core/context-fit.ts';
-import { KalfaError } from '../core/errors.ts';
-import { hasCommit } from '../core/git.ts';
-import { thisMachine } from '../core/machine-name.ts';
-import { projectKey, projectLayerOfKey } from '../core/memory/home.ts';
-import { homeOfKey, placeOf } from '../core/memory/homes.ts';
-import { oneLine } from '../core/one-line.ts';
-import { heldElsewhere } from '../core/own-task.ts';
-import { handoffView, nextLine, notPushed, type TaskRecord, type Verdict, verdictOf, type WorkPart } from '../core/task-record.ts';
-import { taskShortId } from '../core/short-id.ts';
-import { readRecord, readRecordOf, taskProject } from '../core/task-store.ts';
-import { readThread } from '../../modules/agents/threads.ts';
+import { agentHostOf, type HostOf } from '../../src/core/agent-host.ts';
+import type { ContextPart } from '../../src/core/context-fit.ts';
+import { KalfaError } from '../../src/core/errors.ts';
+import { hasCommit } from '../../src/core/git.ts';
+import { thisMachine } from '../../src/core/machine-name.ts';
+import { projectKey, projectLayerOfKey } from '../../src/core/memory/home.ts';
+import { homeOfKey, placeOf } from '../../src/core/memory/homes.ts';
+import { oneLine } from '../../src/core/one-line.ts';
+import { heldElsewhere } from '../../src/core/own-task.ts';
+import { handoffView, nextLine, notPushed, type TaskRecord, type Verdict, verdictOf, type WorkPart } from '../../src/core/task-record.ts';
+import { taskShortId } from '../../src/core/short-id.ts';
+import { readRecord, readRecordOf, taskProject } from '../../src/core/task-store.ts';
+import { readThread } from '../agents/api.ts';
 
 /** The most characters of a part's title, its Next and the reason it cannot be read. */
 const TITLE_MAX = 160;

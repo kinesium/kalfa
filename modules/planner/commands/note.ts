@@ -3,21 +3,22 @@
 // and what is printed. An agent's shell refuses --operator (the planner Module);
 // without it the store refuses what is the Operator's alone.
 import { resolve } from 'node:path';
-import { KalfaError } from '../../core/errors.ts';
-import { thisMachine } from '../../core/machine-name.ts';
-import { isShared, type Place, placeOfProject } from '../../core/memory/homes.ts';
-import { isClosed, nameOfNote, newNoteId, type Note, NOTE_STATES, type NoteState } from '../../core/planner/note.ts';
-import { checkChange, type NoteChange, type NoteSet, parseChanges } from '../../core/planner/note-changes.ts';
-import { formOf, type Kept, type NoteScan, scanNotes } from '../../core/planner/note-files.ts';
-import { everyPlace, folderPlace, NOTE_LAYERS, type NotePlace, sessionPlaces } from '../../core/planner/note-places.ts';
-import { applyChanges, type ChangeRun, type Conflict, type Outcome } from '../../core/planner/note-store.ts';
-import { loadProject } from '../../core/project.ts';
-import { isConversation } from '../../core/session-env.ts';
-import { WORK_KINDS } from '../../core/work-kind.ts';
-import { choiceOf, type Command, commandGroup, parseCommandArgs, UsageError } from '../command.ts';
-import type { Io } from '../io.ts';
-import { JSON_SCHEMA, jsonOption, noteConflictJson, noteFolderJson, noteJson, printJson, topicJson } from '../json.ts';
-import { layerFor } from '../layers.ts';
+import { KalfaError } from '../../../src/core/errors.ts';
+import { thisMachine } from '../../../src/core/machine-name.ts';
+import { isShared, type Place, placeOfProject } from '../../../src/core/memory/homes.ts';
+import { isClosed, nameOfNote, newNoteId, type Note, NOTE_STATES, type NoteState } from '../../../src/core/planner/note.ts';
+import { checkChange, type NoteChange, type NoteSet, parseChanges } from '../../../src/core/planner/note-changes.ts';
+import { formOf, type Kept, type NoteScan, scanNotes } from '../../../src/core/planner/note-files.ts';
+import { everyPlace, folderPlace, NOTE_LAYERS, type NotePlace, sessionPlaces } from '../../../src/core/planner/note-places.ts';
+import { applyChanges, type ChangeRun, type Conflict, type Outcome } from '../../../src/core/planner/note-store.ts';
+import { loadProject } from '../../../src/core/project.ts';
+import { isConversation } from '../../../src/core/session-env.ts';
+import { WORK_KINDS } from '../../../src/core/work-kind.ts';
+import { choiceOf, type Command, commandGroup, parseCommandArgs, UsageError } from '../../../src/cli/command.ts';
+import type { Io } from '../../../src/cli/io.ts';
+import { JSON_SCHEMA, jsonOption, printJson } from '../../../src/cli/json.ts';
+import { noteConflictJson, noteFolderJson, noteJson, topicJson } from '../json.ts';
+import { layerFor } from '../../../src/cli/layers.ts';
 import { migrateCommand } from './note-migrate.ts';
 
 /** A change was made on an old state, so nothing was written. */

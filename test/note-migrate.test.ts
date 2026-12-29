@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { deferCommand } from '../modules/planner/command.ts';
+import { deferCommand } from '../modules/planner/commands/defer.ts';
 import { commitHome } from '../src/core/memory/home.ts';
 import { formatFile, formatPath, homeFormat } from '../src/core/memory/home-format.ts';
 import { KNOWN_MACHINES } from '../src/core/memory/home-raise.ts';

@@ -1,10 +1,10 @@
 // `kalfa planner recap`: where the work of this repository stood, from the Plans, the
 // Task Records, the Checkpoints and git. `/where-was-i` reads it; a session
 // start after some idle days shows it unasked.
-import { hasNamedTask, ownTaskId } from '../../core/own-task.ts';
-import { recapView } from '../../core/recap.ts';
-import { type Command, parseCommandArgs } from '../command.ts';
-import { requireProject } from '../project.ts';
+import { hasNamedTask, ownTaskId } from '../../../src/core/own-task.ts';
+import { recapView } from '../../../src/core/recap.ts';
+import { type Command, parseCommandArgs } from '../../../src/cli/command.ts';
+import { requireProject } from '../../../src/cli/project.ts';
 
 export const recapCommand: Command = {
 	name: 'recap',

@@ -7,9 +7,10 @@
 // for that Task (see space.ts); `kalfa herdr space new` asks for the same values in
 // a form (see space-form.ts).
 import type { Adapter } from '../../src/adapters/adapter.ts';
-import { type Command, type CommandGroup, commandGroup, type ModuleCommands, parseCommandArgs, UsageError } from '../../src/cli/command.ts';
+import { type Command, type CommandGroup, commandGroup, parseCommandArgs, UsageError } from '../../src/cli/command.ts';
 import type { Io } from '../../src/cli/io.ts';
-import { openRecord, taskId } from '../../src/cli/commands/task.ts';
+import type { ModuleBranch } from '../../src/cli/module-commands.ts';
+import { openRecord, taskId } from '../planner/api.ts';
 import { printList, printText, say } from '../../src/cli/output.ts';
 import { requireProject } from '../../src/cli/project.ts';
 import { KalfaError } from '../../src/core/errors.ts';
@@ -48,10 +49,9 @@ function harness(adapters: ReadonlyMap<string, Adapter>, env: NodeJS.ProcessEnv,
 	return found;
 }
 
-/** The branch of the herdr Module. */
-export function herdrCommand(adapters: ReadonlyMap<string, Adapter>, deps: HerdrCommandDeps = {}): ModuleCommands {
-	return commandGroup({ name: 'herdr', summary: 'Agent sessions and workspaces in Herdr', commands: [boardCommand(adapters), spaceCommand(adapters), continueCommand(adapters, deps)] });
-}
+export const herdrBranch = (adapters: ReadonlyMap<string, Adapter>, deps: HerdrCommandDeps = {}): ModuleBranch => ({
+	commands: [boardCommand(adapters), spaceCommand(adapters), continueCommand(adapters, deps)],
+});
 
 function continueCommand(adapters: ReadonlyMap<string, Adapter>, deps: HerdrCommandDeps): Command {
 	return {

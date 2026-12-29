@@ -7,12 +7,14 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { commands } from '../src/cli/main.ts';
+import { commandTree } from '../src/cli/main.ts';
 import { entriesOf } from '../src/cli/tree.ts';
 import { commitHome } from '../src/core/memory/home.ts';
 import { formatPath, HOME_FORMAT } from '../src/core/memory/home-format.ts';
 import { taskShortId } from '../src/core/short-id.ts';
 import { as, COMMON, filled, git, LOCAL, NOTE_WORD, SHARED, stateOf, threadOf } from './homes-fixtures.ts';
+
+const commands = await commandTree();
 
 type World = Awaited<ReturnType<typeof filled>>;
 

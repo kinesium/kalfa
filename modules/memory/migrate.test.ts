@@ -5,8 +5,9 @@ import { test } from 'node:test';
 import { taskStore } from '../../src/core/task-store.ts';
 import { captureIo } from '../../test/helpers.ts';
 import { homeLog, KEY, PLACES, type Place, setup } from '../../test/short-term-fixtures.ts';
-import { memoryCommand } from './command.ts';
+import { memoryBranch } from './command.ts';
 import { migrate, migrationPlan } from './migrate.ts';
+import { branchOf } from '../../test/fakes.ts';
 
 // A zone east of UTC, as in the Active days tests: the days are local ones.
 process.env.TZ = 'Europe/Skopje';
@@ -103,7 +104,7 @@ for (const place of PLACES) {
 
 const run = async (root: string, env: NodeJS.ProcessEnv, ...args: string[]) => {
 	const io = captureIo(root, env);
-	const code = await memoryCommand().run(['migrate', ...args], io);
+	const code = await branchOf(memoryBranch).run(['migrate', ...args], io);
 	return { code, out: io.stdout.join('\n') };
 };
 

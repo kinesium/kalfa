@@ -4,9 +4,11 @@
 // others by the old ones.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { commands } from '../src/cli/main.ts';
+import { commandTree } from '../src/cli/main.ts';
 import { entriesOf, find, onceAlone } from '../src/cli/tree.ts';
 import { as, filled, LOCAL, threadOf } from './homes-fixtures.ts';
+
+const commands = await commandTree();
 
 type World = Awaited<ReturnType<typeof filled>>;
 

@@ -373,7 +373,7 @@ test('a repository that got another origin has its records moved to the layer of
 test('doctor names the repositories that are not migrated and the stray files; a project that is not migrated is not shared', async () => {
 	const on = world();
 	const { root, env } = on;
-	const doctor = doctorCommand(adapters, moduleDirs, () => root, new Map(), () => [{ name: 'app', dir: root }, { name: 'lib', dir: on.lib }]);
+	const doctor = doctorCommand(adapters, moduleDirs, () => root, undefined, () => [{ name: 'app', dir: root }, { name: 'lib', dir: on.lib }]);
 	const report = async () => {
 		const io = captureIo(root, env);
 		assert.equal(await doctor.run([], io), 0);

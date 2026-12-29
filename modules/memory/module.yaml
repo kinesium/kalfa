@@ -1,9 +1,71 @@
-schema: 1
-description: Long-term memory. kalfa memory writes, shows and lists the Memory records (add, supersede, confirm, close, show with the linked records, list); keyword search over the Memory records, the Task Records, the project's documentation and the old archives; each layer's Root Hub at session start, with the closed Task Records that missed their Cleanup and the open Tasks with no write for idle-task-days Active days, and recall on the first prompt of a session with the prompt and the branch's Task; at Task close the steps of the Cleanup, which takes the findings of the Remember parts into Long-term memory, with those of a few missed Cleanups, and the move of each reconciled Task Record outside the Short-term window, with its Checkpoints, to the archive in the Memory home; a lint that reports stale, broken and duplicate records and a Root Hub over its limit; kalfa memory migrate, once per repository, marks the closed Task Records from before the Cleanup reconciled and moves those outside the window to the archive. The Core keeps the Memory home and the record format.
+schema: 2
+title: Memory
+summary: What was learned and decided, found when it matters
+about: >
+  Memory records are small linked notes: a fact, a decision, an open item or a Hub that maps a subject.
+  A session starts with the map of its layers, and its first prompt brings the records that fit it.
+  At the close of a Task the agent takes what it found into them, and a lint names what is stale, broken or there twice.
+recommended: true
+why: What one session finds out, the next one does not have to find out again.
+uses: [planner]
 needs:
   - capability: context-injection
     without: no Root Hub, no recall on the first prompt and no Cleanup steps at Task close; kalfa memory still works on demand
-commands:
+events:
+  session.start:
+  prompt.submit:
+    # The first prompt's recall comes on a wake; recall on each prompt and the
+    # shadow log need every prompt that has words to search.
+    on-wake: { or-with: [recall-on-prompt, shadow-log] }
+    # A prompt of at least three words, with no slash first (promptWords in
+    # handlers.ts). In the raw payload a newline, a tab or a return is an escape,
+    # and `\\` and `\"` are one character each. It matches every prompt that has
+    # words to search; one that it matches in vain only starts kalfa.
+    matches: '"prompt"[[:space:]]*:[[:space:]]*"( |\\[tnr])*([^"\\ /]|\\[^tnr])(\\.|[^"\\])*( |\\[tnr])([^"\\ ]|\\[^tnr])(\\.|[^"\\])*( |\\[tnr])([^"\\ ]|\\[^tnr])'
+  task.close:
+settings:
+  recall-on-prompt:
+    description: Search with each prompt too, not only with the first one of a session (a trial)
+    type: boolean
+    default: false
+  shadow-log:
+    description: Write what each prompt would have found to a log in the cache folder, without giving it to the agent
+    type: boolean
+    default: false
+  recall-hits:
+    description: How many records a recall gives at the most
+    type: integer
+    minimum: 1
+    maximum: 20
+    default: 5
+  age-limits:
+    description: After how many days without a confirm a record is stale, by its type; null is no limit
+    type: object
+    additionalProperties: false
+    default: {}
+    properties:
+      rule: { type: [integer, 'null'], exclusiveMinimum: 0, default: 180 }
+      fact: { type: [integer, 'null'], exclusiveMinimum: 0, default: 90 }
+      # A decision changes by a supersede, and a Hub as its records change.
+      decision: { type: [integer, 'null'], exclusiveMinimum: 0, default: null }
+      open: { type: [integer, 'null'], exclusiveMinimum: 0, default: 30 }
+      hub: { type: [integer, 'null'], exclusiveMinimum: 0, default: null }
+  window-days:
+    description: How many Active days after its close a Task Record stays in the Short-term memory
+    type: integer
+    minimum: 1
+    default: 5
+  idle-task-days:
+    description: After how many Active days without a write an open Task is named as idle at a session start
+    type: integer
+    minimum: 1
+    default: 7
+  archives:
+    description: Globs, from the repository root, of old memory archives to search; they are often not tracked by git
+    type: array
+    items: { type: string, minLength: 1 }
+    default: [.claude/*-history.md]
+approvals:
   allow:
     - kalfa memory search *
     - kalfa memory lint

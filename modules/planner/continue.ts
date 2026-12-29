@@ -12,11 +12,11 @@ import { basename } from 'node:path';
 import type { ContextPart } from '../../src/core/context-fit.ts';
 import { isContinueWord } from '../../src/core/continue-word.ts';
 import { delegatesWork } from '../../src/core/delegation.ts';
-import type { HandlerResult, SessionStartSource } from '../../src/core/events.ts';
+import type { EventOf, HandlerResult, SessionStartSource } from '../../src/core/events.ts';
 import { hostSessionOf } from '../../src/core/host-session.ts';
 import { type LineOfWork, readLine, recentLines } from '../../src/core/line-of-work.ts';
 import { placeOfProject, readsProjectAt } from '../../src/core/memory/homes.ts';
-import type { Handler } from '../../src/core/modules.ts';
+import type { HandlerContext } from '../../src/core/modules.ts';
 import { lineRecord, ownOpenTask } from '../../src/core/own-task.ts';
 import type { Project } from '../../src/core/project.ts';
 import { ago } from '../../src/core/recap.ts';
@@ -24,7 +24,7 @@ import { isConversation } from '../../src/core/session-env.ts';
 import { samePath } from '../../src/core/same-path.ts';
 import { LISTED_MAX, taskInShort, type TaskRecord } from '../../src/core/task-record.ts';
 import { resultOfPrompt } from '../../src/core/waiting-results.ts';
-import { handoffPart } from '../../src/modules/parts.ts';
+import { handoffPart } from './parts.ts';
 
 export function handoffContext(record: TaskRecord, repo: string, env: NodeJS.ProcessEnv): { context: string; gives: ContextPart[] } {
 	const handoff = handoffPart(record, repo, env);
@@ -126,14 +126,14 @@ function linesContext(project: Project, env: NodeJS.ProcessEnv, delegates: boole
  * the wake. A result that the host types first is not the Operator's prompt, so
  * the wake stays for theirs.
  */
-export const continueWord: Handler = (event, { project, settings, wake, env }) => {
-	if (event.name !== 'prompt.submit' || event.subagent || !project || !wake) return undefined;
+export function continueWord(event: EventOf<'prompt.submit'>, { project, machine, wake, env }: HandlerContext): HandlerResult | undefined {
+	if (event.subagent || !project || !wake) return undefined;
 	if (resultOfPrompt(event.prompt)) return { wake: { event: 'prompt.submit', data: wake } };
 	if (!isContinueWord(event.prompt)) return undefined;
 	// A wake from before the lines of work (2026-12-10) names only a Task of this repository.
 	const repo = wake.repo ?? project.root;
 	const record = wake.task ? lineRecord({ task: wake.task, repo }, env) : undefined;
-	const delegates = delegatesWork({ project, settings, env });
+	const delegates = delegatesWork({ project, machine, env });
 	if (!record) return { context: linesContext(project, env, delegates) };
 	return { ...continueContext(record, repo, project.root, delegates, env), notice: `kalfa: Handoff of Task ${record.id} loaded` };
-};
+}

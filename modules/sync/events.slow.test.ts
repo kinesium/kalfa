@@ -482,8 +482,8 @@ test('with the Module off, or without a sync list, no event reaches the remote o
 		assert.ok(!existsSync(`${two.home}.sync`), 'no sync has run here');
 		assert.match(run(['sync', 'away']).stderr, refused);
 		assert.ok(existsSync(bare));
-		// The shim starts no Node at the end of a turn: no table names it.
-		assert.doesNotMatch(readFileSync(join(two.env.HOME!, '.cache/kalfa/events'), 'utf8'), /^turn\.end/m);
+		// With the Module off no table names the end of a turn, so the shim starts no Node for it.
+		if (refused === offs[0]![1]) assert.doesNotMatch(readFileSync(join(two.env.HOME!, '.cache/kalfa/events'), 'utf8'), /^turn\.end/m);
 	}
 });
 

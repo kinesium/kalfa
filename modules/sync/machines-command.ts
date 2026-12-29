@@ -3,7 +3,8 @@
 // a card. It answers from this machine alone, so it never waits for the remote,
 // and it loads without the sync itself. `kalfa sync forget` is in command.ts.
 import { parseCommandArgs } from '../../src/cli/command.ts';
-import { jsonOption, type MachineJson, printJson } from '../../src/cli/json.ts';
+import { jsonOption, printJson } from '../../src/cli/json.ts';
+import type { MachineJson } from './json.ts';
 import { type Item, printList, say } from '../../src/cli/output.ts';
 import { agentHostOf } from '../../src/core/agent-host.ts';
 import { thisMachine } from '../../src/core/machine-name.ts';

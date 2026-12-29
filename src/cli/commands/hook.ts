@@ -4,15 +4,17 @@
 // as "block".
 import { join } from 'node:path';
 import type { Adapter } from '../../adapters/adapter.ts';
-import { activeModules, dispatch } from '../../core/dispatcher.ts';
+import { dispatch } from '../../core/dispatcher.ts';
 import { KalfaError } from '../../core/errors.ts';
 import { NEAR_CAP, recordContextSize } from '../../core/context-size.ts';
 import { contextText, type CoreEventName, type DispatchResult, isCoreEventName } from '../../core/events.ts';
 import { EVENT_TABLE, isTableFresh, machineEventTablePath, writeEventTable, writeMachineEventTable } from '../../core/fast-path.ts';
 import type { HomeSyncOf } from '../../core/home-sync.ts';
-import type { HandlerContext, ModuleDefinition } from '../../core/modules.ts';
+import { activeModules } from '../../core/listed-modules.ts';
+import { CORE_MODULE, type DispatchContext } from '../../core/modules.ts';
 import { PRIVATE_DIR } from '../../core/private-dir.ts';
 import { loadProject, PROJECT_FILE, type Project, repoRootOf } from '../../core/project.ts';
+import type { Registry } from '../../core/registry.ts';
 import { DEFAULT_SETTINGS, loadSettings, type Settings, settingsPath } from '../../core/settings.ts';
 import type { Command } from '../command.ts';
 import type { Io } from '../io.ts';
@@ -35,17 +37,18 @@ function orNotice<T>(load: () => T, fallback: T, notices: string[]): T {
  * table is older than a file it is made from (else the shim starts Node on
  * every event until the next session).
  */
-function refreshEventTables(force: boolean, context: HandlerContext, registry: ReadonlyMap<string, ModuleDefinition>, notices: string[]): void {
+function refreshEventTables(force: boolean, context: DispatchContext, registry: Registry, notices: string[]): void {
 	const config = settingsPath(context.env);
+	const modulesOf = (here: DispatchContext) => [...(registry.has(CORE_MODULE) ? [registry.get(CORE_MODULE)!] : []), ...activeModules(registry, here).modules];
 	if (force || !isTableFresh(machineEventTablePath(context.env), [config])) {
-		const machineOnly = { project: undefined, settings: context.settings };
-		orNotice(() => writeMachineEventTable(context.env, activeModules(registry, machineOnly).modules, machineOnly), '', notices);
+		const machineOnly = { ...context, project: undefined };
+		orNotice(() => writeMachineEventTable(context.env, modulesOf(machineOnly), machineOnly), '', notices);
 	}
 	const project = context.project;
 	if (!project?.file) return;
 	const sources = [join(project.root, PROJECT_FILE), config];
 	if (force || !isTableFresh(join(project.root, PRIVATE_DIR, EVENT_TABLE), sources)) {
-		orNotice(() => writeEventTable(project.root, activeModules(registry, context).modules, context), '', notices);
+		orNotice(() => writeEventTable(project.root, modulesOf(context), context), '', notices);
 	}
 }
 
@@ -59,7 +62,7 @@ function checkContextSize(event: CoreEventName, adapter: Adapter, root: string |
 	if (event === 'session.start') recordContextSize(env, root, adapter.name, { chars, cap, at: new Date().toISOString() });
 }
 
-async function runHook(args: string[], io: Io, adapters: ReadonlyMap<string, Adapter>, registry: ReadonlyMap<string, ModuleDefinition>, homeSyncOf: HomeSyncOf | undefined): Promise<number> {
+async function runHook(args: string[], io: Io, adapters: ReadonlyMap<string, Adapter>, registry: Registry, homeSyncOf: HomeSyncOf | undefined): Promise<number> {
 	const [harness, name, ...rest] = args;
 	if (!harness || !name || rest.length) throw new KalfaError(`usage: kalfa setup hook ${USAGE}`);
 	const adapter = adapters.get(harness);
@@ -79,9 +82,9 @@ async function runHook(args: string[], io: Io, adapters: ReadonlyMap<string, Ada
 	const root = repoRootOf(event.cwd);
 	const project: Project | undefined = orNotice(() => loadProject(event.cwd), root ? { root, file: undefined } : undefined, notices);
 	const settings: Settings = orNotice(() => loadSettings(io.env), DEFAULT_SETTINGS, notices);
-	const context: HandlerContext = {
+	const context: DispatchContext = {
 		project,
-		settings,
+		machine: settings,
 		env: io.env,
 		capabilities: adapter.capabilities,
 		usage: adapter.usage,
@@ -102,7 +105,7 @@ async function runHook(args: string[], io: Io, adapters: ReadonlyMap<string, Ada
 	return out.exitCode;
 }
 
-export function hookCommand(adapters: ReadonlyMap<string, Adapter>, registry: ReadonlyMap<string, ModuleDefinition>, homeSyncOf?: HomeSyncOf): Command {
+export function hookCommand(adapters: ReadonlyMap<string, Adapter>, registry: Registry, homeSyncOf?: HomeSyncOf): Command {
 	return {
 		name: 'hook',
 		audience: 'program',

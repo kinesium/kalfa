@@ -13,7 +13,7 @@ import { join, resolve } from 'node:path';
 import { z } from 'zod';
 import type { Adapter, SessionLaunch } from '../../src/adapters/adapter.ts';
 import { UsageError } from '../../src/cli/command.ts';
-import { startTask } from '../../src/cli/commands/task.ts';
+import { startTask } from '../planner/api.ts';
 import { taskWorktree } from '../../src/cli/task-worktree.ts';
 import type { Place } from '../../src/core/memory/homes.ts';
 import { mainCheckout } from '../../src/core/private-dir.ts';

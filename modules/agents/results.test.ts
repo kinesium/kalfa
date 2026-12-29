@@ -40,7 +40,7 @@ async function promptIn(cwd: string, env: NodeJS.ProcessEnv, host: AgentHost | u
 }
 
 const startIn = async (cwd: string, env: NodeJS.ProcessEnv, host: AgentHost, source = 'startup') =>
-	sessionStartHandler(() => host)({ harness: 'fake', cwd, name: 'session.start', source, sessionId: 'c2' } as CoreEvent, handlerContext(cwd, env));
+	sessionStartHandler(() => host)({ harness: 'fake', cwd, name: 'session.start', source, sessionId: 'c2' } as never, handlerContext(cwd, env));
 
 /** The main session of Agent infra with the id `id`. */
 const mainOf = (base: NodeJS.ProcessEnv, id: string): NodeJS.ProcessEnv => ({ ...inSession(base, id), KALFA_AGENT: 'infra', KALFA_AGENT_ROLE: 'main' });
@@ -258,7 +258,7 @@ test('two workers that close at the same moment leave two results, and the first
 		putRecord(setup.repo.main, { ...record, header: { ...record.header, status: 'closed', closed: '2026-12-13' }, close: new Map([['Done when', 'holds — merged']]) }, setup.base);
 		const env = { ...inSession(setup.base, setup.sessions.at(-1)!.id), KALFA_AGENT: 'infra', KALFA_AGENT_ROLE: 'worker' };
 		const cwd = join(setup.repo.dir, 'proj.worktrees', task);
-		closes.push(() => taskCloseHandler(() => setup.host)({ harness: 'fake', name: 'task.close', task, record: record.path, cwd } as CoreEvent, handlerContext(cwd, env)));
+		closes.push(() => taskCloseHandler(() => setup.host)({ harness: 'fake', name: 'task.close', task, record: record.path, cwd } as never, handlerContext(cwd, env)));
 	}
 	await Promise.all(closes.map((close) => close()));
 	// The first of the two queued prompts brings the other result too, so the second one starts no turn.
@@ -369,7 +369,7 @@ test('a starting session the Operator does not talk to gets the result as a prom
 	putRecord(setup.worktree, closed, setup.base);
 	setup.calls.length = 0;
 	const own = { ...inSession(setup.base, setup.sessions.at(-1)!.id), KALFA_AGENT: 'infra', KALFA_AGENT_ROLE: 'worker' };
-	const result = await taskCloseHandler(() => setup.host)({ harness: 'fake', name: 'task.close', task: 'feat-own', record: record.path, cwd: setup.worktree } as CoreEvent, handlerContext(setup.worktree, own));
+	const result = await taskCloseHandler(() => setup.host)({ harness: 'fake', name: 'task.close', task: 'feat-own', record: record.path, cwd: setup.worktree } as never, handlerContext(setup.worktree, own));
 	assert.match(result?.context ?? '', /^told session f1, which started this work, of the result$/m);
 	assert.deepEqual(setup.calls[0], ['prompt', 'f1', resultPrompt(closed, setup.worktree)]);
 	const longGoal = { ...closed, header: { ...closed.header, goal: 'a page long '.repeat(400) } };
@@ -439,7 +439,7 @@ test("a long goal is cut in a result, so one worker's page of a goal does not fi
 		typed = text;
 		throw new Error('refused');
 	};
-	await taskCloseHandler(() => setup.host)({ harness: 'fake', name: 'task.close', task: 'feat-own', record: record.path, cwd: setup.worktree } as CoreEvent, handlerContext(setup.worktree, own));
+	await taskCloseHandler(() => setup.host)({ harness: 'fake', name: 'task.close', task: 'feat-own', record: record.path, cwd: setup.worktree } as never, handlerContext(setup.worktree, own));
 	const [result] = waitingResults(setup.base);
 	assert.ok(result!.text.length < 1000, `${result!.text.length} characters`);
 	assert.match(result!.text, /…\n {2}Done when: holds — proof .*…\n {2}Its record: /);
@@ -489,7 +489,7 @@ const ENDINGS: Record<string, (setup: ReturnType<typeof ownMachine>) => Ending> 
 			const own = { ...inSession(base, sessions.at(-1)!.id), KALFA_AGENT: 'infra', KALFA_AGENT_ROLE: 'orchestrator' };
 			const record = readRecord(repo.main, 'both-tools', base)!;
 			putRecord(repo.main, { ...record, header: { ...record.header, status: 'closed', closed: '2026-12-13' }, close: new Map([['Done when', 'holds — tested together']]) }, base);
-			const event = { harness: 'fake', name: 'task.close', task: 'both-tools', record: record.path, cwd: repo.main } as CoreEvent;
+			const event = { harness: 'fake', name: 'task.close', task: 'both-tools', record: record.path, cwd: repo.main } as never;
 			return async (by = own) => (await taskCloseHandler(() => host)(event, handlerContext(repo.main, by)))?.context ?? '';
 		},
 	}),
@@ -643,7 +643,7 @@ test('a thread the main session took for the Operator goes on in a request sessi
 	const cwd = join(repo.dir, 'proj.worktrees', 'feat-own');
 	const own = { ...inSession(base, sessions.at(-1)!.id), KALFA_AGENT: 'infra', KALFA_AGENT_ROLE: 'worker' };
 	calls.length = 0;
-	const closed = await taskCloseHandler(() => host)({ harness: 'fake', name: 'task.close', task: 'feat-own', record: record.path, cwd } as CoreEvent, handlerContext(cwd, own));
+	const closed = await taskCloseHandler(() => host)({ harness: 'fake', name: 'task.close', task: 'feat-own', record: record.path, cwd } as never, handlerContext(cwd, own));
 	assert.match(closed?.context ?? '', /started request session new\d+ of Agent infra for the thread, with the nudge/);
 	assert.ok(!calls.some((c) => c[1] === 'i1'), 'the close starts no turn in the main session');
 	assert.deepEqual(told, [], 'the request session was told, so the Operator has nothing to read yet');

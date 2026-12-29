@@ -11,18 +11,13 @@ import { join } from 'node:path';
 import type { LayerRules, LoadedRule, RuleLayout } from '../../adapters/adapter.ts';
 import type { Capability } from '../capabilities.ts';
 import { type Layer, layerTitle } from '../memory/home.ts';
+import type { PlannedSkill } from '../skill-links.ts';
 import { type PackRule, packSkillDir, SKILL_FILE } from './pack.ts';
-
-/** A skill-form rule where the harness finds skills: its folder in the pack and its folder for the harness (relative to the base). */
-export interface PlannedSkill {
-	name: string;
-	source: string;
-	target: string;
-}
 
 export interface PlannedRules {
 	/** The Instruction files by path relative to the base folder (HOME or the repository root). */
 	files: Map<string, string>;
+	/** The skill-form rules, where the harness finds skills. */
 	skills: PlannedSkill[];
 	/** The rules as they load, for the session report when the files are not there. */
 	rules: LayerRules;

@@ -20,7 +20,6 @@ import { memoryHome, twoHomes } from '../src/core/memory/homes.ts';
 import { moduleDirs } from '../src/core/module-dirs.ts';
 import { loadSettings } from '../src/core/settings.ts';
 import { editSettings } from '../src/core/settings-edit.ts';
-import { machineSteps } from '../src/modules/index.ts';
 import { writeNote } from './home-writer.ts';
 import { captureIo, tempDir } from './helpers.ts';
 
@@ -120,7 +119,7 @@ function installOf(root: string): Command {
 		writeFileSync(join(built, 'dist', file), '');
 	}
 	writeFileSync(join(built, 'package.json'), '{}\n');
-	return installCommand(adapters, moduleDirs, () => built, machineSteps);
+	return installCommand(adapters, moduleDirs, () => built);
 }
 
 /** The machine whose files are at `root`, as the one this process works on. */

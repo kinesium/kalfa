@@ -1,31 +1,25 @@
-// The Modules this machine can turn on: every Module in the Module folders,
-// with its description and what turns it on here (the machine settings, the
-// project file). `kalfa setup modules` shows it; `kalfa setup init` names its Modules.
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+// The Modules this machine can turn on, as a person or a setup screen chooses
+// among them: every Module of the Module folders, with what its `module.yaml`
+// says and what turns it on here. `kalfa setup modules` shows it.
 import { KalfaError } from './errors.ts';
-import { isDefaultModule, listNotice, machineList, projectList, standIn } from './listed-modules.ts';
-import { loadModuleSource, MODULE_FILE, moduleFolders, type ModuleKind, type ModuleManifest } from './module-source.ts';
-import { type ModuleSwitch, moduleSwitches } from './modules.ts';
-import { PROJECT_FILE, type Project } from './project.ts';
-import type { Settings } from './settings.ts';
+import { isRecommended, listNotice, machineList, type ModulesHere, type ModuleSwitch, moduleSwitches, projectList } from './listed-modules.ts';
+import { standIn } from './module-names.ts';
+import { holding, loadModuleSource, moduleFolders, type ModuleManifest } from './module-source.ts';
+import { PROJECT_FILE } from './project.ts';
+import { FolderModules } from './registry.ts';
 
 export interface ModuleEntry {
 	name: string;
-	/** From its `module.yaml`; absent when the Module has a problem. */
-	kind?: ModuleKind;
 	/** The Module folder that holds it; the first one when it is in more than one. */
 	folder: string;
-	/** From its `module.yaml`; absent when the Module has a problem. */
-	description?: string;
-	/** The `summary` of its `module.yaml`, else the first sentence of the description. */
-	summary?: string;
-	/** What turns it on here: `core` alone for a core Module; empty when it is off. */
+	/** What turns it on here; empty when it is off. */
 	on: ModuleSwitch[];
-	/** Whether it is on by default, so one that is off was turned off by a person. */
-	isDefault: boolean;
-	/** Whether kalfa recommends to turn it on, and why; absent for a core and a default Module, and where its `module.yaml` does not say. */
-	advice?: ModuleManifest['advice'];
+	/** Its `module.yaml`; absent when the Module has a problem. */
+	manifest?: ModuleManifest;
+	/** Whether kalfa recommends it on this machine. */
+	recommended: boolean;
+	/** Whether it is set up; absent for a Module that needs no setup of its own. */
+	isSetUp?: boolean;
 	/** Why kalfa cannot use the Module: a broken `module.yaml` or skill folder, or the name in two Module folders. */
 	problem?: string;
 }
@@ -42,38 +36,34 @@ export interface ModuleCatalog {
 	unknown: UnknownModule[];
 	/** `unknown` in words. */
 	problems: string[];
-	/** What to change in those lists: a name that is gone, or one of a core Module. */
+	/** What to change in those lists: a name that is gone. */
 	notice?: string;
 }
 
-const firstSentence = (text: string): string => text.trim().split(/(?<=\.)\s/)[0]!.replace(/\.$/, '');
-
-function entryOf(dirs: readonly string[], name: string, listed: ModuleSwitch[]): ModuleEntry {
-	const isDefault = isDefaultModule(name);
-	const folder = dirs.find((dir) => existsSync(join(dir, name, MODULE_FILE)))!;
+function entryOf(dirs: readonly string[], name: string, on: ModuleSwitch[], { machine, env }: ModulesHere): ModuleEntry {
+	const folder = holding(dirs, name)[0]!;
 	try {
-		const { kind, description, advice, summary = firstSentence(description) } = loadModuleSource(dirs, name).manifest;
-		return { name, kind, folder, description: description.trim(), summary, on: kind === 'core' ? ['core'] : listed, isDefault, advice: kind === 'core' || isDefault ? undefined : advice };
+		const { manifest } = loadModuleSource(dirs, name);
+		return { name, folder, on, manifest, recommended: isRecommended(manifest, env), ...(manifest.setup && { isSetUp: machine.settings?.[name] !== undefined }) };
 	} catch (error) {
 		if (!(error instanceof KalfaError)) throw error;
-		return { name, folder, on: listed, isDefault, problem: error.message };
+		return { name, folder, on, recommended: false, problem: error.message };
 	}
 }
 
-/** Every Module in `dirs`, and the names turned on that none of them holds; `project` is absent outside a repository. */
-export function moduleCatalog(dirs: readonly string[], machine: Settings, project: Project | undefined): ModuleCatalog {
-	const modules = moduleFolders(dirs).map((name) => entryOf(dirs, name, moduleSwitches(name, project, machine)));
-	const known = new Set(modules.map((module) => module.name));
-	const core = new Set(namesOn({ modules }, 'core'));
-	const unknownIn = (names: readonly string[], by: UnknownModule['by']) => names.filter((name) => !known.has(standIn(name))).map((name) => ({ name, by }));
-	const unknown = [...unknownIn(machine.modules, 'machine'), ...unknownIn(project?.file?.modules ?? [], 'project')];
+/** Every Module in `dirs`, and the names turned on that none of them holds. */
+export function moduleCatalog(dirs: readonly string[], here: ModulesHere): ModuleCatalog {
+	const registry = new FolderModules(dirs);
+	const names = moduleFolders(dirs);
+	const unknownIn = (listed: readonly string[], by: UnknownModule['by']) => listed.filter((name) => !names.includes(standIn(name))).map((name) => ({ name, by }));
+	const unknown = [...unknownIn(here.machine.modules ?? [], 'machine'), ...unknownIn(here.project?.file?.modules ?? [], 'project')];
 	return {
-		modules,
+		modules: names.map((name) => entryOf(dirs, name, moduleSwitches(name, here, registry), here)),
 		unknown,
 		problems: unknown.map(({ name, by }) => `${by === 'machine' ? 'the machine settings turn on' : `${PROJECT_FILE} turns on`} '${name}', and no Module folder holds it`),
-		notice: listNotice([machineList(machine), projectList(project)], (name) => core.has(name)),
+		notice: listNotice([machineList(here.machine), projectList(here.project)]),
 	};
 }
 
-/** The names of the Modules that `on` includes. */
-export const namesOn = (catalog: Pick<ModuleCatalog, 'modules'>, on: ModuleSwitch): string[] => catalog.modules.filter((module) => module.on.includes(on)).map((module) => module.name);
+/** The names of the Modules that are on for the whole machine. */
+export const onMachine = ({ modules }: Pick<ModuleCatalog, 'modules'>): string[] => modules.filter(({ on }) => on.includes('machine') || on.includes('default')).map(({ name }) => name);

@@ -6,22 +6,23 @@
 // `kalfa setup build` in this repository. `migrate` moves the rule records of every layer into their
 // packs once, with their text unchanged.
 import { isDeepStrictEqual } from 'node:util';
-import type { Adapter } from '../../adapters/adapter.ts';
-import { KalfaError } from '../../core/errors.ts';
-import { allLayers, type Layer, type LayerChoice, projectKey, readLayer, recordPath } from '../../core/memory/home.ts';
-import { withHomeLock } from '../../core/memory/home-lock.ts';
-import { checkHeader, type MemoryRecord, renderMemoryRecord, ruleText, slugOf } from '../../core/memory/record.ts';
-import type { ModuleDirs } from '../../core/module-dirs.ts';
-import { loadProject } from '../../core/project.ts';
-import { checkPackRule, commitPack, type PackRule, packPath, readPack, type RuleForm, type RuleLimits, scanPack } from '../../core/rules/pack.ts';
-import { refreshEachHarness } from '../../core/rules/session.ts';
-import { loadSettings, memoryBudgets } from '../../core/settings.ts';
-import { commandGroup, type ModuleCommands, parseCommandArgs, type Run, UsageError } from '../command.ts';
-import type { Io } from '../io.ts';
-import { buildProject } from './build.ts';
-import { firstOf, type Group, type Item, plural, printList, say } from '../output.ts';
-import { homeFor, idLayers, layerFor, layerName, layersFor, onlyOne } from '../layers.ts';
-import { machineChange, machineFrom, machineLines, machineOption } from '../machine-option.ts';
+import type { Adapter } from '../../src/adapters/adapter.ts';
+import { KalfaError } from '../../src/core/errors.ts';
+import { allLayers, type Layer, type LayerChoice, projectKey, readLayer, recordPath } from '../../src/core/memory/home.ts';
+import { withHomeLock } from '../../src/core/memory/home-lock.ts';
+import { checkHeader, type MemoryRecord, renderMemoryRecord, ruleText, slugOf } from '../../src/core/memory/record.ts';
+import type { ModuleDirs } from '../../src/core/module-dirs.ts';
+import { loadProject } from '../../src/core/project.ts';
+import { checkPackRule, commitPack, type PackRule, packPath, readPack, type RuleForm, type RuleLimits, scanPack } from '../../src/core/rules/pack.ts';
+import { refreshEachHarness } from '../../src/core/rules/session.ts';
+import { loadSettings, memoryBudgets } from '../../src/core/settings.ts';
+import { parseCommandArgs, type Run, UsageError } from '../../src/cli/command.ts';
+import type { Io } from '../../src/cli/io.ts';
+import type { Kalfa, ModuleBranch } from '../../src/cli/module-commands.ts';
+import { buildProject } from '../../src/cli/commands/build.ts';
+import { firstOf, type Group, type Item, plural, printList, say } from '../../src/cli/output.ts';
+import { homeFor, idLayers, layerFor, layerName, layersFor, onlyOne } from '../../src/cli/layers.ts';
+import { machineChange, machineFrom, machineLines, machineOption } from '../../src/cli/machine-option.ts';
 
 const today = () => new Date().toLocaleDateString('sv-SE');
 
@@ -239,18 +240,15 @@ const subcommands = {
 	},
 } satisfies Record<string, Subcommand>;
 
-/** The branch of the core Module rules; a command that changed a layer writes its Instruction files too. */
-export function ruleCommand(adapters: ReadonlyMap<string, Adapter>, moduleDirs: ModuleDirs): ModuleCommands {
+/** The commands of the rules; one that changed a layer writes its Instruction files too. */
+export function rulesBranch({ adapters, moduleDirs }: Pick<Kalfa, 'adapters' | 'moduleDirs'>): ModuleBranch {
 	const run = (subcommand: Subcommand): Run => async (args, io) => {
 		const changed = await subcommand(args, io);
 		if (changed.length) writeFiles(io, changed, adapters, moduleDirs);
 		return 0;
 	};
-	return commandGroup({
-		name: 'rules',
-		core: true,
+	return {
 		old: 'rule',
-		summary: 'The rules that agents follow, per layer',
 		commands: [
 			{ name: 'list', audience: 'person', summary: 'The rules of the layers that load here', usage: '[--layer personal|project|agent] [--all]', options: [['--all', 'every rule, where there are more than 50']], run: run(subcommands.list) },
 			{
@@ -270,5 +268,5 @@ export function ruleCommand(adapters: ReadonlyMap<string, Adapter>, moduleDirs: 
 			{ name: 'remove', audience: 'agent', summary: 'Take a rule out of its Rule pack', usage: '<id> "<why it no longer holds>" [--layer …]', run: run(subcommands.remove) },
 			{ name: 'migrate', audience: 'agent', summary: 'Move the old rule records into the Rule packs', usage: '[--dry-run]', about: 'Once: every active rule record of every layer moves into its Rule pack.', run: run(subcommands.migrate) },
 		],
-	});
+	};
 }

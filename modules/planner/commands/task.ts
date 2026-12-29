@@ -3,33 +3,34 @@
 // every harness.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Adapter } from '../../adapters/adapter.ts';
-import { localDay } from '../../core/active-days.ts';
-import { KalfaError } from '../../core/errors.ts';
-import { oneLine } from '../../core/one-line.ts';
-import { parsePlan } from '../../core/plans.ts';
-import { currentBranch, headCommit } from '../../core/git.ts';
-import type { HomeSyncOf } from '../../core/home-sync.ts';
-import type { HostSession } from '../../core/host-session.ts';
-import { thisMachine } from '../../core/machine-name.ts';
-import type { ModuleDefinition } from '../../core/modules.ts';
-import { isConversation, ROLE_ENV } from '../../core/session-env.ts';
-import { markWork, movedFrom, ownTaskId } from '../../core/own-task.ts';
-import type { Project } from '../../core/project.ts';
-import { checkDoneWhen, closeParts, LISTED_MAX, type Section, sectionParts, type TaskRecord, taskIdOf, type WorkPart } from '../../core/task-record.ts';
-import type { NameThreadSessions } from '../../core/task-migration.ts';
-import { loadSettings } from '../../core/settings.ts';
-import { findTask } from '../../core/task-arrival.ts';
-import { missingBranches } from '../../core/task-branches.ts';
-import { taskShortId } from '../../core/short-id.ts';
-import { changeRecord, scanRecords, taskProject } from '../../core/task-store.ts';
-import { handoffOf, partsOf } from '../../modules/parts.ts';
-import type { WorkKind } from '../../core/work-kind.ts';
-import { type Command, type CommandGroup, commandGroup, parseCommandArgs, type Run, UsageError } from '../command.ts';
-import type { Io } from '../io.ts';
-import { jsonOption, printJson, taskDetailJson, taskJson } from '../json.ts';
-import { requireProject } from '../project.ts';
-import { raise, report } from '../raise.ts';
+import type { Adapter } from '../../../src/adapters/adapter.ts';
+import { localDay } from '../../../src/core/active-days.ts';
+import { KalfaError } from '../../../src/core/errors.ts';
+import { oneLine } from '../../../src/core/one-line.ts';
+import { parsePlan } from '../../../src/core/plans.ts';
+import { currentBranch, headCommit } from '../../../src/core/git.ts';
+import type { HomeSyncOf } from '../../../src/core/home-sync.ts';
+import type { HostSession } from '../../../src/core/host-session.ts';
+import { thisMachine } from '../../../src/core/machine-name.ts';
+import type { Registry } from '../../../src/core/registry.ts';
+import { isConversation, ROLE_ENV } from '../../../src/core/session-env.ts';
+import { markWork, movedFrom, ownTaskId } from '../../../src/core/own-task.ts';
+import type { Project } from '../../../src/core/project.ts';
+import { checkDoneWhen, closeParts, LISTED_MAX, type Section, sectionParts, type TaskRecord, taskIdOf, type WorkPart } from '../../../src/core/task-record.ts';
+import type { NameThreadSessions } from '../../../src/core/task-migration.ts';
+import { loadSettings } from '../../../src/core/settings.ts';
+import { findTask } from '../../../src/core/task-arrival.ts';
+import { missingBranches } from '../../../src/core/task-branches.ts';
+import { taskShortId } from '../../../src/core/short-id.ts';
+import { changeRecord, scanRecords, taskProject } from '../../../src/core/task-store.ts';
+import { handoffOf, partsOf } from '../parts.ts';
+import type { WorkKind } from '../../../src/core/work-kind.ts';
+import { type Command, type CommandGroup, commandGroup, parseCommandArgs, type Run, UsageError } from '../../../src/cli/command.ts';
+import type { Io } from '../../../src/cli/io.ts';
+import { jsonOption, printJson } from '../../../src/cli/json.ts';
+import { taskDetailJson, taskJson } from '../json.ts';
+import { requireProject } from '../../../src/cli/project.ts';
+import { raise, report } from '../../../src/cli/raise.ts';
 import { migrateTasks } from './task-migrate.ts';
 
 const taskOption = { task: { type: 'string' } } as const;
@@ -111,7 +112,7 @@ async function missingWithCode(records: readonly TaskRecord[], root: string, env
 	return code ? missingBranches(records, root, env, code) : missing;
 }
 
-export function taskCommand(adapters: ReadonlyMap<string, Adapter>, registry: ReadonlyMap<string, ModuleDefinition>, nameThreads: NameThreadSessions = () => [], homeSyncOf?: HomeSyncOf): CommandGroup {
+export function taskCommand(adapters: ReadonlyMap<string, Adapter>, registry: Registry, nameThreads: NameThreadSessions = () => [], homeSyncOf?: HomeSyncOf): CommandGroup {
 	const subcommands = {
 		async start(args, io) {
 			const { values, positionals } = parseCommandArgs(args, { ...taskOption, plan: { type: 'string' }, 'done-when': { type: 'string' } }, true);
@@ -207,7 +208,7 @@ export const NO_DECISIONS = 'kalfa: this Section has no **Decisions:** part. If 
 /** The characters of a Section's title in the home's history. */
 const TITLE_IN_HISTORY = 80;
 
-export function sectionCommand(adapters: ReadonlyMap<string, Adapter>, registry: ReadonlyMap<string, ModuleDefinition>, homeSyncOf?: HomeSyncOf): CommandGroup {
+export function sectionCommand(adapters: ReadonlyMap<string, Adapter>, registry: Registry, homeSyncOf?: HomeSyncOf): CommandGroup {
 	const close: Command = {
 		name: 'close',
 		audience: 'agent',

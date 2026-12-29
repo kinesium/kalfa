@@ -24,7 +24,8 @@ import { hostSessionOf } from './host-session.ts';
 import { projectKey } from './memory/home.ts';
 import { placeOf } from './memory/homes.ts';
 import { sessionContext } from './memory/session-layers.ts';
-import { type HandlerContext, isModuleOn } from './modules.ts';
+import { isModuleOn } from './listed-modules.ts';
+import type { DispatchContext } from './modules.ts';
 import { repoRootOf } from './project.ts';
 import { AGENT_ENV, CONVERSATION, isConversation, ROLE_ENV } from './session-env.ts';
 
@@ -41,10 +42,10 @@ function isHosted(env: NodeJS.ProcessEnv, hostOf: HostOf): boolean {
 }
 
 /** Whether the Operator talks to the session this runs in: only in the host of Agents (booster). */
-export const isOperatorSession = ({ project, env }: Pick<HandlerContext, 'project' | 'env'>, hostOf: HostOf = agentHostOf): boolean => isWithOperator(sessionContext(env, project).agent) && isHosted(env, hostOf);
+export const isOperatorSession = ({ project, env }: Pick<DispatchContext, 'project' | 'env'>, hostOf: HostOf = agentHostOf): boolean => isWithOperator(sessionContext(env, project).agent) && isHosted(env, hostOf);
 
 /** Whether the session this runs in waits for the Operator's words: one they talk to, a conversation, and a worker or an orchestrator, which asks them in its own session. */
-export const hearsOperator = (context: Pick<HandlerContext, 'project' | 'env'>, hostOf: HostOf = agentHostOf): boolean => (taskRoleOf(context.env) || isConversation(context.env) ? isHosted(context.env, hostOf) : isOperatorSession(context, hostOf));
+export const hearsOperator = (context: Pick<DispatchContext, 'project' | 'env'>, hostOf: HostOf = agentHostOf): boolean => (taskRoleOf(context.env) || isConversation(context.env) ? isHosted(context.env, hostOf) : isOperatorSession(context, hostOf));
 
 /** Whether the Operator talks to `session`, a live one of the host, by the Agent and role the host gave it and the folder it runs in; `env` finds the registry. In a shell no agent listens. */
 export function isOperatorHostSession(session: HostAgentSession, env: NodeJS.ProcessEnv): boolean {
@@ -57,6 +58,6 @@ export function isOperatorHostSession(session: HostAgentSession, env: NodeJS.Pro
 }
 
 /** Whether this session gives its work to worker sessions instead of doing it. */
-export function delegatesWork(context: Pick<HandlerContext, 'project' | 'settings' | 'env'>, hostOf: HostOf = agentHostOf): boolean {
-	return isModuleOn(WORKER_MODULE, context.project, context.settings, context.env) && isOperatorSession(context, hostOf);
+export function delegatesWork(context: Pick<DispatchContext, 'project' | 'machine' | 'env'>, hostOf: HostOf = agentHostOf): boolean {
+	return isModuleOn(WORKER_MODULE, context) && isOperatorSession(context, hostOf);
 }

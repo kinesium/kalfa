@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { sectionCommand, taskCommand } from '../../src/cli/commands/task.ts';
+import { sectionCommand, taskCommand } from '../planner/commands/task.ts';
 import { dispatch } from '../../src/core/dispatcher.ts';
 import { KalfaError } from '../../src/core/errors.ts';
 import type { SessionStartSource } from '../../src/core/events.ts';
@@ -12,19 +12,19 @@ import { deferredDir, personalLayer, projectLayerOfKey, scanLayer } from '../../
 import { memoryHome } from '../../src/core/memory/homes.ts';
 import { markUsed, readUsage } from '../../src/core/memory/usage.ts';
 import { renderMemoryRecord } from '../../src/core/memory/record.ts';
-import type { HandlerContext } from '../../src/core/modules.ts';
+import type { DispatchContext } from '../../src/core/modules.ts';
 import { loadProject } from '../../src/core/project.ts';
 import { DEFAULT_MEMORY_BUDGETS, loadSettings } from '../../src/core/settings.ts';
 import { wakePath } from '../../src/core/wake.ts';
 import { coreModule } from '../../src/modules/core.ts';
-import { fakeAdapter, registry } from '../../test/fakes.ts';
+import { branchOf, defaultsOf, fakeAdapter, ownModule, raise, registry } from '../../test/fakes.ts';
 import { captureIo, gitRepo, tempRepo } from '../../test/helpers.ts';
 import { renderItem } from '../planner/deferred.ts';
-import { memoryCommand } from './command.ts';
+import { memoryBranch } from './command.ts';
 import { lint } from './lint.ts';
-import { memoryModule, SEARCHABLE_PROMPT, sourceScope } from './handlers.ts';
+import { sourceScope } from './handlers.ts';
 import { hitLine, openIndex, type SearchOptions } from './search.ts';
-import { memorySettings } from './settings.ts';
+import type { MemorySettings } from './settings.ts';
 import { SHADOW_HITS, type ShadowEntry, shadowDir } from './shadow.ts';
 import { markdownPieces } from './sources.ts';
 import { readRecord } from '../../src/core/task-store.ts';
@@ -32,11 +32,11 @@ import { oldPlace, putOldRecord, putRecord, setWritten } from '../../test/task-f
 
 const KEY = 'github.com/someone/project';
 const adapters = new Map([[fakeAdapter.name, fakeAdapter]]);
-const modules = registry(coreModule, memoryModule);
+const modules = registry(coreModule, ownModule('memory'));
 
 /** A machine with the memory Module on, and a repository with an origin, tracked docs and a feature branch. */
 function machine(settings = '') {
-	const home = tempRepo({ '.config/kalfa/config.yaml': `schema: 1\nmodules: [memory]\n${settings}` });
+	const home = tempRepo({ '.config/kalfa/config.yaml': `schema: 2\nmodules: [memory]\n${settings}` });
 	const repo = gitRepo({
 		'kalfa.yaml': 'schema: 1\nmodules: []\n',
 		'.gitignore': '.kalfa/\n',
@@ -52,8 +52,8 @@ function machine(settings = '') {
 	return { home, repo, env: { HOME: home } as NodeJS.ProcessEnv };
 }
 
-function contextOf(repo: string, env: NodeJS.ProcessEnv): HandlerContext {
-	return { project: loadProject(repo), settings: loadSettings(env), env, capabilities: fakeAdapter.capabilities };
+function contextOf(repo: string, env: NodeJS.ProcessEnv): DispatchContext {
+	return { project: loadProject(repo), machine: loadSettings(env), env, capabilities: fakeAdapter.capabilities };
 }
 
 async function run(command: { run(args: string[], io: ReturnType<typeof captureIo>): Promise<number> }, cwd: string, env: NodeJS.ProcessEnv, args: string[], stdin = '') {
@@ -67,7 +67,7 @@ async function run(command: { run(args: string[], io: ReturnType<typeof captureI
 	}
 }
 
-const memory = (cwd: string, env: NodeJS.ProcessEnv, args: string[], stdin = '') => run(memoryCommand(), cwd, env, args, stdin);
+const memory = (cwd: string, env: NodeJS.ProcessEnv, args: string[], stdin = '') => run(branchOf(memoryBranch), cwd, env, args, stdin);
 const homeLog = (env: NodeJS.ProcessEnv) => execFileSync('git', ['-C', memoryHome(env), 'log', '--format=%s'], { encoding: 'utf8' }).trim().split('\n');
 
 async function startTask(repo: string, env: NodeJS.ProcessEnv, candidates: string) {
@@ -105,7 +105,7 @@ test('the lint reports stale records, broken links, duplicates and unreadable fi
 	put('stage-a', { type: 'rule', summary: 'Stage files by name never by folder', confirmed: '2026-10-30' });
 	put('stage-b', { type: 'rule', summary: 'Stage files by name, never a whole folder', confirmed: '2026-10-30' });
 	writeFileSync(join(layer.dir, 'broken.md'), 'no header');
-	const settings = memorySettings.parse({});
+	const settings = defaultsOf<MemorySettings>('memory');
 	const findings = lint({ scans: [{ layer, scan: scanLayer(layer) }], budgets: DEFAULT_MEMORY_BUDGETS, ageLimits: settings['age-limits'], today: '2026-10-31', here: () => true });
 	const text = findings.map((f) => `${f.id ?? ''}: ${f.problem}`).join('\n');
 	assert.match(text, /old-fact: stale: last confirmed 2026-01-01 \(303 days; a fact is checked every 90\)/);
@@ -119,7 +119,7 @@ test('the lint reports stale records, broken links, duplicates and unreadable fi
 test('search finds docs, archives, records and Task Records, and reads the cache until a source changes', async () => {
 	const { repo, env } = machine();
 	assert.equal((await memory(repo, env, ['add', '--type', 'fact', '--layer', 'project', '--summary', 'The Secret Catalog lists every database secret.'])).code, 0);
-	const scope = { project: loadProject(repo), env, archives: memorySettings.parse({}).archives };
+	const scope = { project: loadProject(repo), env, archives: defaultsOf<MemorySettings>('memory').archives };
 	const first = openIndex(scope);
 	assert.equal(first.cached, false);
 	const refs = first.search('database password secret', 10).map((h) => `${h.kind} ${h.ref}`);
@@ -146,7 +146,7 @@ test('kalfa memory search marks the records it returns as used, and the recall d
 	const project = projectLayerOfKey(memoryHome(env), KEY);
 	const personal = personalLayer(memoryHome(env));
 	const prompt = { name: 'prompt.submit', harness: 'fake', cwd: repo, prompt: 'how does the walrus gateway and the walrus laptop work' } as const;
-	const recall = await memoryModule.handlers['prompt.submit']?.(prompt, { ...contextOf(repo, env), wake: {} });
+	const recall = await raise('memory', prompt, { ...contextOf(repo, env), wake: {} });
 	assert.match(String(recall?.context), /walrus gateway/);
 	assert.deepEqual(readUsage(project, env), {}, 'the recall is not a use');
 	assert.equal((await memory(repo, env, ['search', 'walrus'])).code, 0);
@@ -158,7 +158,7 @@ test('search keeps a closed record and marks it', async () => {
 	const { repo, env } = machine();
 	await memory(repo, env, ['add', '--type', 'open', '--layer', 'project', '--summary', 'Wire the zeppelin gateway.']);
 	assert.equal((await memory(repo, env, ['close', 'wire-the-zeppelin-gateway', 'wired'])).code, 0);
-	const scope = { project: loadProject(repo), env, archives: memorySettings.parse({}).archives };
+	const scope = { project: loadProject(repo), env, archives: defaultsOf<MemorySettings>('memory').archives };
 	const titles = openIndex(scope).search('zeppelin', 5).map((h) => h.title);
 	assert.deepEqual(titles, ['open (closed): Wire the zeppelin gateway.']);
 });
@@ -184,7 +184,7 @@ test('search ranks the relevant Long-term sources first, then the Task Records, 
 	const sections = newer.sections.map((section) => ({ ...section, parts: new Map(section.parts).set('Done', 'Wrote the rotation: rotate the database password with kluster.') }));
 	putRecord(repo, { ...newer, sections, id: 'aaa-older' }, env);
 	setWritten(repo, 'aaa-older', env, new Date('2026-01-01'));
-	const scope = { project: loadProject(repo), env, archives: memorySettings.parse({}).archives };
+	const scope = { project: loadProject(repo), env, archives: defaultsOf<MemorySettings>('memory').archives };
 	const names = (options?: SearchOptions) =>
 		openIndex(scope)
 			.search('rotate the database password with kluster', 20, options)
@@ -366,14 +366,14 @@ test('the first prompt does not recall a Root Hub the session start loaded', asy
 test('recall on each prompt is off by default: the shim runs only on a wake, and with no wake the handler adds nothing', async () => {
 	const off = machine();
 	const offContext = contextOf(off.repo, off.env);
-	assert.ok(!handledEvents([memoryModule], offContext).includes('prompt.submit'));
-	assert.ok(handledEvents([memoryModule]).includes('prompt.submit'), 'without a context the gate counts as no wake');
+	assert.ok(!handledEvents([ownModule('memory')], offContext).includes('prompt.submit'));
+	assert.ok(handledEvents([ownModule('memory')]).includes('prompt.submit'), 'without a context the gate counts as no wake');
 	const prompt = { name: 'prompt.submit', harness: 'fake', cwd: off.repo, prompt: 'how do we rotate the database password' } as const;
 	assert.deepEqual((await dispatch(prompt, modules, offContext)).context, []);
 
 	const on = machine('settings:\n  memory:\n    recall-on-prompt: true\n');
 	const onContext = contextOf(on.repo, on.env);
-	assert.ok(handledEvents([memoryModule], onContext).includes('prompt.submit'));
+	assert.ok(handledEvents([ownModule('memory')], onContext).includes('prompt.submit'));
 	assert.match((await dispatch({ ...prompt, cwd: on.repo }, modules, onContext)).context.join('\n'), /Recall for this prompt[\s\S]*docs\/runbook\.md:3/);
 	assert.deepEqual((await dispatch({ ...prompt, cwd: on.repo, prompt: '/meter 200k' }, modules, onContext)).context, []);
 });
@@ -413,7 +413,7 @@ test('a shadow line counts every match of the prompt and keeps the first ten', a
 	const { repo, env } = machine(SHADOW_ON);
 	for (let i = 0; i < 12; i++) await memory(repo, env, ['add', '--type', 'fact', '--layer', 'project', '--summary', `Zeppelin hangar note ${i}.`]);
 	const words = 'where is the zeppelin hangar';
-	const all = openIndex(sourceScope(loadProject(repo), memorySettings.parse({}), env)).search(words, 1000);
+	const all = openIndex(sourceScope(loadProject(repo), defaultsOf<MemorySettings>('memory'), env)).search(words, 1000);
 	await dispatch({ name: 'prompt.submit', harness: 'fake', cwd: repo, prompt: words, sessionId: 's1' }, modules, contextOf(repo, env));
 	const [line] = shadowLines(env);
 	assert.ok(all.length > SHADOW_HITS, `${all.length} matches`);
@@ -423,9 +423,9 @@ test('a shadow line counts every match of the prompt and keeps the first ten', a
 test('with the shadow log on, the shim runs on prompts with words to search, through the filter in the event table', () => {
 	const { repo, env } = machine(SHADOW_ON);
 	const context = contextOf(repo, env);
-	assert.ok(handledEvents([memoryModule], context).includes('prompt.submit'));
-	const table = readFileSync(writeEventTable(repo, [memoryModule], context), 'utf8');
-	assert.ok(table.split('\n').includes(`prompt.submit\t(${SEARCHABLE_PROMPT})`), table);
+	assert.ok(handledEvents([ownModule('memory')], context).includes('prompt.submit'));
+	const table = readFileSync(writeEventTable(repo, [ownModule('memory')], context), 'utf8');
+	assert.ok(table.split('\n').includes(`prompt.submit\t(${ownModule('memory').filters!['prompt.submit']})`), table);
 });
 
 test('a shadow log that cannot be written is a notice, and recall still comes', async () => {

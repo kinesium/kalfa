@@ -5,7 +5,7 @@
 // session host. The list and the click ask the same questions, so the list says
 // what the click would do. continue-run.ts does it.
 import { existsSync } from 'node:fs';
-import type { CodeThereJson, ContinueReason } from '../../src/cli/json.ts';
+import type { CodeThereJson, ContinueReason } from './json.ts';
 import { Refusal } from '../../src/cli/refusal.ts';
 import type { AgentHost, Doing, HostAgentSession, HostOf } from '../../src/core/agent-host.ts';
 import { type Agent, ownersOf, readRegistry, type TaskRole } from '../../src/core/agents.ts';
@@ -23,14 +23,7 @@ import { loadSettings } from '../../src/core/settings.ts';
 import { knownCheckouts, MOVE_RECORDS, outsideLayer } from '../../src/core/task-checkouts.ts';
 import type { TaskRecord } from '../../src/core/task-record.ts';
 import { lastWrite, scanRecordsOf } from '../../src/core/task-store.ts';
-import { reasonLine, stateHere, stopBlock } from '../sync/block-here.ts';
-import { bothWentOn, isJoinedIn } from '../sync/both-went-on.ts';
-import { newestOf, type Offer, offersOf } from '../sync/bring-code.ts';
-import type { CodeStop, StopKind } from '../sync/code-stop.ts';
-import { type CodeThere, codeThere, isSameThere } from '../sync/code-words.ts';
-import { type Machines, machinesOf, type OtherMachine } from '../sync/machines.ts';
-import { readStop } from '../sync/sync-folder.ts';
-import type { Block, Trouble } from '../sync/trouble.ts';
+import { type Block, bothWentOn, type CodeStop, codeThere, type CodeThere, isJoinedIn, isSameThere, type Machines, machinesOf, newestOf, type Offer, offersOf, type OtherMachine, readStop, reasonLine, stateHere, stopBlock, type StopKind, type Trouble } from '../sync/api.ts';
 import { reportingCheckout } from './start.ts';
 import { scanThreads, type Thread } from './threads.ts';
 

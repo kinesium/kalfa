@@ -3,22 +3,23 @@
 // item on (it becomes a Plan or a Task) or drops it. Each change is one
 // commit in the Memory home, so the history says when and why. In a home with
 // Notes (ADR 0006) it writes them, through the one way that there is.
-import { homeFor, idLayers, layerFor, layerName, layersFor, onlyOne } from '../../src/cli/layers.ts';
-import { type CommandGroup, commandGroup, parseCommandArgs, type Run, UsageError } from '../../src/cli/command.ts';
-import type { Io } from '../../src/cli/io.ts';
-import { type DeferredDetailJson, type DeferredJson, jsonOption, printJson } from '../../src/cli/json.ts';
-import { KalfaError } from '../../src/core/errors.ts';
-import { homeToWrite, type Layer } from '../../src/core/memory/home.ts';
-import { withHomeLock } from '../../src/core/memory/home-lock.ts';
-import { placeOfProject } from '../../src/core/memory/homes.ts';
-import { slugOf } from '../../src/core/memory/record.ts';
-import { newNoteId } from '../../src/core/planner/note.ts';
-import type { NoteChange } from '../../src/core/planner/note-changes.ts';
-import { formOf } from '../../src/core/planner/note-files.ts';
-import { placeInLayer } from '../../src/core/planner/note-places.ts';
-import { applyChanges } from '../../src/core/planner/note-store.ts';
-import { loadProject } from '../../src/core/project.ts';
-import { checkItemId, deferredWork, type DeferredItem, type DeferredStatus, itemLine, renderItem, writeItem } from './deferred.ts';
+import { homeFor, idLayers, layerFor, layerName, layersFor, onlyOne } from '../../../src/cli/layers.ts';
+import { type CommandGroup, commandGroup, parseCommandArgs, type Run, UsageError } from '../../../src/cli/command.ts';
+import type { Io } from '../../../src/cli/io.ts';
+import type { DeferredDetailJson, DeferredJson } from '../json.ts';
+import { jsonOption, printJson } from '../../../src/cli/json.ts';
+import { KalfaError } from '../../../src/core/errors.ts';
+import { homeToWrite, type Layer } from '../../../src/core/memory/home.ts';
+import { withHomeLock } from '../../../src/core/memory/home-lock.ts';
+import { placeOfProject } from '../../../src/core/memory/homes.ts';
+import { slugOf } from '../../../src/core/memory/record.ts';
+import { newNoteId } from '../../../src/core/planner/note.ts';
+import type { NoteChange } from '../../../src/core/planner/note-changes.ts';
+import { formOf } from '../../../src/core/planner/note-files.ts';
+import { placeInLayer } from '../../../src/core/planner/note-places.ts';
+import { applyChanges } from '../../../src/core/planner/note-store.ts';
+import { loadProject } from '../../../src/core/project.ts';
+import { checkItemId, deferredWork, type DeferredItem, type DeferredStatus, itemLine, renderItem, writeItem } from '../deferred.ts';
 
 const today = () => new Date().toLocaleDateString('sv-SE');
 const layerOption = { layer: { type: 'string' } } as const;

@@ -3,7 +3,8 @@
 import { join } from 'node:path';
 import { z } from 'zod';
 import { machineConfigDir } from './machine-paths.ts';
-import { moduleList, moduleName, moduleNames } from './project.ts';
+import { currentNames } from './module-names.ts';
+import { moduleName, moduleNames } from './project.ts';
 import { syncListProblems } from './sync-list.ts';
 import { readVersioned, type VersionedFormat } from './versioned-file.ts';
 
@@ -29,7 +30,7 @@ export const MACHINE_NAME_FORM = "a machine's name has lower-case letters, digit
 export const machineField = z.string().regex(MACHINE_NAME, MACHINE_NAME_FORM);
 
 const settingsSchema = z.strictObject({
-	schema: z.literal(1),
+	schema: z.literal(2),
 	/** This machine's name, which its records carry (machine-name.ts); left out, it is the first label of the hostname. */
 	machine: machineField.optional(),
 	/**
@@ -43,13 +44,12 @@ const settingsSchema = z.strictObject({
 		})
 		.optional(),
 	/**
-	 * The Operator's own Modules: they run in every session on this machine,
-	 * in every repository and outside one. A repository's `kalfa.yaml` adds
-	 * its Modules on top; personal ones (the meter) belong here, not there.
+	 * The Modules that are on, in every session on this machine, in every
+	 * repository and outside one. A repository's `kalfa.yaml` adds its Modules on
+	 * top; personal ones (the meter) belong here, not there. Left out, nobody chose
+	 * yet, and the ones that kalfa recommends are on (listed-modules.ts).
 	 */
-	modules: moduleList,
-	/** The default Modules (listed-modules.ts) that the Operator turned off here. `modules` wins over a name in both. */
-	'modules-off': moduleNames.optional(),
+	modules: moduleNames.optional(),
 	/** The Standing memory budgets; each value left out takes its default. */
 	memory: memorySettings.optional(),
 	/** The Recap at session start (Core). */
@@ -75,13 +75,26 @@ const settingsSchema = z.strictObject({
 
 export type Settings = z.infer<typeof settingsSchema>;
 
-export const settingsFormat: VersionedFormat<Settings> = {
-	name: 'machine settings',
-	current: 1,
-	schema: settingsSchema,
-};
+/** The Modules that were on without a name in a list before ADR 0008: the first two always, the others where `modules-off` did not name them. */
+const ONCE_ALWAYS_ON = ['planner', 'rules'];
+const ONCE_BY_DEFAULT = ['agents', 'memory', 'sync'];
 
-export const DEFAULT_SETTINGS: Settings = { schema: 1, modules: [] };
+/** What settings from before ADR 0008 mean: one list with every Module that they left on. */
+function fromFirst({ 'modules-off': off = [], modules = [], ...rest }: Record<string, unknown>): Record<string, unknown> {
+	// Lists that are none are refused as they are.
+	if (!Array.isArray(modules) || !Array.isArray(off)) return { ...rest, modules, 'modules-off': off };
+	const listed = currentNames(modules);
+	const turnedOff = currentNames(off);
+	// A sync that was set up was on by its name alone: without it, a person had taken it out.
+	const isSyncSetUp = (rest.settings as Record<string, unknown> | undefined)?.sync !== undefined;
+	const byDefault = ONCE_BY_DEFAULT.filter((name) => !turnedOff.includes(name) && !(name === 'sync' && isSyncSetUp));
+	return { ...rest, modules: [...new Set([...listed, ...ONCE_ALWAYS_ON, ...byDefault])] };
+}
+
+export const settingsFormat: VersionedFormat<Settings> = { name: 'machine settings', current: 2, schema: settingsSchema, older: { 1: fromFirst } };
+
+/** The settings of a machine where nobody wrote any. */
+export const DEFAULT_SETTINGS: Settings = { schema: 2 };
 
 export function settingsPath(env: NodeJS.ProcessEnv = process.env): string {
 	return join(machineConfigDir(env), 'config.yaml');

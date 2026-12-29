@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { HOME_FORMAT, homeFormat, KINDS_FORMAT, NOTES_FORMAT } from '../src/core/memory/home-format.ts';
 import { memoryHome } from '../src/core/memory/homes.ts';
-import { notesCommand } from '../src/cli/commands/notes.ts';
+import { notesCommand } from '../modules/planner/commands/notes.ts';
 import { captureIo, machineNamed } from './helpers.ts';
 import { git, stateOf } from './homes-fixtures.ts';
 import { card, document, homeWith, inProject, item, NINE, NINE_LATER, noteMachine, oldTopic, putFiles, rawCard, runNote } from './note-fixtures.ts';

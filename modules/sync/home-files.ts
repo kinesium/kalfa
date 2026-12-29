@@ -12,8 +12,8 @@ import { checkNoteFile } from '../../src/core/planner/note-files.ts';
 import { parsePackRule, parseSkill } from '../../src/core/rules/pack.ts';
 import { parseRecord } from '../../src/core/task-record.ts';
 import { parseVersioned } from '../../src/core/versioned-file.ts';
-import { parseItem } from '../planner/deferred.ts';
-import { threadFormat } from '../agents/threads.ts';
+import { parseItem } from '../planner/api.ts';
+import { threadFormat } from '../agents/api.ts';
 
 /** `format` is the number of the home that the file is in. */
 type Parser = (text: string, path: string, id: string, format: number | undefined) => unknown;

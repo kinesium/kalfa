@@ -4,19 +4,19 @@
 import type { Adapter } from '../adapters/adapter.ts';
 import { dispatch } from '../core/dispatcher.ts';
 import type { CoreEvent, DispatchResult } from '../core/events.ts';
-import type { ModuleDefinition } from '../core/modules.ts';
 import type { Project } from '../core/project.ts';
+import type { Registry } from '../core/registry.ts';
 import { loadSettings } from '../core/settings.ts';
 import type { Io } from './io.ts';
 
 type Payload = CoreEvent extends infer E ? (E extends CoreEvent ? Omit<E, 'harness' | 'cwd'> : never) : never;
 
-export async function raise(payload: Payload, project: Project, io: Io, adapters: ReadonlyMap<string, Adapter>, registry: ReadonlyMap<string, ModuleDefinition>): Promise<DispatchResult> {
+export async function raise(payload: Payload, project: Project, io: Io, adapters: ReadonlyMap<string, Adapter>, registry: Registry): Promise<DispatchResult> {
 	const adapter = [...adapters.values()].find((a) => a.detect(io.env));
 	const sessionId = adapter?.currentSession?.(io.env);
 	const transcript = sessionId ? adapter?.usage?.transcriptOf(io.env, sessionId) : undefined;
 	const event = { ...payload, harness: adapter?.name ?? 'cli', cwd: io.cwd, ...(sessionId && { sessionId }), ...(transcript && { transcript }) } as CoreEvent;
-	return dispatch(event, registry, { project, settings: loadSettings(io.env), env: io.env, capabilities: adapter?.capabilities ?? new Set(), usage: adapter?.usage });
+	return dispatch(event, registry, { project, machine: loadSettings(io.env), env: io.env, capabilities: adapter?.capabilities ?? new Set(), usage: adapter?.usage });
 }
 
 /** Prints what the handlers said: context for the agent on stdout, notices on stderr. */

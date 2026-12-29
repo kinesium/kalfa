@@ -1,12 +1,13 @@
 // `kalfa agents list`: the Agents of the registry (ADR 0005), for the Operator and
 // for programs such as booster. This command reads and
 // checks the registry; kalfa agents add and remove change it (modules/agents/registry.ts).
-import { type Agent, placementProblems, readRegistries, registryPath, registryProblems, sessionAgentLine } from '../../core/agents.ts';
-import { sessionContext } from '../../core/memory/session-layers.ts';
-import { loadProject } from '../../core/project.ts';
-import { type Command, parseCommandArgs } from '../command.ts';
-import { agentJson, jsonOption, printJson } from '../json.ts';
-import { type Item, printList } from '../output.ts';
+import { type Agent, placementProblems, readRegistries, registryPath, registryProblems, sessionAgentLine } from '../../src/core/agents.ts';
+import { sessionContext } from '../../src/core/memory/session-layers.ts';
+import { loadProject } from '../../src/core/project.ts';
+import { type Command, parseCommandArgs } from '../../src/cli/command.ts';
+import { agentJson } from './json.ts';
+import { jsonOption, printJson } from '../../src/cli/json.ts';
+import { type Item, printList } from '../../src/cli/output.ts';
 
 const agentItem = ({ name, store, systems }: Agent): Item => ({ id: name, text: store ?? 'no store yet', more: systems.length ? [['systems', systems.join(', ')]] : [] });
 

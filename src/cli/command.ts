@@ -46,6 +46,8 @@ export interface CommandGroup {
 	old?: string;
 	/** Names that are gone, each with what to know: an older instruction may still have one. */
 	gone?: Readonly<Record<string, string>>;
+	/** What the group's word runs alone, or with a word behind it that names no command of the group. Its name is that of the group. */
+	own?: Command;
 	/** Runs the command that the first of the arguments name. */
 	run: Run;
 }
@@ -54,8 +56,8 @@ export interface CommandGroup {
 export interface ModuleCommands extends CommandGroup {
 	/** At most 80 characters. */
 	summary: string;
-	/** Always on: a core Module (`kind: core` in its `module.yaml`), or a part of kalfa itself that has no Module folder. */
-	core?: boolean;
+	/** The branch of kalfa itself, which is no Module: no setting turns it off. */
+	itself?: true;
 }
 
 /** A wrong command line; the CLI exits 2 and prints the usage. */

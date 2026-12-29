@@ -1,5 +1,7 @@
-// Every file kalfa owns carries a schema number, so a newer or older file is
-// named as such instead of failing on a field it does not know.
+// Every file kalfa owns carries a schema number, so a newer file is named as
+// such instead of failing on a field it does not know, and an older one is read
+// as what it means in the form of today. Only a command that changes a file
+// writes it in the new form.
 import { readFileSync } from 'node:fs';
 import { type Document, parse } from 'yaml';
 import { z } from 'zod';
@@ -10,6 +12,17 @@ export interface VersionedFormat<T> {
 	name: string;
 	current: number;
 	schema: z.ZodType<T>;
+	/** What the data of an older number means in the next one, by the older number. A number without an entry is refused. */
+	older?: Readonly<Record<number, (data: Data) => Data>>;
+}
+
+type Data = Record<string, unknown>;
+
+/** `data` in the form of today, from any number that the format still reads. */
+function upgraded<T>(data: Data, { current, older }: VersionedFormat<T>): Data {
+	const version = data.schema as number;
+	const next = version < current ? older?.[version] : undefined;
+	return next ? upgraded({ ...next(data), schema: version + 1 }, { current, older } as VersionedFormat<T>) : data;
 }
 
 export function parseVersioned<T>(text: string, path: string, format: VersionedFormat<T>): T {
@@ -22,17 +35,18 @@ export function parseVersioned<T>(text: string, path: string, format: VersionedF
 	if (typeof data !== 'object' || data === null || Array.isArray(data)) {
 		throw new KalfaError(`${path}: ${format.name} must be a mapping`);
 	}
-	const version = (data as Record<string, unknown>).schema;
-	if (!Number.isInteger(version)) {
+	if (!Number.isInteger((data as Data).schema)) {
 		throw new KalfaError(`${path}: ${format.name} needs \`schema: ${format.current}\``);
 	}
-	if ((version as number) > format.current) {
+	const version = (data as Data).schema as number;
+	if (version > format.current) {
 		throw new KalfaError(`${path}: ${format.name} schema ${version} is newer than this kalfa reads (${format.current}); upgrade kalfa`);
 	}
-	if ((version as number) < format.current) {
-		throw new KalfaError(`${path}: ${format.name} schema ${version} is older than ${format.current}; run \`kalfa migrate\``);
+	const today = upgraded(data as Data, format);
+	if ((today.schema as number) < format.current) {
+		throw new KalfaError(`${path}: ${format.name} schema ${version} is older than this kalfa reads (${format.current})`);
 	}
-	const result = format.schema.safeParse(data);
+	const result = format.schema.safeParse(today);
 	if (!result.success) {
 		throw new KalfaError(`${path}: ${format.name} is not valid:\n${z.prettifyError(result.error)}`);
 	}

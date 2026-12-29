@@ -12,7 +12,7 @@ export function planApprovals(sources: ModuleSource[], layout: ApprovalLayout): 
 	const approvals = noApprovals();
 	for (const source of sources) {
 		for (const kind of APPROVAL_KINDS) {
-			for (const pattern of source.manifest.commands[kind]) {
+			for (const pattern of source.manifest.approvals[kind]) {
 				const entry = layout.entry(pattern);
 				if (!approvals[kind].includes(entry)) approvals[kind].push(entry);
 			}

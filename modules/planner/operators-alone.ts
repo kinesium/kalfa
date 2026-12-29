@@ -5,16 +5,13 @@
 // from the Operator. It guards against a mistake: the text is read as it
 // stands, so a command hidden in a script or a variable gets through, and a text
 // that only names one is refused.
-import type { Handler } from '../../src/core/modules.ts';
+import type { EventOf, HandlerResult } from '../../src/core/events.ts';
 
 /** What can stand between two words of a command line: blanks, quotes, and a line that goes on. */
 const GAP = `["'\\\\\\s]+`;
 // The word `note` alone, so every way to call the group counts: by its name, by an alias, or through the file of the CLI.
 const APPLY = new RegExp(`\\bnote${GAP}apply\\b`);
 const OPERATOR = /\bnote\b[^]*--operator\b/;
-
-/** For the shim: a payload with neither of these starts no Node. */
-export const OPERATORS_ALONE_FILTER = '--operator|note.*apply';
 
 const FILE_HINT = 'A text that only names it goes in a file (Write tool), not on the command line.';
 
@@ -25,7 +22,7 @@ export function refusedToAgent(command: string): string | undefined {
 	return undefined;
 }
 
-export const refuseOperatorsAlone: Handler = (event) => {
-	const block = event.name === 'command.before' ? refusedToAgent(event.command) : undefined;
+export function refuseOperatorsAlone({ command }: EventOf<'command.before'>): HandlerResult | undefined {
+	const block = refusedToAgent(command);
 	return block ? { block } : undefined;
-};
+}

@@ -42,13 +42,12 @@ const rowsOf = (entries: readonly Entry[], view: HelpView): Row[] => shown(entri
 /** `kalfa --help`: the Modules, by whether they are on here. */
 export function printKalfaHelp(io: Io, tree: CommandTree, version: string, view: HelpView): void {
 	const rows = (modules: readonly ModuleCommands[]): Row[] => modules.map(({ name, summary }) => [name, summary]);
-	const optional = tree.modules.filter(({ core }) => !core);
 	const printModules = (title: string, modules: readonly ModuleCommands[]) => printPart(io, title, rows(modules), rows(tree.modules));
-	const state = (wanted: boolean | undefined) => optional.filter((module) => view.isOn(module) === wanted);
+	const state = (wanted: boolean | undefined) => tree.modules.filter((module) => !module.itself && view.isOn(module) === wanted);
 	const apart = tree.apart.flatMap((node) => ('commands' in node ? entriesBelow(tree, node.name) : [{ name: node.name, command: node, old: [] }]));
 	printTitle(io, `kalfa ${version} · workflow and tools for coding agents`);
 	say(io, '', 'Usage: kalfa <module> <command> [options]');
-	printModules('Always on', tree.modules.filter(({ core }) => core));
+	printModules('kalfa itself', tree.modules.filter(({ itself }) => itself));
 	printModules('On here', state(true));
 	printModules('Off here', state(false));
 	printModules('On or off, which the settings do not say: they cannot be read (kalfa setup doctor)', state(undefined));
@@ -61,7 +60,7 @@ export function printGroupHelp(io: Io, tree: CommandTree, name: string, group: C
 	const rows = rowsOf(entriesBelow(tree, name), view);
 	printTitle(io, `kalfa ${name}${'summary' in group ? ` · ${group.summary}` : ''}`);
 	say(io, '');
-	if (module && !module.core && view.isOn(module) === false) say(io, ...turnOn(module.name), '');
+	if (module && !module.itself && view.isOn(module) === false) say(io, ...turnOn(module.name), '');
 	if (rows.length) printItems(io, itemsOf(rows, '  '));
 	else say(io, 'No command here is for a person.');
 	printEnd(io, view, [['kalfa <module> <command> --help', 'how to use one']], [`kalfa ${name} --help --agent`, ALSO]);
@@ -73,7 +72,8 @@ const waysOf = ({ name, command: { usage } }: Entry): string[] => (typeof usage 
 /** The ways to call a command, under an error of a wrong one. */
 export const usageLines = (entry: Entry): string[] => waysOf(entry).map((way, i) => `${i ? '       ' : 'Usage: '}${way}`);
 
-export function printCommandHelp(io: Io, entry: Entry): void {
+/** `below`: the commands that stand behind the name of this one, such as `new` behind `kalfa setup modules`. */
+export function printCommandHelp(io: Io, entry: Entry, below: readonly Entry[] = []): void {
 	const { about, options = [], summary } = entry.command;
 	printTitle(io, `kalfa ${entry.name} · ${summary}`);
 	say(io, '');
@@ -83,6 +83,7 @@ export function printCommandHelp(io: Io, entry: Entry): void {
 		say(io, '');
 		printFacts(io, options.map(([name, text]): Fact => [`  ${name}`, text]));
 	}
+	printPart(io, 'More', below.map(({ name, command }) => [name, command.summary]));
 }
 
 /** What to say of a Module that is off here, and how it goes on. */

@@ -1,4 +1,4 @@
-// The agents Module's code (ADR 0005): at session start, the live threads of
+// The agents Module's handlers (ADR 0005): at session start, the live threads of
 // the session's Agent, so a nudge lost while the session host was down loses
 // no request; a request session gets its own threads and its way of working,
 // and a main session (or one with no role) learns that each thread has its own
@@ -15,26 +15,25 @@
 // session gets no list, since its Task is its work; one with no branch is told
 // again after each start how it works in a checkout that is not its own. A
 // conversation is told what it is and gets the live threads that it asked.
-import { type AgentHost, agentHostOf, type HostOf } from '../../src/core/agent-host.ts';
+import type { AgentHost, HostOf } from '../../src/core/agent-host.ts';
 import { readRegistries, type Role } from '../../src/core/agents.ts';
 import { delegatesWork } from '../../src/core/delegation.ts';
 import { KalfaError } from '../../src/core/errors.ts';
 import { type ContextPart, cutList } from '../../src/core/context-fit.ts';
-import type { CoreEvent, HandlerResult } from '../../src/core/events.ts';
+import type { EventOf, HandlerResult } from '../../src/core/events.ts';
 import { type HostSession, hostSessionOf, sameSession } from '../../src/core/host-session.ts';
 import type { Place } from '../../src/core/memory/homes.ts';
 import { sessionContext } from '../../src/core/memory/session-layers.ts';
-import type { HandlerContext, ModuleDefinition } from '../../src/core/modules.ts';
+import type { HandlerContext } from '../../src/core/modules.ts';
 import { lineRecord, namedTask, ownTaskId } from '../../src/core/own-task.ts';
 import { isConversation, ROLE_ENV } from '../../src/core/session-env.ts';
 import { requestShortId, taskShortId } from '../../src/core/short-id.ts';
 import type { TaskRecord } from '../../src/core/task-record.ts';
 import { readRecord, taskProject } from '../../src/core/task-store.ts';
-import { RESULT_PROMPT_FILTER } from '../../src/core/waiting-results.ts';
 import { conversationLines, isAskedBy } from './conversation.ts';
 import { heldSide, nextSide } from './elsewhere.ts';
 import { deliverAll, recordDeliveries } from './nudge.ts';
-import { promptHandler, waitingNotice } from './results.ts';
+import { waitingNotice } from './results.ts';
 import { isLive, isOn, noteStep, readThread, scanThreads, type Thread } from './threads.ts';
 import { threadLine } from './view.ts';
 import { closeNote, closeNudge, closeOwnSession, isDone, NAMED_WORKER_LINE, reportResult } from './worker.ts';
@@ -118,8 +117,8 @@ function conversationStart(context: HandlerContext, place: Place): HandlerResult
 	return { context: [...lines, list].join('\n'), gives: [threadsPart(list)], notice };
 }
 
-export const sessionStartHandler = (hostOf: HostOf) => (event: CoreEvent, context: HandlerContext): HandlerResult | undefined => {
-	if (event.name !== 'session.start' || event.subagent) return undefined;
+export const sessionStartHandler = (hostOf: HostOf) => (event: EventOf<'session.start'>, context: HandlerContext): HandlerResult | undefined => {
+	if (event.subagent) return undefined;
 	const shortId = ownTaskShortId(context);
 	const started = agentStart(context, hostOf);
 	const result = shortId ? { ...started, context: [shortIdLine(shortId), started?.context].filter(Boolean).join('\n') } : started;
@@ -229,8 +228,8 @@ const endsWithTask = (role: Role | undefined, record: TaskRecord): role is 'work
  * the host keeps showing it until the Operator has seen the result. One whose
  * result reached no one, or whose Done when does not hold, stays open.
  */
-export const taskCloseHandler = (hostOf: HostOf) => (event: CoreEvent, context: HandlerContext): HandlerResult | undefined => {
-	if (event.name !== 'task.close' || !context.project) return undefined;
+export const taskCloseHandler = (hostOf: HostOf) => (event: EventOf<'task.close'>, context: HandlerContext): HandlerResult | undefined => {
+	if (!context.project) return undefined;
 	const root = context.project.root;
 	const record = readRecord(root, event.task, context.env);
 	if (!record) return undefined;
@@ -248,22 +247,11 @@ export const taskCloseHandler = (hostOf: HostOf) => (event: CoreEvent, context: 
 
 const RELEASE = /\brequest\s+release\b/;
 
-export const agentsModule = {
-	name: 'agents',
-	// A prompt that brings a result starts Node also when the result is gone, to be stopped then. Any other prompt
-	// does while a result waits for the session, which the shim sees by itself (src/core/waiting-results.ts).
-	filters: { 'command.before': 'request[[:space:]]+release', 'prompt.submit': RESULT_PROMPT_FILTER },
-	failClosed: ['command.before'],
-	handlers: {
-		'session.start': sessionStartHandler(agentHostOf),
-		'prompt.submit': promptHandler(agentHostOf),
-		'task.close': taskCloseHandler(agentHostOf),
-		'command.before'(event) {
-			if (event.name !== 'command.before' || !RELEASE.test(event.command)) return undefined;
-			return {
-				block:
-					'kalfa agents refused: kalfa agents request release is the Operator\'s. A request that waits past its chain\'s hops waits for the Operator; tell the Operator its id. A text that only names the command goes in a file (Write tool), not on the command line.',
-			};
-		},
-	},
-} satisfies ModuleDefinition;
+/** The release of a request is the user's, so an agent's shell is refused it. */
+export function refuseRelease({ command }: EventOf<'command.before'>): HandlerResult | undefined {
+	if (!RELEASE.test(command)) return undefined;
+	return {
+		block:
+			'kalfa agents refused: kalfa agents request release is the Operator\'s. A request that waits past its chain\'s hops waits for the Operator; tell the Operator its id. A text that only names the command goes in a file (Write tool), not on the command line.',
+	};
+}

@@ -9,7 +9,7 @@ import { claudeRules } from '../src/adapters/claude/rules.ts';
 import { buildCommand } from '../src/cli/commands/build.ts';
 import { doctorCommand } from '../src/cli/commands/doctor.ts';
 import { installCommand, uninstallCommand } from '../src/cli/commands/install.ts';
-import { ruleCommand } from '../src/cli/commands/rule.ts';
+import { rulesBranch } from '../modules/rules/commands.ts';
 import type { Capability } from '../src/core/capabilities.ts';
 import { KalfaError } from '../src/core/errors.ts';
 import { allLayers, personalLayer, projectKey, projectLayerOfKey, readLayer, writeRecords } from '../src/core/memory/home.ts';
@@ -20,9 +20,10 @@ import { checkPackRule, commitPack, type PackRule, readPack, scanPack } from '..
 import { sessionRules } from '../src/core/rules/session.ts';
 import { applyUserRules } from '../src/core/rules/user-files.ts';
 import { captureIo, factLines, gitRepo, tempDir, tempRepo } from './helpers.ts';
+import { branchOf } from './fakes.ts';
 
 const adapters = new Map<string, Adapter>([['claude', claudeAdapter]]);
-const modulesDir = tempRepo({ 'guardrails/module.yaml': 'schema: 1\ndescription: Hard rules.\n' });
+const modulesDir = tempRepo({ 'rules/module.yaml': 'schema: 2\nsummary: The rules\nrecommended: true\n' });
 const moduleDirs = () => [modulesDir];
 const pkg = tempRepo({ 'package.json': '{}\n', 'dist/kalfa-hook': '', 'dist/adapters/claude/status-tap': '' });
 const LIMITS = { ruleChars: 600 };
@@ -31,7 +32,7 @@ const NONE: ReadonlySet<Capability> = new Set(['instruction-file']);
 
 /** A machine with its own HOME (so its Memory home), and a kalfa repository with an origin. */
 function machine() {
-	const home = tempRepo({ '.config/kalfa/config.yaml': 'schema: 1\nmodules: []\n' });
+	const home = tempRepo({ '.config/kalfa/config.yaml': 'schema: 2\nmodules: [rules]\n' });
 	const repo = gitRepo({ 'kalfa.yaml': 'schema: 1\nmodules: []\n', '.gitignore': '.kalfa/\n.claude/\n' });
 	execFileSync('git', ['-C', repo, 'remote', 'add', 'origin', 'git@github.com:Someone/Project.git']);
 	return { home, repo, env: { HOME: home } as NodeJS.ProcessEnv };
@@ -40,7 +41,7 @@ function machine() {
 async function rule(env: NodeJS.ProcessEnv, cwd: string, args: string[], stdin = '') {
 	const io = captureIo(cwd, env, stdin);
 	try {
-		const code = await ruleCommand(adapters, moduleDirs).run(args, io);
+		const code = await branchOf(rulesBranch({ adapters, moduleDirs })).run(args, io);
 		return { code, out: io.stdout.join('\n'), err: io.stderr.join('\n'), error: undefined };
 	} catch (error) {
 		if (error instanceof KalfaError) return { code: 1, out: io.stdout.join('\n'), err: io.stderr.join('\n'), error: error.message };

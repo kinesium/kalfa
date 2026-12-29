@@ -6,9 +6,9 @@
 // Task on its agent panes and marks the workspaces whose Tasks are all closed
 // (board.ts); Task close also tells the Operator about them.
 import type { CoreEventName } from '../../src/core/events.ts';
-import type { Handler, HandlerContext, ModuleDefinition } from '../../src/core/modules.ts';
+import type { Handler, HandlerContext, Handlers } from '../../src/core/modules.ts';
 import { diskLookups, refreshLabels } from './board.ts';
-import { errorText, type HerdrExec, herdrCli, inHerdr } from './launcher.ts';
+import { errorText, type HerdrExec, inHerdr } from './launcher.ts';
 
 /** The integration state Herdr prints for one harness, e.g. `current`; `undefined` when it lists none. */
 export function integrationState(status: string, harness: string): string | undefined {
@@ -40,24 +40,20 @@ function labelNotice(exec: HerdrExec, event: CoreEventName, { project, env }: Ha
 	return `kalfa herdr: workspace ${finished.join(', ')} has no open Task left. Tell the Operator; \`kalfa herdr board --clean\` lists it, and it closes only after their yes.`;
 }
 
-export function herdrModuleWith(exec: HerdrExec): ModuleDefinition {
+/** The handlers with Herdr's command line `exec`; the tests give a fake one. */
+export function herdrHandlers(exec: HerdrExec): Handlers<unknown> {
 	const labels: Handler = (event, context) => {
 		if (!inHerdr(context.env)) return undefined;
 		const notice = labelNotice(exec, event.name, context);
 		return notice ? { notice } : undefined;
 	};
 	return {
-		name: 'herdr',
-		handlers: {
-			'session.start'(event, context) {
-				if (event.name !== 'session.start' || !inHerdr(context.env)) return undefined;
-				const notice = [integrationNotice(exec, event.harness), labelNotice(exec, event.name, context)].filter(Boolean).join('\n');
-				return notice ? { notice } : undefined;
-			},
-			'section.close': labels,
-			'task.close': labels,
+		'session.start'(event, context) {
+			if (!inHerdr(context.env)) return undefined;
+			const notice = [integrationNotice(exec, event.harness), labelNotice(exec, event.name, context)].filter(Boolean).join('\n');
+			return notice ? { notice } : undefined;
 		},
+		'section.close': labels,
+		'task.close': labels,
 	};
 }
-
-export const herdrModule = herdrModuleWith(herdrCli);

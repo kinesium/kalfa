@@ -6,7 +6,8 @@
 import type { Adapter } from '../../src/adapters/adapter.ts';
 import { parseCommandArgs, UsageError } from '../../src/cli/command.ts';
 import type { Io } from '../../src/cli/io.ts';
-import { type CodeThereJson, type ContinuedJson, type ContinueJson, jsonOption, printJson } from '../../src/cli/json.ts';
+import type { CodeThereJson, ContinuedJson, ContinueJson } from './json.ts';
+import { jsonOption, printJson } from '../../src/cli/json.ts';
 import { type Item, plural, printList, say } from '../../src/cli/output.ts';
 import { refusedJson } from '../../src/cli/refusal.ts';
 import type { HostOf } from '../../src/core/agent-host.ts';
@@ -15,9 +16,7 @@ import { oneLine } from '../../src/core/one-line.ts';
 import { ago } from '../../src/core/recap.ts';
 import { LISTED_MAX, nextLine, taskIdOf } from '../../src/core/task-record.ts';
 import { lastWrite } from '../../src/core/task-store.ts';
-import { startApart } from '../sync/apart.ts';
-import { codeWords } from '../sync/code-words.ts';
-import { didWords, heardWords, machineLine } from '../sync/machines.ts';
+import { codeWords, didWords, heardWords, machineLine, startApart } from '../sync/api.ts';
 import { awayOf, type AwayWork, checkBranch, groundOf, readyFor, type View, viewOf } from './continue-look.ts';
 import { type ContinueDeps, goOn } from './continue-run.ts';
 

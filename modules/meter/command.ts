@@ -7,17 +7,18 @@
 // close. `kalfa meter reset-wait` is the detached waiter that
 // a logical point starts (reset.ts).
 import type { Adapter } from '../../src/adapters/adapter.ts';
-import { type Command, commandGroup, type ModuleCommands, parseCommandArgs, UsageError } from '../../src/cli/command.ts';
+import { type Command, parseCommandArgs, UsageError } from '../../src/cli/command.ts';
 import type { Io } from '../../src/cli/io.ts';
+import type { ModuleBranch } from '../../src/cli/module-commands.ts';
 import { printHeading, printItems, printTable, printTitle, say } from '../../src/cli/output.ts';
 import { KalfaError } from '../../src/core/errors.ts';
 import { ownTaskId } from '../../src/core/own-task.ts';
 import { loadProject } from '../../src/core/project.ts';
-import { loadSettings } from '../../src/core/settings.ts';
+import { settingsIn } from '../../src/core/own-settings.ts';
 import { isConversation } from '../../src/core/session-env.ts';
 import { sleepSync } from '../../src/core/sleep.ts';
 import { readRecord } from '../../src/core/task-store.ts';
-import { startReset } from './handlers.ts';
+import { type MeterSettings, startReset } from './handlers.ts';
 import { driverOf, hostOf } from './host.ts';
 import { type Part, report } from './report.ts';
 import { readResets, resetJobSchema, runReset, spawnWaiter } from './reset.ts';
@@ -44,7 +45,7 @@ function printPart(io: Io, { title, lines = [], rows = [], items = [] }: Part): 
 	printItems(io, items);
 }
 
-export function meterCommand(adapters: ReadonlyMap<string, Adapter>, now = () => Date.now()): ModuleCommands {
+export function meterBranch(adapters: ReadonlyMap<string, Adapter>, now = () => Date.now()): ModuleBranch {
 	const usage: Command = {
 		name: 'usage',
 		audience: 'person',
@@ -77,16 +78,14 @@ export function meterCommand(adapters: ReadonlyMap<string, Adapter>, now = () =>
 			return 0;
 		},
 	};
-	return commandGroup({
-		name: 'meter',
-		summary: 'The context size, the usage limits, and where the usage went',
+	return {
 		commands: [
 			usage,
 			{ name: 'auto', audience: 'agent', summary: 'Turn Auto mode on or off for this session', usage: '[off]', about: 'Only when the Operator asks for an autonomous run.', run: async (args, io) => auto(adapters, args, io) },
 			{ name: 'reset', audience: 'agent', summary: 'Reset this session when the turn ends', usage: '', about: 'For Auto mode, at a logical point that is no Section or Task close. The work goes on by itself.', run: async (args, io) => reset(adapters, args, io, now) },
 			{ name: 'reset-wait', audience: 'program', summary: 'Wait for the end of the turn, then reset', usage: '<job>', runsOff: true, run: async (args, io) => resetWait(args, io) },
 		],
-	});
+	};
 }
 
 /** `kalfa meter auto [off]`: the agent's switch for its own session. */
@@ -132,7 +131,7 @@ function reset(adapters: ReadonlyMap<string, Adapter>, args: string[], io: Io, n
 	const { refused } = startReset(
 		{
 			env: io.env,
-			settings: loadSettings(io.env),
+			auto: settingsIn<MeterSettings>('meter', io).auto,
 			project,
 			usage: adapter?.usage,
 			sessionId,

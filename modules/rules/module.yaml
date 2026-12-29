@@ -1,0 +1,22 @@
+schema: 2
+title: Rules
+summary: How agents should work, everywhere or in one project
+about: >
+  A rule loads always, with the files it is about, or as a skill with the work it is about.
+  Each layer of the memory has its Rule pack, private and with a history, and every harness gets it in the form it reads.
+recommended: true
+why: What you tell an agent once holds in every later session, in every harness.
+needs:
+  - capability: context-injection
+    without: rules that no file holds do not load; the agent runs kalfa rules list itself
+  - capability: instruction-file
+    without: "the Personal layer's rules load in the session report, under the harness's cap"
+  - capability: path-rules
+    without: a path-scoped rule loads in every session, with its paths named after it
+  - capability: skills
+    without: a skill-form rule loads as a pointer line among the rules that load always
+events:
+  session.start:
+approvals:
+  allow:
+    - kalfa rules list*

@@ -1,12 +1,12 @@
 // `kalfa planner task migrate`: moves the Task Records of this repository into the
 // Memory home and, with --back, out of it again (src/core/task-migration.ts).
-import { mainCheckout, statePath } from '../../core/private-dir.ts';
-import { planBack, takeBack, type WayBack } from '../../core/task-migration-back.ts';
-import { finishMove, type LayerMove, moveLayer, moveTasks, type NameThreadSessions, planLayerMove, planMove, strayFiles, type TaskMove } from '../../core/task-migration.ts';
-import { readPlace, tasksLayer } from '../../core/task-store.ts';
-import { parseCommandArgs } from '../command.ts';
-import type { Io } from '../io.ts';
-import { requireProject } from '../project.ts';
+import { mainCheckout, statePath } from '../../../src/core/private-dir.ts';
+import { planBack, takeBack, type WayBack } from '../../../src/core/task-migration-back.ts';
+import { finishMove, type LayerMove, moveLayer, moveTasks, type NameThreadSessions, planLayerMove, planMove, strayFiles, type TaskMove } from '../../../src/core/task-migration.ts';
+import { readPlace, tasksLayer } from '../../../src/core/task-store.ts';
+import { parseCommandArgs } from '../../../src/cli/command.ts';
+import type { Io } from '../../../src/cli/io.ts';
+import { requireProject } from '../../../src/cli/project.ts';
 
 const DRY_RUN = 'Nothing is changed yet';
 

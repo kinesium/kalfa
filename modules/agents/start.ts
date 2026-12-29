@@ -7,7 +7,7 @@ import { KalfaError } from '../../src/core/errors.ts';
 import type { HomeSyncOf } from '../../src/core/home-sync.ts';
 import { type HostSession, sameSession, sessionWords } from '../../src/core/host-session.ts';
 import type { Place } from '../../src/core/memory/homes.ts';
-import { isModuleOn } from '../../src/core/modules.ts';
+import { isModuleOn } from '../../src/core/listed-modules.ts';
 import { mainCheckout } from '../../src/core/private-dir.ts';
 import { loadProject } from '../../src/core/project.ts';
 import type { Settings } from '../../src/core/settings.ts';
@@ -73,7 +73,7 @@ export function reportingCheckout(agent: Agent, who: TaskRole, { host, settings,
 	if (!folder) throw new KalfaError(`${agent.store} is not in ${host.name}'s Project list, so kalfa cannot find its folder`);
 	const main = mainCheckout(folder);
 	checkTaskHome(place, main, env);
-	if (!isModuleOn(MODULE, loadProject(main), settings, env)) {
+	if (!isModuleOn(MODULE, { project: loadProject(main), machine: settings, env })) {
 		throw new KalfaError(`the ${MODULE} Module is not on in ${main}, so the ${who}'s Task close could not report; turn it on (modules: in its kalfa.yaml, or in the machine settings)`);
 	}
 	return main;

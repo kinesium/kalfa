@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import { openThread, writeThread } from '../modules/agents/threads.ts';
 import { claudeAdapter } from '../src/adapters/claude/adapter.ts';
 import { hookCommand } from '../src/cli/commands/hook.ts';
-import { startTask } from '../src/cli/commands/task.ts';
+import { startTask } from '../modules/planner/commands/task.ts';
 import { registryPath, ROLES, type Role } from '../src/core/agents.ts';
 import { contextSizes } from '../src/core/context-size.ts';
 import { writeLine } from '../src/core/line-of-work.ts';
@@ -20,9 +20,9 @@ import { loadProject } from '../src/core/project.ts';
 import { commitPack, type PackRule } from '../src/core/rules/pack.ts';
 import type { WorkPart } from '../src/core/task-record.ts';
 import { readRecord } from '../src/core/task-store.ts';
-import { modules } from '../src/modules/index.ts';
 import { captureIo, gitRepo, tempDir } from './helpers.ts';
 import { putRecord, setWritten } from './task-fixtures.ts';
+import { kalfaModules } from './fakes.ts';
 
 const CAP = claudeAdapter.contextCap!;
 const KEY = 'github.com/o/app';
@@ -84,7 +84,7 @@ function sessionOf({ env, repo }: Machine, role: Who) {
 	if (role !== 'none') writeLine(own, { host: 'booster', id: role }, { task: role === 'orchestrator' ? HELD : OWN, repo });
 	const hook = async (name: string, payload: object) => {
 		const io = captureIo(repo, own, JSON.stringify({ session_id: `s-${role}`, cwd: repo, ...payload }));
-		assert.equal(await hookCommand(new Map([['claude', claudeAdapter]]), modules).run(['claude', name], io), 0, io.stderr.join('\n'));
+		assert.equal(await hookCommand(new Map([['claude', claudeAdapter]]), kalfaModules).run(['claude', name], io), 0, io.stderr.join('\n'));
 		const out = JSON.parse(io.stdout.join('')) as { systemMessage?: string; hookSpecificOutput: { additionalContext: string } };
 		return { context: out.hookSpecificOutput.additionalContext, notice: out.systemMessage ?? '' };
 	};

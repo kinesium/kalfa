@@ -19,7 +19,7 @@
 // orchestrator's Task reports and ends its session the same way (orchestrator.ts
 // starts one).
 import { basename, dirname, join } from 'node:path';
-import { startTask } from '../../src/cli/commands/task.ts';
+import { startTask } from '../planner/api.ts';
 import { taskWorktree, type TaskWorktreeDeps } from '../../src/cli/task-worktree.ts';
 import type { Agent, Role } from '../../src/core/agents.ts';
 import type { AgentHost } from '../../src/core/agent-host.ts';

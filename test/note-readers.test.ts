@@ -9,7 +9,6 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { plannerModule } from '../modules/planner/handlers.ts';
 import { refusedToAgent } from '../modules/planner/operators-alone.ts';
 import { faultsOf } from '../modules/sync/home-files.ts';
 import { main } from '../src/cli/main.ts';
@@ -18,12 +17,12 @@ import { memoryHome, twoHomes } from '../src/core/memory/homes.ts';
 import { dispatch } from '../src/core/dispatcher.ts';
 import { loadProject } from '../src/core/project.ts';
 import { loadSettings } from '../src/core/settings.ts';
-import { modules } from '../src/modules/index.ts';
-import { fakeAdapter } from './fakes.ts';
+import { fakeAdapter, kalfaModules, ownModule, raise } from './fakes.ts';
 import { git, stateOf } from './homes-fixtures.ts';
 import { captureIo, tempDir, tempRepo } from './helpers.ts';
 import { card, homeWith, inProject, item, noteMachine, oldTopic, putFiles, rawCard } from './note-fixtures.ts';
 import { shimIn } from './shim-fixtures.ts';
+import { writeMachineEventTable } from '../src/core/fast-path.ts';
 
 const KEY = 'github.com/o/shop';
 const day = /^\d{4}-\d\d-\d\d$/;
@@ -48,9 +47,9 @@ async function ok(env: NodeJS.ProcessEnv, cwd: string, args: string[], stdin = '
 	return out;
 }
 
-function sessionStart(env: NodeJS.ProcessEnv, cwd: string) {
-	const context = { project: loadProject(cwd), settings: loadSettings(env), env, capabilities: fakeAdapter.capabilities };
-	return plannerModule.handlers['session.start']({ name: 'session.start', harness: 'fake', cwd, source: 'startup' }, context);
+async function startIn(env: NodeJS.ProcessEnv, cwd: string) {
+	const context = { project: loadProject(cwd), machine: loadSettings(env), env, capabilities: fakeAdapter.capabilities };
+	return await raise('planner', { name: 'session.start', harness: 'fake', cwd, source: 'startup' }, context);
 }
 
 /** A machine whose home has Notes: one in each state of the project, and one for every project. */
@@ -98,15 +97,15 @@ test('kalfa defer works on the Notes, and its JSON keeps its shape', async () =>
 
 test('the session start counts the Notes by state and layer, and names a file that cannot be read', async () => {
 	const { env, shop, home, outside } = await withNotes();
-	assert.deepEqual(sessionStart(env, shop), {
+	assert.deepEqual(await startIn(env, shop), {
 		context:
 			'Notes, work that is no Task yet: 4 open (personal: 1 deferred; project: 1 inbox, 1 deferred, 1 ready; 1 with a condition). The list: kalfa planner note list. The Operator alone makes one ready, and it is closed (done, dropped) on their word; a condition is only something to report, it never starts the work.',
 		notice: 'kalfa: planner: 4 open Notes',
 	});
 	putFiles(home, { [inProject(KEY, 'notes/cc01.json')]: '{' });
-	assert.match(sessionStart(env, shop)?.notice ?? '', /\nkalfa: Notes left out: .*cc01\.json: not valid JSON$/);
+	assert.match((await startIn(env, shop))?.notice ?? '', /\nkalfa: Notes left out: .*cc01\.json: not valid JSON$/);
 	await ok(env, outside, ['planner', 'note', 'add', '--title', 'Of no project']);
-	assert.match(sessionStart(env, shop)?.context ?? '', /; this machine: 1 inbox; /);
+	assert.match((await startIn(env, shop))?.context ?? '', /; this machine: 1 inbox; /);
 });
 
 test('the memory search finds Notes, the open ones before the closed, and no topic', async () => {
@@ -123,7 +122,7 @@ test('in a home from before the Notes a card changes nothing for what reads defe
 	homeWith(memoryHome(env), files);
 	const readers = async () => [
 		await ok(env, shop, ['defer', 'list', '--all', '--json']),
-		sessionStart(env, shop),
+		await startIn(env, shop),
 		await ok(env, shop, ['memory', 'search', 'later', 'dark', 'idea']),
 		(await ok(env, shop, ['setup', 'doctor'])).split('\n').filter((line) => line.includes('form')),
 	];
@@ -175,7 +174,7 @@ async function twoSides() {
 
 test('a reader in a Shared project says nothing of the Notes of the Local home', async () => {
 	const { env, inShared, inLocal, homes } = await twoSides();
-	const readers = async (cwd: string) => [await ok(env, cwd, ['defer', 'list', '--all']), await ok(env, cwd, ['memory', 'search', 'walrus', 'quokka']), JSON.stringify(sessionStart(env, cwd)), await ok(env, cwd, ['setup', 'doctor'])];
+	const readers = async (cwd: string) => [await ok(env, cwd, ['defer', 'list', '--all']), await ok(env, cwd, ['memory', 'search', 'walrus', 'quokka']), JSON.stringify(await startIn(env, cwd)), await ok(env, cwd, ['setup', 'doctor'])];
 	putFiles(homes.local, { 'notes/dd01.json': rawCard('dd01') });
 	const [list, search, start, doctor] = await readers(inShared);
 	assert.match(list! + search!, /Heron walrus/);
@@ -218,12 +217,12 @@ test("what is the Operator's alone is refused in an agent's shell", async () => 
 	const guard = (command: string) => refusedToAgent(command);
 	for (const [command, why] of REFUSED) assert.match(guard(command) ?? '', why, command);
 	for (const command of ALLOWED) assert.equal(guard(command), undefined, command);
-	const result = await dispatch({ name: 'command.before', harness: 'fake', cwd: tempDir(), command: REFUSED[0]![0] }, modules, { project: undefined, settings: loadSettings({ HOME: tempDir() }), env: { HOME: tempDir() }, capabilities: fakeAdapter.capabilities });
+	const result = await dispatch({ name: 'command.before', harness: 'fake', cwd: tempDir(), command: REFUSED[0]![0] }, kalfaModules, { project: undefined, machine: loadSettings({ HOME: tempDir() }), env: { HOME: tempDir() }, capabilities: fakeAdapter.capabilities });
 	assert.match(result.block.join(), REFUSED[0]![1], 'in no repository and with no Module turned on');
-	assert.ok(plannerModule.failClosed.includes('command.before'));
+	assert.ok(ownModule('planner').failClosed!.includes('command.before'));
 });
 
-test('the shim starts Node for what is refused in every folder, with no settings and an empty table, and not for other commands', () => {
+test('the shim starts Node for what is refused in every folder, and not for other commands', () => {
 	const dir = tempDir();
 	const shim = shimIn(dir);
 	const stub = join(dir, 'node-stub');
@@ -231,7 +230,7 @@ test('the shim starts Node for what is refused in every folder, with no settings
 	chmodSync(stub, 0o755);
 	const env = { ...process.env, KALFA_NODE: stub, XDG_CONFIG_HOME: join(dir, 'config'), XDG_CACHE_HOME: join(dir, 'cache'), XDG_DATA_HOME: join(dir, 'data') };
 	mkdirSync(join(dir, 'cache', 'kalfa'), { recursive: true });
-	writeFileSync(join(dir, 'cache', 'kalfa', 'events'), '');
+	writeMachineEventTable(env, [ownModule('planner')]);
 	const starts = (cwd: string, command: string) => execFileSync('bash', [shim, 'claude', 'command.before'], { cwd, env, input: JSON.stringify({ tool_name: 'Bash', tool_input: { command } }), encoding: 'utf8' }) !== '';
 	for (const cwd of [tempDir(), tempRepo()]) {
 		for (const [command] of REFUSED) assert.ok(starts(cwd, command), command);

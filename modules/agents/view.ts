@@ -1,7 +1,7 @@
 // How a request thread reads: one line at the session start, an item of
 // `kalfa agents request list`, the whole thread for `kalfa agents request show`,
 // and its JSON for other programs.
-import type { RequestDetailJson, RequestJson } from '../../src/cli/json.ts';
+import type { RequestDetailJson, RequestJson } from './json.ts';
 import type { Detail, Item } from '../../src/cli/output.ts';
 import { requestShortIds } from '../../src/core/short-id.ts';
 import { elsewhereWords } from './elsewhere.ts';

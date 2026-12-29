@@ -11,11 +11,11 @@ import { registryPath } from '../../src/core/agents.ts';
 import { memoryHome } from '../../src/core/memory/homes.ts';
 import { checkLimits } from '../../src/core/usage-limits.ts';
 import type { LastRequest } from '../../src/core/usage.ts';
-import { handlerContext } from '../../test/fakes.ts';
+import { handlerContext, raise } from '../../test/fakes.ts';
 import { gitRepo, pathOf, tempDir } from '../../test/helpers.ts';
 import { COMPACT_AT, GUARD_FROM, IDLE_MS, REPEAT_EVERY } from './budget.ts';
 import { decide, type GuardInput, meterLevel, onlyMonitorExpiry, parseMeter } from './guard.ts';
-import { freshStart, meterModule } from './handlers.ts';
+import { freshStart } from './handlers.ts';
 import { carryCost, requestCost, rewriteCost } from './pricing.ts';
 import { cacheWrites, report, wakeups } from './report.ts';
 import { putRecord } from '../../test/task-fixtures.ts';
@@ -182,14 +182,14 @@ test('the handler reads the session through the Adapter, keeps its state in the 
 	const context = { ...handlerContext(['meter']), env, usage: claudeAdapter.usage };
 	const event = (path: string, extra = {}) => ({ harness: 'claude', cwd: '/', name: 'tool.after' as const, tool: 'Bash', durationMs: 10, sessionId: 's1', transcript: path, ...extra });
 	const path = transcript(160_000);
-	assert.match((await meterModule.handlers['tool.after'](event(path), context))?.context ?? '', /160k tokens/);
-	assert.equal(await meterModule.handlers['tool.after'](event(path), context), undefined, 'said once');
+	assert.match((await raise('meter', event(path), context))?.context ?? '', /160k tokens/);
+	assert.equal(await raise('meter', event(path), context), undefined, 'said once');
 	assert.ok(existsSync(join(env.HOME, '.cache', 'kalfa', 'meter', 's1.json')));
-	assert.equal(await meterModule.handlers['tool.after'](event(path, { sessionId: 's2', subagent: true }), context), undefined);
-	const stopped = await meterModule.handlers['tool.after'](event(transcript(300_000, 90), { sessionId: 's3', tool: 'AskUserQuestion', durationMs: 90 * 60_000 }), context);
+	assert.equal(await raise('meter', event(path, { sessionId: 's2', subagent: true }), context), undefined);
+	const stopped = await raise('meter', event(transcript(300_000, 90), { sessionId: 's3', tool: 'AskUserQuestion', durationMs: 90 * 60_000 }), context);
 	assert.match(stopped?.stop ?? '', /Paused before the next request[\s\S]*\/clear starts a fresh, small session/);
 	const project = { ...context, project: { root: '/r', file: { schema: 1 as const, modules: ['meter'], plans: [], settings: { meter: { 'compact-at': 50_000 } } } } };
-	await assert.rejects(Promise.resolve().then(() => meterModule.handlers['tool.after'](event(path, { sessionId: 's4' }), project)), /settings\.meter \(kalfa\.yaml or the machine settings\): compact-at/);
+	await assert.rejects(raise('meter', event(path, { sessionId: 's4' }), project), /settings\.meter \(kalfa\.yaml or the machine settings\): compact-at/);
 });
 
 /** A repository of Agent infra on a machine with booster; `session` is the environment of a booster session with a role. */
@@ -216,16 +216,16 @@ test("the Operator's typed prompt and their late answer pass a cold session that
 	});
 	const turn = async (env: NodeJS.ProcessEnv, prompt = 'what next?', cwd = root) => {
 		const { context, event } = inTurn(env, cwd);
-		const typed = await meterModule.handlers['prompt.submit']({ ...event, name: 'prompt.submit', prompt }, context);
+		const typed = await raise('meter', { ...event, name: 'prompt.submit', prompt }, context);
 		if (typed?.block) return typed.block;
-		const first = await meterModule.handlers['tool.after']({ ...event, name: 'tool.after', tool: 'Bash', durationMs: 10 }, context);
+		const first = await raise('meter', { ...event, name: 'tool.after', tool: 'Bash', durationMs: 10 }, context);
 		return first?.stop ?? 'passed';
 	};
 	/** A tool that ends after the Operator answered it, or approved it, hours later. */
 	const late = async (env: NodeJS.ProcessEnv, tool: string, cwd = root) => {
 		const { context, event } = inTurn(env, cwd);
 		const durationMs = tool === 'Bash' ? 2_000 : 570 * 60_000;
-		return (await meterModule.handlers['tool.after']({ ...event, name: 'tool.after', tool, durationMs }, context))?.stop ?? 'passed';
+		return (await raise('meter', { ...event, name: 'tool.after', tool, durationMs }, context))?.stop ?? 'passed';
 	};
 	for (const role of ['main', undefined, 'worker', 'orchestrator', 'conversation']) {
 		assert.equal(await turn(session(role)), 'passed', `a prompt, role ${role}`);

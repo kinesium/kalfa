@@ -3,17 +3,17 @@
 // src/core/planner/note-move.ts). Without --yes it shows what would move and
 // changes nothing. It prints counts and ids; the titles, which are the
 // Operator's, only with --titles.
-import { KalfaError } from '../../core/errors.ts';
-import { type Place, placeOfProject } from '../../core/memory/homes.ts';
-import { oneLine } from '../../core/one-line.ts';
-import { loadProject } from '../../core/project.ts';
-import { NOTE_STATES } from '../../core/planner/note.ts';
-import { type Counts, countsOf } from '../../core/planner/note-home.ts';
-import { type HomeBack, takeNotesBack } from '../../core/planner/note-move-back.ts';
-import { boardIdsIn, type HomeMove, isToMove, type MovePlan, moveToNotes, planMove, unknownReady } from '../../core/planner/note-move.ts';
-import { type Command, parseCommandArgs, UsageError } from '../command.ts';
-import type { Io } from '../io.ts';
-import { plural, say } from '../output.ts';
+import { KalfaError } from '../../../src/core/errors.ts';
+import { type Place, placeOfProject } from '../../../src/core/memory/homes.ts';
+import { oneLine } from '../../../src/core/one-line.ts';
+import { loadProject } from '../../../src/core/project.ts';
+import { NOTE_STATES } from '../../../src/core/planner/note.ts';
+import { type Counts, countsOf } from '../../../src/core/planner/note-home.ts';
+import { type HomeBack, takeNotesBack } from '../../../src/core/planner/note-move-back.ts';
+import { boardIdsIn, type HomeMove, isToMove, type MovePlan, moveToNotes, planMove, unknownReady } from '../../../src/core/planner/note-move.ts';
+import { type Command, parseCommandArgs, UsageError } from '../../../src/cli/command.ts';
+import type { Io } from '../../../src/cli/io.ts';
+import { plural, say } from '../../../src/cli/output.ts';
 
 const NAME = 'kalfa planner note migrate';
 
