@@ -1,6 +1,6 @@
 // The branch `setup` (ADR 0007): kalfa itself on this machine and in a
 // repository. It is no Module, since it is what turns the Modules on.
-import { packageRoot } from '../../core/package-root.ts';
+import { stableRoot } from '../../core/package-root.ts';
 import { commandGroup, type ModuleCommands } from '../command.ts';
 import type { Kalfa } from '../module-commands.ts';
 import { buildCommand } from './build.ts';
@@ -15,7 +15,7 @@ import { checkModuleCommand, newModuleCommand } from './module-author.ts';
 import { addModulesCommand, removeModulesCommand } from './module-sources.ts';
 import { disableCommand, enableCommand } from './module-switch.ts';
 
-const root = () => packageRoot();
+const root = () => stableRoot();
 
 export function setupCommands({ adapters, registry, moduleDirs, homeSyncOf }: Kalfa): ModuleCommands {
 	return commandGroup({

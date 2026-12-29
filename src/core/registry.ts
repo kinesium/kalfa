@@ -35,9 +35,9 @@ interface CodePlace {
 	load: () => Promise<{ default?: unknown }>;
 }
 
-/** The code of the Module in the folder `dir`; none for one that has only skills, rules and approvals. */
+/** The code of the Module in the folder `dir`; none for one that has only skills, rules and approvals. A folder that stands in for the package's own (KALFA_MODULES_DIR) has the same code. */
 export function codeOf(name: string, dir: string): CodePlace | undefined {
-	const own = dirname(dir) === modulesRoot({}) ? ownCode[name] : undefined;
+	const own = [modulesRoot({}), modulesRoot()].includes(dirname(dir)) ? ownCode[name] : undefined;
 	if (own) return { where: dir, load: own };
 	const file = CODE_FILES.map((each) => join(dir, each)).find((path) => existsSync(path));
 	return file === undefined ? undefined : { where: file, load: () => import(pathToFileURL(file).href) as Promise<{ default?: unknown }> };

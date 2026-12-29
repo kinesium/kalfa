@@ -66,6 +66,10 @@ export function lazyBranches(kalfa: Kalfa): LazyBranch[] {
 export async function treeFor(first: string | undefined, setup: ModuleCommands, branches: readonly LazyBranch[]): Promise<CommandTree> {
 	if (first === setup.name) return { modules: [setup], apart: [] };
 	const called = branches.filter(({ name }) => name === first);
-	const loaded = await Promise.all((called.length ? called : branches).map((branch) => branch.load()));
+	const tried = await Promise.allSettled((called.length ? called : branches).map((branch) => branch.load()));
+	// One whose code does not load takes none of the others along; whoever calls it by its name hears why.
+	const failed = tried.find((each) => each.status === 'rejected');
+	if (called.length && failed) throw failed.reason;
+	const loaded = tried.flatMap((each) => (each.status === 'fulfilled' ? [each.value] : []));
 	return { modules: called.length ? loaded.map(({ branch }) => branch) : [setup, ...loaded.map(({ branch }) => branch)], apart: loaded.flatMap(({ apart = [] }) => apart) };
 }

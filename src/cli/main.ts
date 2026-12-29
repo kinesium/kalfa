@@ -112,7 +112,14 @@ export async function main(argv: string[], io: Io): Promise<number> {
 		return 0;
 	}
 
-	const tree = await commands.tree(first);
+	let tree: CommandTree;
+	try {
+		tree = await commands.tree(first);
+	} catch (error) {
+		if (!(error instanceof KalfaError)) throw error;
+		io.err(`kalfa ${first}: the Module ${first} is left out: ${error.message}\nWhat is wrong with it: kalfa setup modules check ${first}`);
+		return 1;
+	}
 	let found: Found;
 	try {
 		found = (asksHelp ? undefined : onceAlone(tree, argv)) ?? find(tree, argv);

@@ -90,7 +90,7 @@ test('init refuses a name that is gone and says the new one', async () => {
 });
 
 function checkout(): string {
-	const root = tempRepo({ 'package.json': '{}', 'dist/kalfa.mjs': '', 'dist/kalfa-hook': '', 'dist/adapters/claude/status-tap': '' });
+	const root = tempRepo({ 'package.json': '{}', 'dist/kalfa': '', 'dist/kalfa-hook': '', 'dist/adapters/claude/status-tap': '' });
 	return root;
 }
 
@@ -99,7 +99,7 @@ test('link points the bin folder at this checkout, unlink removes only those lin
 	const bin = join(tempDir(), 'bin');
 	const env = { KALFA_BIN_DIR: bin, PATH: `/nowhere:${bin}` };
 	const linked = await run(linkCommand(() => pkg), tempDir(), [], env);
-	assert.match(linked.out, new RegExp(`link ${bin}/kalfa → ${pkg}/dist/kalfa\\.mjs\\nlink ${bin}/kalfa-hook → ${pkg}/dist/kalfa-hook`));
+	assert.match(linked.out, new RegExp(`link ${bin}/kalfa → ${pkg}/dist/kalfa\\nlink ${bin}/kalfa-hook → ${pkg}/dist/kalfa-hook`));
 	assert.equal((await run(linkCommand(() => pkg), tempDir(), [], env)).out, `kalfa runs from ${pkg}`, 'a second link changes nothing');
 	assert.match((await run(linkCommand(() => pkg), tempDir(), [], { ...env, PATH: '/nowhere' })).out, new RegExp(`\\n${bin} is not on PATH, so a shell does not find kalfa\\. .*~/\\.zprofile.*\\n  export PATH="${bin}:\\$PATH"$`));
 
@@ -122,7 +122,7 @@ test('link refuses a plain file in the bin folder and a checkout that is not bui
 test('doctor shows the install mode, the Capabilities that are off and whether the build is up to date', async () => {
 	const pkg = checkout();
 	const bin = tempDir();
-	symlinkSync(join(pkg, 'dist/kalfa.mjs'), join(bin, 'kalfa'));
+	symlinkSync(join(pkg, 'dist/kalfa'), join(bin, 'kalfa'));
 	const limited = { ...fakeAdapter, name: 'limited', capabilities: new Set(['context-injection'] as const) };
 	const doctor = doctorCommand(new Map([['claude', claudeAdapter], ['limited', limited]]), () => [modulesDir], () => pkg);
 	const root = gitRepo({ '.gitignore': '.kalfa/\n.claude/\n', 'kalfa.yaml': 'schema: 1\nmodules: [guardrails]\n' });

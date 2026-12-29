@@ -70,6 +70,9 @@ test('the check names what module.yaml and module.ts do not say alike', async ()
 	const problems = Object.fromEntries(JSON.parse(out).modules.map((module: { name: string; problems: string[] }) => [module.name, module.problems.join('\n')]));
 	for (const says of [/names the Module nobody/, /its settings cannot be read where nobody wrote any/, /no handler for it/, /task\.close, and module\.yaml does not name it/, /turn\.end is no function/, /no regular expression that bash reads: \(/, /called 'Go'/, /Go has no audience/, /Go has no run/, /its header calls it run/, /has no description/]) assert.match(problems.odd, says);
 	assert.match(problems.broken, /has no Module as its default export/);
+	await kalfa(dir, ['setup', 'modules', 'add', dir]);
+	assert.equal((await kalfa(dir, ['--help'])).code, 0, 'the others go on');
+	assert.match((await kalfa(dir, ['broken', 'x'])).err, /^kalfa broken: the Module broken is left out: .*default export\nWhat is wrong with it: kalfa setup modules check broken$/);
 });
 
 test('a repository is pinned to a commit, moves only when it is added again, and what was fetched goes with it', async () => {

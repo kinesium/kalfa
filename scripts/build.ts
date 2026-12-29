@@ -61,6 +61,7 @@ const program = (path: string, content: string): BuiltFile => ({ path, content, 
 
 const shim = program('kalfa-hook', shimText(readFileSync('src/cli/kalfa-hook.sh', 'utf8')));
 const nodeStarter = program('kalfa-node', readFileSync('src/cli/kalfa-node.sh', 'utf8'));
+const starter = program('kalfa', readFileSync('src/cli/kalfa.sh', 'utf8'));
 
 // Each Adapter's shell scripts, as dist/adapters/<harness>/<name>: the shim
 // runs context-probe; the harness's status line runs status-tap.
@@ -74,4 +75,4 @@ const adapterScripts = [...adapters.keys()].flatMap((name) => {
 // The types that `kalfa setup modules new` puts beside a Module.
 const moduleTypes: BuiltFile = { path: 'module.ts', content: readFileSync('src/module.ts', 'utf8') };
 
-putBuild(DIST, [...bundle, nodeStarter, moduleTypes, ...adapterScripts, shim]);
+putBuild(DIST, [...bundle, nodeStarter, starter, moduleTypes, ...adapterScripts, shim]);

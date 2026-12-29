@@ -1,6 +1,6 @@
 {
   "name": "kalfa",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A method and a toolset for working with coding agents across many projects.",
   "type": "module",
   "private": true,
@@ -17,6 +17,7 @@
   },
   "scripts": {
     "build": "node scripts/build.ts",
+    "pack": "node scripts/pack.ts",
     "typecheck": "tsc",
     "test": "node --test '{test,modules}/**/!(*.slow).test.ts'",
     "test:sync": "node --test --test-concurrency=3 '{test,modules}/**/*.slow.test.ts'",

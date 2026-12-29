@@ -25,7 +25,7 @@ import type { HomeSyncOf } from '../../core/home-sync.ts';
 import { hookNodeLine } from '../../core/hook-node.ts';
 import { readInstallState } from '../../core/install.ts';
 import { allLayers, homeProblems, type Layer, oldFormFiles, projectKey, scanLayer } from '../../core/memory/home.ts';
-import { isShared, type Place, placeOfProject, readsProjectAt, twoHomes } from '../../core/memory/homes.ts';
+import { allHomes, isShared, type Place, placeOfProject, readsProjectAt, twoHomes } from '../../core/memory/homes.ts';
 import { isLeftBehind, isPersonalLeftBehind, PERSONAL_LEFT_BEHIND } from '../../core/memory/share.ts';
 import { machineName } from '../../core/machine-name.ts';
 import { homeFormat } from '../../core/memory/home-format.ts';
@@ -397,7 +397,7 @@ export function doctorCommand(
 			if (values.smoke) return runSmoke(packageRoot(), io);
 			const machine = await readMachine(io.env, moduleDirs);
 			if (values.json) {
-				printJson(io, { version, harnesses: harnessesJson(adapters, io.env, machine, packageRoot()) });
+				printJson(io, { version, harnesses: harnessesJson(adapters, io.env, machine, packageRoot()), watch: [settingsPath(io.env), ...allHomes(io.env)] });
 				return 0;
 			}
 			printTitle(io, `kalfa ${version} · ${packageRoot()}`);

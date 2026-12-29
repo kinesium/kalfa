@@ -127,7 +127,7 @@ export interface RefusalJson {
 	threads?: string[];
 }
 
-/** `kalfa setup doctor --json`: `{ schema, version, harnesses: HarnessJson[] }`. The rest of the check is text only; the Modules are in `kalfa setup modules --json`. */
+/** `kalfa setup doctor --json`: `{ schema, version, harnesses: HarnessJson[], watch: string[] }`, where `watch` has the file and the folders whose change changes what the other documents say. The rest of the check is text only; the Modules are in `kalfa setup modules --json`. */
 export interface HarnessJson {
 	name: string;
 	/** The absolute path of its user settings, which kalfa setup install writes. */
