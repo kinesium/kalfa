@@ -9,13 +9,15 @@
 // before the list is the Local one, because its history never leaves the
 // machine. A session in a Shared project reads the Shared home alone; one in a
 // Local project, or outside every repository, reads both and writes to the
-// Local home alone.
+// Local home alone. A conversation that its session host calls Shared
+// (KALFA_PLACE) stands outside every repository as in a Shared project.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { KalfaError } from '../errors.ts';
 import { machineDataDir } from '../machine-paths.ts';
 import type { Project } from '../project.ts';
 import { loadSettings } from '../settings.ts';
+import { isSharedConversation } from '../session-env.ts';
 import { listShares } from '../sync-list.ts';
 import { type Layer, personalLayer, projectKey, projectLayerOfKey } from './home.ts';
 import { withHomeLock } from './home-lock.ts';
@@ -70,6 +72,9 @@ export function homeOfKey(env: NodeJS.ProcessEnv, key: string): string {
 	return homes && listShares(homes.list, key) ? homes.shared : memoryHome(env);
 }
 
+/** The home of what belongs to no project: it never leaves the machine, whoever asks. */
+export const homeOfNoProject = (env: NodeJS.ProcessEnv): string => twoHomes(env)?.local ?? memoryHome(env);
+
 /** Every home of this machine: the one there is, or the Shared one and the Local one. */
 export function allHomes(env: NodeJS.ProcessEnv): readonly string[] {
 	const homes = twoHomes(env);
@@ -89,7 +94,7 @@ export function withHomesLock<T>({ shared, local }: Pick<TwoHomes, 'shared' | 'l
 
 /** Where a session stands between the homes, by the project it runs in. */
 export interface Place {
-	/** Whether its project is a Shared or a Local one; none on a machine with one home. A folder outside every repository counts as Local. */
+	/** Whether its project is a Shared or a Local one; none on a machine with one home. A folder outside every repository counts as Local, but for a Shared conversation. */
 	kind?: 'shared' | 'local';
 	/** The home that holds its project's layer, and the only one it writes to. */
 	home: string;
@@ -102,7 +107,7 @@ export function placeOf(env: NodeJS.ProcessEnv, key: string | undefined): Place 
 	const homes = twoHomes(env);
 	if (!homes) return { home: memoryHome(env), reads: [memoryHome(env)] };
 	const { shared, local, list } = homes;
-	if (key !== undefined && listShares(list, key)) return { kind: 'shared', home: shared, reads: [shared] };
+	if (key === undefined ? isSharedConversation(env) : listShares(list, key)) return { kind: 'shared', home: shared, reads: [shared] };
 	return { kind: 'local', home: local, reads: [shared, local] };
 }
 

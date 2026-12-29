@@ -14,6 +14,7 @@ import { KalfaError } from '../../src/core/errors.ts';
 import { ownTaskId } from '../../src/core/own-task.ts';
 import { loadProject } from '../../src/core/project.ts';
 import { loadSettings } from '../../src/core/settings.ts';
+import { isConversation } from '../../src/core/session-env.ts';
 import { sleepSync } from '../../src/core/sleep.ts';
 import { readRecord } from '../../src/core/task-store.ts';
 import { startReset } from './handlers.ts';
@@ -92,6 +93,7 @@ export function meterCommand(adapters: ReadonlyMap<string, Adapter>, now = () =>
 function auto(adapters: ReadonlyMap<string, Adapter>, args: string[], io: Io): number {
 	const [arg, ...extra] = args;
 	if (extra.length || (arg !== undefined && arg !== 'off')) throw new UsageError('kalfa meter auto takes nothing, or off');
+	if (isConversation(io.env)) throw new KalfaError('kalfa meter auto: a conversation has no Task to go on with after a Reset, so it has no Auto mode; the harness compacts a long talk');
 	const session = [...adapters.values()].find((a) => a.detect(io.env))?.currentSession?.(io.env);
 	if (!session) throw new KalfaError('kalfa meter auto: the harness does not say which session this is, so Auto mode cannot be set; the Operator can type /meter auto');
 	if (arg !== 'off' && !hostOf(io.env)) throw new KalfaError('kalfa meter auto: a session host (booster or Herdr) types the Reset of Auto mode, and no host runs this session');

@@ -37,6 +37,7 @@ import type { CoreEvent } from '../core/events.ts';
 import type { ModuleManifest } from '../core/module-source.ts';
 import { CORE_MODULE, type Handler, type HandlerContext, type ModuleDefinition } from '../core/modules.ts';
 import type { Project } from '../core/project.ts';
+import { isConversation } from '../core/session-env.ts';
 import { workReport } from '../../modules/planner/session-report.ts';
 import { OPERATORS_COMMANDS_FILTER, refuseOperatorsCommands } from './operators-commands.ts';
 import { givingEnd, givingList, plural, type ReportPart } from './report-part.ts';
@@ -49,7 +50,10 @@ import { givingEnd, givingList, plural, type ReportPart } from './report-part.ts
  */
 const OTHER_MODULES_ROOM = 2500;
 
-const MEMORY_HEADER = 'Standing memory (kalfa memory). Write a rule only through `kalfa rules add|change|remove`, a record only through `kalfa memory add|supersede|confirm`; what you find yourself goes in the **Remember:** part of a Section first.';
+const MEMORY_COMMANDS = 'Standing memory (kalfa memory). Write a rule only through `kalfa rules add|change|remove`, a record only through `kalfa memory add|supersede|confirm`';
+const MEMORY_HEADER = `${MEMORY_COMMANDS}; what you find yourself goes in the **Remember:** part of a Section first.`;
+const CONVERSATION_MEMORY_HEADER = `${MEMORY_COMMANDS}, at once.`;
+const memoryHeader = (env: NodeJS.ProcessEnv): string => (isConversation(env) ? CONVERSATION_MEMORY_HEADER : MEMORY_HEADER);
 /** What a layer's index heading costs, with the blank line before it. */
 const INDEX_HEADING = 'Index (the body: kalfa memory show <id>):'.length + 3;
 
@@ -68,7 +72,7 @@ function fitViews(scans: readonly LayerRead[], budgets: MemoryBudgets, env: Node
 		const view = viewOf(layer, scan.records, 0);
 		return sum + renderLayer(view).length + 2 + (view.rootHub ? 0 : INDEX_HEADING);
 	}, 0);
-	let left = room - MEMORY_HEADER.length - fixed;
+	let left = room - memoryHeader(env).length - fixed;
 	return scans.map(({ layer, scan }) => {
 		const view = viewOf(layer, scan.records, left);
 		left -= view.indexBytes;
@@ -109,7 +113,7 @@ function memoryReport(project: Project | undefined, settings: Settings, env: Nod
 	const rules = views.reduce((n, v) => n + v.rules.length, 0);
 	const lines = views.reduce((n, v) => n + v.index.length, 0);
 	const stored = views.reduce((n, v) => n + v.stored.length, 0);
-	const context = blocks.length ? [MEMORY_HEADER, ...blocks].join('\n\n') : undefined;
+	const context = blocks.length ? [memoryHeader(env), ...blocks].join('\n\n') : undefined;
 	return {
 		context,
 		// The line that counts the Stored records is too short to give way.
@@ -223,7 +227,7 @@ const sessionReport: Handler = async (event, context) => {
 	const layers = readLayers(project, env);
 	const machine = machineReport(env, rules.elsewhere || layers.some((layer) => layer.elsewhere));
 	// The Recap comes first: a harness can show only the start of a long report.
-	const { recap, parts: work } = project ? workReport(project, settings, event, env, synced?.view.code) : { parts: [] };
+	const { recap, parts: work } = project && !isConversation(env) ? workReport(project, settings, event, env, synced?.view.code) : { parts: [] };
 	const lead = recap ? [recap] : [];
 	const used = [...lead, agent, placed, sync, machine, rules, ...work].reduce((sum, part) => sum + (part.context ? part.context.length + 2 : 0), 0);
 	const memory = memoryReport(project, settings, env, layers, contextCap === undefined ? undefined : contextCap - OTHER_MODULES_ROOM - used);

@@ -16,7 +16,8 @@
 // and `kalfa agents request nudge`, which booster runs on every machine, starts it on
 // the one where the Operator types next. A nudge that reaches no one loses nothing: the session start of the
 // Agent lists its threads, and `kalfa agents request nudge` sends again to a receiver
-// that has not taken its thread. When the thread is done or dropped, its request
+// that has not taken its thread. A conversation that asked gets no nudge: what
+// comes back is a result for it (conversation.ts). When the thread is done or dropped, its request
 // sessions close once their turn has ended.
 import { type Agent, agentNamed } from '../../src/core/agents.ts';
 import type { AgentHost } from '../../src/core/agent-host.ts';
@@ -26,7 +27,7 @@ import { withHomeLock } from '../../src/core/memory/home-lock.ts';
 import { oneLine } from '../../src/core/one-line.ts';
 import { nextSide, waitsElsewhere } from './elsewhere.ts';
 import { isActor, leaveFor, liveSession, receiverOf, takesPrompts } from './results.ts';
-import { isLive, readThread, type SessionRef, type Thread, type Verb, writeThread } from './threads.ts';
+import { askerWords, isFromConversation, isLive, readThread, type SessionRef, type Thread, type Verb, writeThread } from './threads.ts';
 
 /** How long a receiver may leave its thread untaken before `kalfa agents request nudge` sends again. */
 export const RENUDGE_MS = 5 * 60_000;
@@ -66,7 +67,7 @@ export const nudgeTo = (thread: Thread, side: NudgeSide, text: string, start = t
 const show = (id: string) => `kalfa agents request show ${id}`;
 
 /** The prompt that tells the receiver of a new (or released) thread to take it. */
-export const takeText = (t: Thread): string => `kalfa request ${t.id}: Agent ${t.from.agent} asks Agent ${t.to}: "${t.summary}". Read it (${show(t.id)}), then take it at once: kalfa agents request take ${t.id}.`;
+export const takeText = (t: Thread): string => `kalfa request ${t.id}: ${askerWords(t)} asks Agent ${t.to}: "${t.summary}". Read it (${show(t.id)}), then take it at once: kalfa agents request take ${t.id}.`;
 
 /** The nudge that asks the receiver of `thread` to take it; also where the Operator is not, when they ask for it there (`here`). */
 export const takeNudge = (thread: Thread, here = false): Nudge => ({ ...nudgeTo(thread, 'receiver', takeText(thread)), take: !here });
@@ -82,9 +83,9 @@ const TEXTS: Partial<Record<Verb, (t: Thread, by: string) => string>> = {
 	request: takeText,
 	release: takeText,
 	ask: (t) => `kalfa request ${t.id}: Agent ${t.to} asks a question about "${t.summary}". Read it (${show(t.id)}), then answer it: kalfa agents request reply ${t.id}.`,
-	reply: (t) => `kalfa request ${t.id}: Agent ${t.from.agent} replied about "${t.summary}". Read it: ${show(t.id)}.`,
+	reply: (t) => `kalfa request ${t.id}: ${isFromConversation(t) ? 'the conversation that asked' : askerWords(t)} replied about "${t.summary}". Read it: ${show(t.id)}.`,
 	answer: (t) => `kalfa request ${t.id}: Agent ${t.to} answered "${t.summary}". Check its proof (${show(t.id)}), then kalfa agents request done ${t.id}, or reply.`,
-	drop: (t, by) => `kalfa request ${t.id}: ${by === 'operator' ? 'the Operator' : `Agent ${by}`} dropped "${t.summary}"; stop its work. Why: ${show(t.id)}.`,
+	drop: (t, by) => `kalfa request ${t.id}: ${by === 'operator' ? 'the Operator' : by === t.from.agent && isFromConversation(t) ? 'the conversation that asked' : `Agent ${by}`} dropped "${t.summary}"; stop its work. Why: ${show(t.id)}.`,
 };
 
 /** Who hears of `verb` on `thread` (the thread after it), and what they read. */
@@ -92,7 +93,7 @@ export function nudgesOf(thread: Thread, verb: Verb, side: 'asker' | 'receiver' 
 	const text = TEXTS[verb]?.(thread, thread.messages.at(-1)?.by ?? side);
 	if (!text || thread.waits) return [];
 	const receiver = nudgeTo(thread, 'receiver', text);
-	const asker = nudgeTo(thread, 'asker', text);
+	const asker = isFromConversation(thread) ? [] : [nudgeTo(thread, 'asker', text, verb !== 'drop')];
 	switch (verb) {
 		case 'request':
 		case 'release':
@@ -101,15 +102,14 @@ export function nudgesOf(thread: Thread, verb: Verb, side: 'asker' | 'receiver' 
 			return [receiver];
 		case 'ask':
 		case 'answer':
-			return [asker];
+			return asker;
 		case 'drop': {
 			// No session is started only to stop: the drop reaches a live one. A
 			// receiver that never saw a waiting thread has nothing to stop.
-			const stop = (to: NudgeSide) => nudgeTo(thread, to, text, false);
-			const receiver = before?.waits ? [] : [stop('receiver')];
+			const receiver = before?.waits ? [] : [nudgeTo(thread, 'receiver', text, false)];
 			if (side === 'asker') return receiver;
-			if (side === 'receiver') return [stop('asker')];
-			return [...receiver, stop('asker')];
+			if (side === 'receiver') return asker;
+			return [...receiver, ...asker];
 		}
 		default:
 			return [];
@@ -221,9 +221,9 @@ function turnOf(thread: Thread, side: NudgeSide): string {
 
 /** How a thread that ended reads to a session on it (`text`, and `turn` in a prompt of its own), and to the Operator in the notice of it (`line`). */
 function endOf(thread: Thread, side: NudgeSide): { text: string; line: string; turn: string } {
-	const [what, other] = side === 'asker' ? [`of this Agent to Agent ${thread.to}`, `to Agent ${thread.to}`] : [`from Agent ${thread.from.agent}, which this session took,`, `from Agent ${thread.from.agent}`];
+	const [what, other] = side === 'asker' ? [`of this Agent to Agent ${thread.to}`, `to Agent ${thread.to}`] : [`from ${askerWords(thread)}, which this session took,`, `from ${askerWords(thread)}`];
 	const by = thread.messages.at(-1)?.by;
-	const how = thread.status === 'done' ? 'is done, its answer checked' : `was dropped by ${by === 'operator' ? 'the Operator' : `Agent ${by}`}${side === 'receiver' ? ', so its work stops' : ''}`;
+	const how = thread.status === 'done' ? 'is done, its answer checked' : `was dropped by ${by === 'operator' ? 'the Operator' : by === thread.from.agent ? askerWords(thread) : `Agent ${by}`}${side === 'receiver' ? ', so its work stops' : ''}`;
 	const summary = oneLine(thread.summary, SUMMARY_MAX);
 	return {
 		text: [`Request ${thread.id} ${what} ${how}: ${summary}`, `  The thread: ${show(thread.id)}`].join('\n'),
@@ -255,7 +255,7 @@ function leaveEnd(thread: Thread, side: NudgeSide, actor: SessionRef | undefined
  */
 export function leaveEnds(thread: Thread, actor: SessionRef | undefined, deps: DeliveryDeps): string[] {
 	if (!deps.host) return [];
-	const sides: NudgeSide[] = thread.status === 'dropped' ? ['asker', 'receiver'] : ['asker'];
+	const sides: NudgeSide[] = [...(isFromConversation(thread) ? [] : (['asker'] as const)), ...(thread.status === 'dropped' ? (['receiver'] as const) : [])];
 	try {
 		return sides.flatMap((side) => leaveEnd(thread, side, actor, deps) ?? []);
 	} catch (error) {

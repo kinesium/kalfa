@@ -13,6 +13,7 @@ import { commitHome, isProjectKey, projectKey, shortestKey } from '../../src/cor
 import { allHomes, homeOfKey, twoHomes, withEveryHomeLocked } from '../../src/core/memory/homes.ts';
 import { mainCheckout } from '../../src/core/private-dir.ts';
 import { repoRootOf } from '../../src/core/project.ts';
+import { CONVERSATION } from '../../src/core/session-env.ts';
 import { type Command, parseCommandArgs, UsageError } from '../../src/cli/command.ts';
 import type { Io } from '../../src/cli/io.ts';
 import { type AgentChangeJson, agentJson, jsonOption, printJson } from '../../src/cli/json.ts';
@@ -69,6 +70,7 @@ function add(named: string, wanted: string | undefined, dryRun: boolean, { env, 
 	const { key, notes } = keyOf(named, cwd);
 	const name = wanted ?? proposedName(key);
 	if (!AGENT_NAME.test(name)) throw new Refusal('no-name', `${key} gives no name for an Agent: ${NAME_FORM}\nGive one: --name <name>`);
+	if (name === CONVERSATION) throw new Refusal('no-name', `${name} is no Agent's name: a request of a conversation has it as its asker\nGive another one: --name <name>`);
 	const change = (): AgentChangeJson => {
 		const home = homeOfKey(env, key);
 		refuseTaken(readRegistries(allHomes(env)), key, name);

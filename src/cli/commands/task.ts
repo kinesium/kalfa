@@ -13,7 +13,7 @@ import type { HomeSyncOf } from '../../core/home-sync.ts';
 import type { HostSession } from '../../core/host-session.ts';
 import { thisMachine } from '../../core/machine-name.ts';
 import type { ModuleDefinition } from '../../core/modules.ts';
-import { ROLE_ENV } from '../../core/agents.ts';
+import { isConversation, ROLE_ENV } from '../../core/session-env.ts';
 import { markWork, movedFrom, ownTaskId } from '../../core/own-task.ts';
 import type { Project } from '../../core/project.ts';
 import { checkDoneWhen, closeParts, LISTED_MAX, type Section, sectionParts, type TaskRecord, taskIdOf, type WorkPart } from '../../core/task-record.ts';
@@ -39,6 +39,7 @@ export function taskId(project: Project, flag: string | undefined, env: NodeJS.P
 	if (flag) return taskIdOf(flag);
 	const own = ownTaskId(project.root, env);
 	if (own) return own;
+	if (isConversation(env)) throw new KalfaError('a conversation has no Task of its own; name the Task with --task <id> (kalfa planner task list)');
 	if (!currentBranch(project.root)) throw new KalfaError('no branch is checked out; name the Task with --task <id>');
 	throw new KalfaError(`this ${env[ROLE_ENV]} session has no Task in this repository; run the command in its main checkout, or name the Task with --task <id> (kalfa planner task list)`);
 }

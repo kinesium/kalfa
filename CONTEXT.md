@@ -183,12 +183,16 @@ _Avoid_: thread session, receiver session (it may serve the asker)
 A session an Agent's other session starts to do one Task. Where the result is a file of the Agent's repository it works in a worktree of its own, on the Task's branch; where it is none (research, a diagnosis, a live step) it has a name and no branch, and works in the main checkout, where it changes no file. It works for a request thread (its request session starts it, and the Task close notes the result in the thread and nudges the thread's own session, or brings it to the Agent's main session when the thread is done), or for the Operator's own work (the main session, or one with no role, starts it for all but a little work, several side by side for separate pieces; an orchestrator session starts it for a part of its work), and the starting session gets the result as a prompt. Its Task Record names the thread or the starting session. A choice that is the Operator's, as in a design or a plan, it talks through with them in its own session. It closes once its Done when holds and its turn has ended; the session host shows it as finished, with its proof, until the Operator has seen the result. A worker starts no workers.
 _Avoid_: subagent, child session
 
+**Conversation**:
+A session (role `conversation`) in which the Operator talks about one subject, of no Agent and in no repository; the session host makes it and keeps its session id for its whole life, also while its program does not run. It has no Task, starts no workers and changes no repository that an Agent owns: it sends each owner a request after the Operator's word, gets each question and each answer as a waiting result, and says done itself. It counts as Local, or as Shared when its session host says so (`KALFA_PLACE`).
+_Avoid_: chat, main session (an Agent's), an Agent named conversation (the word is the asker's name in its threads)
+
 **Short id**:
-The four characters, letter, digit, letter, digit (`m3e3`), by which the Operator refers to a worker, an orchestrator or a request session in chat; `kalfa agents find` gives the work and its session from it. It belongs to the work and not to the session: to the Task, or to one side of a request thread. So it stays the same on each machine and after a restart, a `/clear`, a move to another machine and the close. A main session has none.
+The four characters, letter, digit, letter, digit (`m3e3`), by which the Operator refers to a worker, an orchestrator or a request session in chat; `kalfa agents find` gives the work and its session from it. It belongs to the work and not to the session: to the Task, or to one side of a request thread. So it stays the same on each machine and after a restart, a `/clear`, a move to another machine and the close. A main session and a conversation have none.
 _Avoid_: session id (the session host's own), key (two pieces of work can have the same one)
 
 **Request**:
-A thread from one Agent to another, in the Memory home that holds both (none goes between a Shared and a Local project), with a status (open, taken, question, answered, done, dropped) and its messages in order, among them the receiver's notes of each step of its work; the thread is the record, and the session host's prompt that names it is only a nudge.
+A thread from one Agent, or a conversation, to another Agent, in the Memory home that holds both (none goes between a Shared and a Local project), with a status (open, taken, question, answered, done, dropped) and its messages in order, among them the receiver's notes of each step of its work; the thread is the record, and the session host's prompt that names it is only a nudge.
 _Avoid_: brief (what a request's first message holds), message, ticket
 
 **Nudge**:
@@ -196,7 +200,7 @@ The one-line prompt that names a request thread, typed through the session host 
 _Avoid_: notification, message, delivery (the take is the proof of delivery)
 
 **Waiting result**:
-What the closed Task of a worker or an orchestrator, or the end of a request thread, leaves for the session that started the work, where the Operator talks to it, or for the Agent's main session when that one no longer lives. It comes once, as a prompt of its own that the session host types once the session is free; a prompt of the Operator's before it brings the result as background, and the late one then starts no turn. It is kept by the session host's id of the session, so a `/clear` loses none. Of one that no session took as a prompt the session host is told in one line, so the Operator learns that it waits from a notice and a mark on the Agent, and the next prompt brings it.
+What the closed Task of a worker or an orchestrator, or the end of a request thread, leaves for the session that started the work, where the Operator talks to it, or for the Agent's main session when that one no longer lives; for a conversation also each question and each answer on its requests. It comes once, as a prompt of its own that the session host types once the session is free; a prompt of the Operator's before it brings the result as background, and the late one then starts no turn. It is kept by the session host's id of the session, so a `/clear` loses none. Of one that no session took as a prompt the session host is told in one line, so the Operator learns that it waits from a notice and a mark on the Agent, and the next prompt brings it.
 _Avoid_: notification (the host's notice only tells of it), message, wake (a handler's own request for the next event)
 
 **Hop**:

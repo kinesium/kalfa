@@ -56,10 +56,11 @@ export interface AgentHost {
 	closeFinished(id: string, task: string, text: string): void;
 	/**
 	 * Tells the Operator that a result waits: for the session `session`, or for the
-	 * main session of `agent` when that one does not live or none is given. `line`
+	 * main session of `agent` when that one does not live or none is given; a
+	 * conversation has no `agent`. `line`
 	 * says what ended. Throws why, in a few words, when the host tells no one.
 	 */
-	resultWaits(agent: string, session: string | undefined, line: string): void;
+	resultWaits(agent: string | undefined, session: string | undefined, line: string): void;
 }
 
 /** Whether kalfa typed `prompt` into the session through its host: a request thread's nudge, the first prompt of a worker or an orchestrator, or the result of work that ended, with its id where the Operator talks to the session. Another session's work waits on it. */
@@ -167,7 +168,7 @@ export function boosterAgentHost(exec: BoosterExec = boosterCli): AgentHost {
 		},
 		resultWaits(agent, session, line) {
 			try {
-				exec(['result', '-agent', agent, ...(session ? ['-session', session] : []), line]);
+				exec(['result', ...(agent ? ['-agent', agent] : []), ...(session ? ['-session', session] : []), line]);
 			} catch (error) {
 				throw new KalfaError(boosterFailure('result', error));
 			}

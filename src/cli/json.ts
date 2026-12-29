@@ -442,6 +442,7 @@ export interface RequestJson {
 	id: string;
 	shortIds: { asker: string; receiver: string };
 	summary: string;
+	/** `agent` is `conversation` for one that a conversation asked; `session` says which one. */
 	from: { agent: string; session?: HostSessionJson };
 	to: string;
 	/** open, taken, question, answered, done or dropped. */

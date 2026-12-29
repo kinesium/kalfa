@@ -15,7 +15,7 @@ import { originLines } from '../../src/modules/parts.ts';
 import { codeElsewhere, codeThere } from '../sync/code-words.ts';
 import { didWords, heardWords, inUseWords, type Machines, machinesOf, type WorkSession } from '../sync/machines.ts';
 import type { NudgeSide } from './nudge.ts';
-import { readThread, type Thread, writeThread } from './threads.ts';
+import { isFromConversation, readThread, type Thread, writeThread } from './threads.ts';
 
 type Away = HostSession & { machine: string };
 
@@ -85,10 +85,11 @@ export const heldThread = (thread: Thread, by: Away, command: string): HeldWork 
 /** The side of the thread that has the next step. */
 export const nextSide = ({ status }: Thread): NudgeSide => (status === 'question' || status === 'answered' ? 'asker' : 'receiver');
 
-/** The side that another machine's session holds, the one with the next step first. */
+/** The side that another machine's session holds, the one with the next step first. A conversation stays on its machine, so nobody goes on with its side elsewhere. */
 export function heldSide(thread: Thread, env: NodeJS.ProcessEnv): { side: NudgeSide; by: Away } | undefined {
 	const turn = nextSide(thread);
 	for (const side of [turn, turn === 'asker' ? 'receiver' : 'asker'] as const) {
+		if (side === 'asker' && isFromConversation(thread)) continue;
 		const by = sideHeldBy(thread, side, env);
 		if (by) return { side, by };
 	}

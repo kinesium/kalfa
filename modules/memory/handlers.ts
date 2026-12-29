@@ -15,6 +15,7 @@ import { sessionContext, sessionLayers } from '../../src/core/memory/session-lay
 import { type GateContext, type HandlerContext, type ModuleDefinition, moduleSettings } from '../../src/core/modules.ts';
 import { ownOpenTask } from '../../src/core/own-task.ts';
 import type { Project } from '../../src/core/project.ts';
+import { isConversation } from '../../src/core/session-env.ts';
 import { memoryBudgets, type Settings } from '../../src/core/settings.ts';
 import type { TaskRecord } from '../../src/core/task-record.ts';
 import { changeStore, listRecords, readRecord, tasksLayer } from '../../src/core/task-store.ts';
@@ -106,7 +107,7 @@ function rootHubsPart(context: HandlerContext): Part {
 
 /** The closed records that missed their Cleanup and the idle open Tasks of the repository. */
 function shortTermPart(context: HandlerContext, settings: MemorySettings): Part {
-	if (!context.project) return {};
+	if (!context.project || isConversation(context.env)) return {};
 	const root = context.project.root;
 	const records = listRecords(root, context.env);
 	const days = settings['idle-task-days'];

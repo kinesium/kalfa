@@ -15,15 +15,18 @@
 // there. The Operator also talks with a worker, on its design or its plan, and
 // with an orchestrator. Results and nudges still go to these as plain prompts,
 // but the meter's idle guard (modules/meter) lets the Operator's words pass in
-// them as well.
+// them as well. A conversation is a talk with the Operator too, but of no Agent:
+// it starts no workers, and what comes back on its requests is typed into it
+// (modules/agents/conversation.ts).
 import { agentHostOf, type HostAgentSession, type HostOf } from './agent-host.ts';
-import { AGENT_ENV, ROLE_ENV, type SessionAgent, sessionAgent, taskRoleOf } from './agents.ts';
+import { type SessionAgent, sessionAgent, taskRoleOf } from './agents.ts';
 import { hostSessionOf } from './host-session.ts';
 import { projectKey } from './memory/home.ts';
 import { placeOf } from './memory/homes.ts';
 import { sessionContext } from './memory/session-layers.ts';
 import { type HandlerContext, isModuleOn } from './modules.ts';
 import { repoRootOf } from './project.ts';
+import { AGENT_ENV, CONVERSATION, isConversation, ROLE_ENV } from './session-env.ts';
 
 /** The Module that starts worker sessions. */
 const WORKER_MODULE = 'agents';
@@ -40,12 +43,13 @@ function isHosted(env: NodeJS.ProcessEnv, hostOf: HostOf): boolean {
 /** Whether the Operator talks to the session this runs in: only in the host of Agents (booster). */
 export const isOperatorSession = ({ project, env }: Pick<HandlerContext, 'project' | 'env'>, hostOf: HostOf = agentHostOf): boolean => isWithOperator(sessionContext(env, project).agent) && isHosted(env, hostOf);
 
-/** Whether the session this runs in waits for the Operator's words: one they talk to, and a worker or an orchestrator, which asks them in its own session. */
-export const hearsOperator = (context: Pick<HandlerContext, 'project' | 'env'>, hostOf: HostOf = agentHostOf): boolean => (taskRoleOf(context.env) ? isHosted(context.env, hostOf) : isOperatorSession(context, hostOf));
+/** Whether the session this runs in waits for the Operator's words: one they talk to, a conversation, and a worker or an orchestrator, which asks them in its own session. */
+export const hearsOperator = (context: Pick<HandlerContext, 'project' | 'env'>, hostOf: HostOf = agentHostOf): boolean => (taskRoleOf(context.env) || isConversation(context.env) ? isHosted(context.env, hostOf) : isOperatorSession(context, hostOf));
 
 /** Whether the Operator talks to `session`, a live one of the host, by the Agent and role the host gave it and the folder it runs in; `env` finds the registry. In a shell no agent listens. */
 export function isOperatorHostSession(session: HostAgentSession, env: NodeJS.ProcessEnv): boolean {
 	if (session.shell) return false;
+	if (session.role === CONVERSATION) return true;
 	const root = repoRootOf(session.dir);
 	const given = { [AGENT_ENV]: session.agent, [ROLE_ENV]: session.role };
 	const key = root ? projectKey(root) : undefined;

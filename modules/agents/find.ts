@@ -17,12 +17,13 @@ import { isLineOf } from '../../src/core/own-task.ts';
 import { mainCheckout } from '../../src/core/private-dir.ts';
 import { loadProject, repoRootOf } from '../../src/core/project.ts';
 import { parseShortId, type RequestSide, requestShortId, SHORT_ID_FORM, taskShortId } from '../../src/core/short-id.ts';
+import { CONVERSATION } from '../../src/core/session-env.ts';
 import { nextLine, SHORT_MAX, type TaskRecord } from '../../src/core/task-record.ts';
 import { isInCheckout, liveAndArchivedIdsOf, liveOrArchivedRecordOf, scanRecords, taskProject } from '../../src/core/task-store.ts';
 import { type Machines, machinesOf } from '../sync/machines.ts';
 import { hasWork, holderOf, inWorkOn } from './continue-look.ts';
 import { isTask, knownLine, sessionsOf, sideHeldBy } from './elsewhere.ts';
-import { isLive, readThread, type Thread, threadIdsIn } from './threads.ts';
+import { askerWords, isFromConversation, isLive, readThread, type Thread, threadIdsIn } from './threads.ts';
 import { waitLine } from './view.ts';
 
 interface FoundTask {
@@ -165,7 +166,7 @@ function holderOfTask(task: FoundTask, kind: FoundJson['kind'], look: Look): Hol
 }
 
 function holderOfSide({ thread, side }: FoundSide, look: Look): Holder {
-	const roleOf = (session: HostSession) => (sameSession(thread.sessions?.[side], session) ? 'request' : undefined);
+	const roleOf = (session: HostSession) => (side === 'asker' && isFromConversation(thread) ? CONVERSATION : sameSession(thread.sessions?.[side], session) ? 'request' : undefined);
 	const away = sideHeldBy(thread, side, look.env);
 	if (away) return { elsewhere: away.machine, session: { ...away, role: roleOf(away) } };
 	const here = sessionsOf(thread, side).flatMap((session) => (session ? [sessionOnThisMachine(session, roleOf(session), look)] : []));
@@ -193,24 +194,24 @@ function taskJson(task: FoundTask, look: Look): FoundJson {
 }
 
 function nextOfThread(thread: Thread): string | undefined {
-	const { status, from, to, waits } = thread;
+	const { status, to, waits } = thread;
 	if (waits) return waitLine(thread);
 	if (status === 'open') return `Agent ${to} takes the request`;
 	if (status === 'taken') return `Agent ${to} does the work and answers`;
-	if (status === 'question') return `Agent ${from.agent} replies to the question`;
-	if (status === 'answered') return `Agent ${from.agent} checks the answer`;
+	if (status === 'question') return `${askerWords(thread)} replies to the question`;
+	if (status === 'answered') return `${askerWords(thread)} checks the answer`;
 	return undefined;
 }
 
 function sideJson(found: FoundSide, look: Look): FoundJson {
 	const { thread, side } = found;
 	const { id, summary, status, from, to, home } = thread;
-	const agent = side === 'asker' ? from.agent : to;
+	const agent = side === 'receiver' ? to : isFromConversation(thread) ? undefined : from.agent;
 	return {
 		kind: 'request',
 		open: isLive(thread),
 		agent,
-		project: agentNamed(look.agents, agent, home)?.store,
+		project: agent && agentNamed(look.agents, agent, home)?.store,
 		request: { id, side, summary, status, from: from.agent, to },
 		next: nextOfThread(thread),
 		...holderOfSide(found, look),
@@ -245,7 +246,7 @@ function detailOf(shortId: string, found: FoundJson, look: Look): Detail {
 	return {
 		title: `${shortId} · ${task ? `Task ${task.id}` : `Request ${request!.id}`}`,
 		facts: [
-			['kind', request ? `${KIND_WORDS[kind]}, the side of the ${request.side}` : KIND_WORDS[kind]],
+			['kind', request ? `${request.side === 'asker' && request.from === CONVERSATION ? 'conversation' : KIND_WORDS[kind]}, the side of the ${request.side}` : KIND_WORDS[kind]],
 			['agent', agent],
 			['project', project],
 			['branch', task?.branch],

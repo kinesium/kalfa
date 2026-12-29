@@ -20,6 +20,7 @@ import type { Handler } from '../../src/core/modules.ts';
 import { lineRecord, ownOpenTask } from '../../src/core/own-task.ts';
 import type { Project } from '../../src/core/project.ts';
 import { ago } from '../../src/core/recap.ts';
+import { isConversation } from '../../src/core/session-env.ts';
 import { samePath } from '../../src/core/same-path.ts';
 import { LISTED_MAX, taskInShort, type TaskRecord } from '../../src/core/task-record.ts';
 import { resultOfPrompt } from '../../src/core/waiting-results.ts';
@@ -71,6 +72,7 @@ export function continuation(project: Project, env: NodeJS.ProcessEnv): Continua
  * lines of all sessions.
  */
 export function firstPromptWake(project: Project, env: NodeJS.ProcessEnv, source: SessionStartSource): HandlerResult['wake'] {
+	if (isConversation(env)) return undefined;
 	const next = source === 'clear' ? continuation(project, env) : undefined;
 	if (next) return { event: 'prompt.submit', data: { task: next.record.id, repo: next.repo } };
 	if ((source !== 'startup' && source !== 'clear') || !hostSessionOf(env)) return undefined;

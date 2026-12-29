@@ -29,13 +29,13 @@
 // since nobody may be there to read the report. A result is removed once the
 // harness has the hook's output, so one whose prompt was held, or that did not
 // fit, comes with the next prompt.
-import { AGENT_ENV, ROLE_ENV } from '../../src/core/agents.ts';
 import type { AgentHost, HostAgentSession, HostOf } from '../../src/core/agent-host.ts';
 import { isOperatorHostSession } from '../../src/core/delegation.ts';
 import type { Background, CoreEvent, HandlerResult } from '../../src/core/events.ts';
 import { type HostSession, hostSessionOf, isElsewhere, sameSession, sessionHere } from '../../src/core/host-session.ts';
 import type { HandlerContext } from '../../src/core/modules.ts';
 import { isNotification } from '../../src/core/notification.ts';
+import { AGENT_ENV, CONVERSATION, isConversation, ROLE_ENV } from '../../src/core/session-env.ts';
 import { leaveResult, promptOfResult, removeResults, resultOfPrompt, type WaitingResult, waitingResults } from '../../src/core/waiting-results.ts';
 
 const plural = (n: number) => (n === 1 ? '1 result' : `${n} results`);
@@ -97,10 +97,10 @@ const ownPrompt = ({ kind, line, turn }: Left, id: string): string =>
 	);
 
 /** Sends the result `id` as a prompt to the live session it is for; returns whether the host took it, and why not when it refused. */
-function sendPrompt(left: Left, id: string, { session }: Receiver, host: AgentHost | undefined): { sent: boolean; why?: string } {
+function sendPrompt(left: Left, id: string, session: string | undefined, host: AgentHost | undefined): { sent: boolean; why?: string } {
 	if (!host || !session) return { sent: false };
 	try {
-		host.prompt(session.id, ownPrompt(left, id));
+		host.prompt(session, ownPrompt(left, id));
 		return { sent: true };
 	} catch (error) {
 		return { sent: false, why: (error as Error).message };
@@ -111,11 +111,17 @@ function sendPrompt(left: Left, id: string, { session }: Receiver, host: AgentHo
 function noticeFailure({ asked, agent, line }: Left, host: AgentHost | undefined): string | undefined {
 	if (!host) return NO_HOST;
 	try {
-		host.resultWaits(agent, asked?.host === host.name ? asked.id : undefined, line);
+		host.resultWaits(agent === CONVERSATION ? undefined : agent, asked?.host === host.name ? asked.id : undefined, line);
 		return undefined;
 	} catch (error) {
 		return (error as Error).message;
 	}
+}
+
+/** Sends the result `id`, which is left already, to `session`, or tells the host that it waits; `unnoticed` says why the host told nobody. */
+export function sendLeft(left: Left, id: string, session: string | undefined, host: AgentHost | undefined): { sent: boolean; why?: string; unnoticed?: string } {
+	const { sent, why } = sendPrompt(left, id, session, host);
+	return sent ? { sent } : { sent, why, unnoticed: noticeFailure(left, host) };
 }
 
 /**
@@ -127,9 +133,8 @@ function noticeFailure({ asked, agent, line }: Left, host: AgentHost | undefined
 export function leaveFor(left: Left, receiver: Receiver, host: AgentHost | undefined, env: NodeJS.ProcessEnv): string {
 	const { asked, agent, text } = left;
 	const id = leaveResult(env, { agent, session: asked, text });
-	const { sent, why } = sendPrompt(left, id, receiver, host);
+	const { sent, why, unnoticed: failure } = sendLeft(left, id, receiver.session?.id, host);
 	if (sent) return waitsFor(asked, agent, receiver, `${host!.name} types it there as a prompt of its own once that session is free`);
-	const failure = noticeFailure(left, host);
 	const whom = waitsFor(asked, agent, receiver, why && `its next prompt brings it (${why})`);
 	if (!failure) return whom;
 	// A host that could not be asked has its reason in `whom` already.
@@ -175,11 +180,14 @@ export function resultsHere(env: NodeJS.ProcessEnv, hostOf: HostOf): WaitingResu
 export const RESULTS_LEAD =
 	"Work that ended while this session waited (kalfa): background, not part of the prompt. Act on the prompt first. Then read the record of each closed Task, check its proof once at most (the merge of a change is on the default branch; research or a design answers the goal) and tell the Operator of each in a few lines; what is left to do goes to another worker, or to the Operator as a question. Each comes once.";
 
+export const CONVERSATION_LEAD =
+	'What came back on the requests of this conversation while it waited (kalfa): background, not part of the prompt. Act on the prompt first. Then act on each request as its line says, and tell the Operator of each in a few lines. Each comes once.';
+
 const restLine = (n: number, more = ' more') => `${plural(n)}${more} ${n === 1 ? 'waits' : 'wait'}; the next prompt brings ${n === 1 ? 'it' : 'them'}.`;
 
 /** As many of the results, the oldest first, as fit in `room` characters with the lead; the others stay. */
-export function giveResults(results: readonly WaitingResult[], room: number): Background {
-	const textOf = (n: number) => [RESULTS_LEAD, ...results.slice(0, n).map((r) => `- ${r.text}`), ...(n < results.length ? [restLine(results.length - n)] : [])].join('\n');
+export function giveResults(results: readonly WaitingResult[], room: number, lead = RESULTS_LEAD): Background {
+	const textOf = (n: number) => [lead, ...results.slice(0, n).map((r) => `- ${r.text}`), ...(n < results.length ? [restLine(results.length - n)] : [])].join('\n');
 	let count = results.length;
 	while (count > 0 && textOf(count).length > room) count--;
 	if (!count) return { notice: `kalfa: requests: ${restLine(results.length, '')} This one has no room for ${results.length === 1 ? 'it' : 'them'}.` };
@@ -188,8 +196,8 @@ export function giveResults(results: readonly WaitingResult[], room: number): Ba
 }
 
 /** The other results that came with the prompt of `own`, which the prompt itself brings, so it is taken away with them. */
-function giveWith(own: WaitingResult, others: readonly WaitingResult[], room: number): Background {
-	const background = others.length ? giveResults(others, room) : {};
+function giveWith(own: WaitingResult, others: readonly WaitingResult[], room: number, lead: string): Background {
+	const background = others.length ? giveResults(others, room, lead) : {};
 	return {
 		...background,
 		given() {
@@ -211,8 +219,9 @@ export const promptHandler = (hostOf: HostOf) => (event: CoreEvent, { env }: Han
 	const own = named && waitingResults(env).find(({ id }) => id === named.id);
 	if (named && !own) return { stop: `kalfa: ${named.what}: a prompt before this one brought the result already, so this one starts no second turn.` };
 	const results = resultsHere(env, hostOf).filter(({ path }) => path !== own?.path);
-	if (own) return { background: (room) => giveWith(own, results, room) };
-	return results.length ? { background: (room) => giveResults(results, room) } : undefined;
+	const lead = isConversation(env) ? CONVERSATION_LEAD : RESULTS_LEAD;
+	if (own) return { background: (room) => giveWith(own, results, room, lead) };
+	return results.length ? { background: (room) => giveResults(results, room, lead) } : undefined;
 };
 
 /** What a session start tells the Operator about the results that wait for it. */

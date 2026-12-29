@@ -13,22 +13,26 @@
 // refusal of `kalfa agents request release` in an agent's shell, since the release of
 // a request that waits past its chain's hops is the Operator's. A worker
 // session gets no list, since its Task is its work; one with no branch is told
-// again after each start how it works in a checkout that is not its own.
+// again after each start how it works in a checkout that is not its own. A
+// conversation is told what it is and gets the live threads that it asked.
 import { type AgentHost, agentHostOf, type HostOf } from '../../src/core/agent-host.ts';
-import { readRegistries, type Role, ROLE_ENV } from '../../src/core/agents.ts';
+import { readRegistries, type Role } from '../../src/core/agents.ts';
 import { delegatesWork } from '../../src/core/delegation.ts';
 import { KalfaError } from '../../src/core/errors.ts';
 import { type ContextPart, cutList } from '../../src/core/context-fit.ts';
 import type { CoreEvent, HandlerResult } from '../../src/core/events.ts';
 import { type HostSession, hostSessionOf, sameSession } from '../../src/core/host-session.ts';
+import type { Place } from '../../src/core/memory/homes.ts';
 import { sessionContext } from '../../src/core/memory/session-layers.ts';
 import type { HandlerContext, ModuleDefinition } from '../../src/core/modules.ts';
 import { lineRecord, namedTask, ownTaskId } from '../../src/core/own-task.ts';
+import { isConversation, ROLE_ENV } from '../../src/core/session-env.ts';
 import { requestShortId, taskShortId } from '../../src/core/short-id.ts';
 import type { TaskRecord } from '../../src/core/task-record.ts';
 import { readRecord, taskProject } from '../../src/core/task-store.ts';
 import { RESULT_PROMPT_FILTER } from '../../src/core/waiting-results.ts';
-import { heldSide } from './elsewhere.ts';
+import { conversationLines, isAskedBy } from './conversation.ts';
+import { heldSide, nextSide } from './elsewhere.ts';
 import { deliverAll, recordDeliveries } from './nudge.ts';
 import { promptHandler, waitingNotice } from './results.ts';
 import { isLive, isOn, noteStep, readThread, scanThreads, type Thread } from './threads.ts';
@@ -75,7 +79,7 @@ export const shortIdLine = (shortId: string): string => `The short id of this se
 
 function ownTaskShortId({ project, env }: HandlerContext): string | undefined {
 	const role = env[ROLE_ENV];
-	if (!project || role === 'main' || role === 'request') return undefined;
+	if (!project || role === 'main' || role === 'request' || isConversation(env)) return undefined;
 	const task = ownTaskId(project.root, env);
 	const record = task && lineRecord({ repo: project.root, task }, env);
 	return record && (role || record.header.status === 'open') ? taskShortId(taskProject(project.root, env), record.id) : undefined;
@@ -102,6 +106,18 @@ function requestSessionStart(name: string, threads: readonly Thread[], context: 
 	return { context: [requestSessionLine(name), ...own.map((thread) => shortIdLine(requestSessionShortId(thread, context.env))), list].join('\n'), gives: [threadsPart(list)] };
 }
 
+function conversationStart(context: HandlerContext, place: Place): HandlerResult {
+	const { threads, problems } = scanThreads(place.reads);
+	const own = threads.filter((thread) => isLive(thread) && isAskedBy(thread, hostSessionOf(context.env)));
+	const lines = conversationLines(place);
+	const notice = problems.length ? `kalfa: request threads left out: ${problems.join('; ')}` : undefined;
+	if (!own.length) return { context: lines.join('\n'), notice };
+	const [mine, theirs] = [own.filter((thread) => nextSide(thread) === 'asker'), own.filter((thread) => nextSide(thread) === 'receiver')];
+	const listOf = (title: string, list: readonly Thread[]) => (list.length ? [`${title}:`, ...list.map((thread) => threadLine(thread, context.env))] : []);
+	const list = ['The live requests of this conversation (kalfa agents request show <id> reads one):', ...listOf('for this conversation to reply to or to check', mine), ...listOf('in work at the other Agent', theirs)].join('\n');
+	return { context: [...lines, list].join('\n'), gives: [threadsPart(list)], notice };
+}
+
 export const sessionStartHandler = (hostOf: HostOf) => (event: CoreEvent, context: HandlerContext): HandlerResult | undefined => {
 	if (event.name !== 'session.start' || event.subagent) return undefined;
 	const shortId = ownTaskShortId(context);
@@ -114,6 +130,7 @@ export const sessionStartHandler = (hostOf: HostOf) => (event: CoreEvent, contex
 /** What the session start says by the session's role: its way of working, and the threads it works or lists. */
 function agentStart(context: HandlerContext, hostOf: HostOf): HandlerResult | undefined {
 	const { agent, place } = sessionContext(context.env, context.project);
+	if (isConversation(context.env)) return conversationStart(context, place);
 	if (!agent) return undefined;
 	if (agent.role === 'worker') return namedTask(context.env) ? { context: NAMED_WORKER_LINE } : undefined;
 	const name = agent.agent.name;

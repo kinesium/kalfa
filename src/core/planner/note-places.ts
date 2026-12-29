@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { readRegistries } from '../agents.ts';
 import { KalfaError } from '../errors.ts';
 import { allLayers, deferredDir, type Layer, NOTES_FOLDER, projectLayerOfKey } from '../memory/home.ts';
-import { homeOfKey, personalLayers, type Place, placeOf, twoHomes } from '../memory/homes.ts';
+import { homeOfKey, homeOfNoProject, personalLayers, type Place, twoHomes } from '../memory/homes.ts';
 import { keyOfFolder } from '../memory/notes.ts';
 import { sessionContext } from '../memory/session-layers.ts';
 import type { Project } from '../project.ts';
@@ -44,7 +44,7 @@ export const placeInLayer = (env: NodeJS.ProcessEnv, layer: Layer): NotePlace =>
 
 /** The place of what belongs to no one project: it counts as Local, as a session outside every repository does. */
 export function machinePlace(env: NodeJS.ProcessEnv): NotePlace {
-	const { home } = placeOf(env, undefined);
+	const home = homeOfNoProject(env);
 	return { layer: 'machine', home, dir: join(home, NOTES_FOLDER), shared: false, label: 'this machine' };
 }
 

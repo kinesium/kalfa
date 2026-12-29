@@ -26,12 +26,13 @@ import { machineCacheDir } from './machine-paths.ts';
 const RESULTS_DIR = 'results';
 /** A result no prompt has brought for this many days is removed. */
 const RESULT_DAYS = 30;
+export const RESULT_MS = RESULT_DAYS * 86_400_000;
 /** The file name part of a result that names no session. */
 const NO_SESSION = 'none';
 
 // Not strict: a result left by a kalfa with one more field still arrives.
 const resultSchema = z.object({
-	/** The Agent of the session; its main session gets the result when that session does not live. */
+	/** The Agent of the session, or `conversation`; an Agent's main session gets the result when that session does not live. */
 	agent: z.string().regex(AGENT_NAME),
 	/** What a prompt names it by; none in one that an older kalfa left, which no prompt names. */
 	id: z.string().optional(),
@@ -54,7 +55,7 @@ export const resultsDir = (env: NodeJS.ProcessEnv): string => join(machineCacheD
 function prune(dir: string, now: number): void {
 	for (const name of readdirSync(dir)) {
 		const at = statSync(join(dir, name), { throwIfNoEntry: false })?.mtimeMs;
-		if (at !== undefined && now - at > RESULT_DAYS * 86_400_000) rmSync(join(dir, name), { force: true });
+		if (at !== undefined && now - at > RESULT_MS) rmSync(join(dir, name), { force: true });
 	}
 }
 

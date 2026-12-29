@@ -18,6 +18,7 @@ import { type HandlerContext, type ModuleDefinition, moduleSettings } from '../.
 import { ownOpenTask } from '../../src/core/own-task.ts';
 import type { Project } from '../../src/core/project.ts';
 import { readRecord } from '../../src/core/task-store.ts';
+import { isConversation } from '../../src/core/session-env.ts';
 import type { UsageSource } from '../../src/core/usage.ts';
 import { handoffPart } from '../../src/modules/parts.ts';
 import { COMPACT_AT, GUARD_FROM, RESET_FROM } from './budget.ts';
@@ -74,6 +75,7 @@ function meter(event: CoreEvent, context: HandlerContext, now = Date.now()): Han
 		fresh: () => freshStart(context.project, context.env),
 		withOperator: () => hearsOperator(context),
 		host: !!hostOf(context.env),
+		conversation: isConversation(context.env),
 		autoDefault: settingsOf(context).auto,
 	});
 	if (JSON.stringify(state) !== JSON.stringify(before)) writeState(dir, event.sessionId, state);
@@ -138,7 +140,7 @@ export function startReset(point: ResetPoint, deps: ResetDeps): { job?: ResetJob
 	if (!point.sessionId || !point.transcript || !point.usage) return { refused: 'no-session' };
 	const host: HostSession | undefined = hostOf(point.env);
 	const dir = stateDir(point.env);
-	if (!autoOn(readState(dir, point.sessionId), settingsOf(point).auto, true)) return { refused: 'auto-off' };
+	if (isConversation(point.env) || !autoOn(readState(dir, point.sessionId), settingsOf(point).auto, true)) return { refused: 'auto-off' };
 	if (!host) return { refused: 'no-host' };
 	const last = point.usage.lastRequest(point.transcript);
 	if (!last || last.context < RESET_FROM) return { refused: 'small' };
@@ -166,7 +168,7 @@ const GOES_ON = 'The Next part must name the next work, or the question or yes t
 
 /** Auto mode at a Section close: --switch starts the Reset from RESET_FROM; a close without --switch is a keep. */
 export function sectionClose(event: CoreEvent, context: HandlerContext, deps: ResetDeps): HandlerResult | undefined {
-	if (event.name !== 'section.close' || event.subagent) return undefined;
+	if (event.name !== 'section.close' || event.subagent || isConversation(context.env)) return undefined;
 	if (!event.switch) {
 		// No Reset: logged from RESET_FROM in Auto mode, so the usage report can weigh what followed.
 		const host = hostOf(context.env);
@@ -218,7 +220,7 @@ function sessionStart(event: CoreEvent, context: HandlerContext, now = Date.now(
 	const dir = stateDir(context.env);
 	const mark = event.source === 'clear' ? takeHandoff(dir, host.host, host.id, now) : undefined;
 	const state = event.sessionId ? readState(dir, event.sessionId) : { level: 0 };
-	const rule = autoOn(state, settingsOf(context).auto, true) ? AUTO_START : undefined;
+	const rule = !isConversation(context.env) && autoOn(state, settingsOf(context).auto, true) ? AUTO_START : undefined;
 	if (!mark) return rule ? { context: rule } : undefined;
 	return {
 		context: rule,

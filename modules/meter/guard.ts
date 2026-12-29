@@ -17,6 +17,8 @@
 //   size, decides. The session always goes on by itself after it, and asks at
 //   once when the Next waits for the Operator. From LARGE_AT the agent gets a
 //   note, nothing more.
+//   A conversation has no Task and no Section, so it gets no size note and no
+//   Reset: the harness compacts a long talk. The idle guard is there as elsewhere.
 //   Idle guard: after IDLE_MS without a request, from GUARD_FROM tokens,
 //   nothing writes the context again unasked: a typed prompt is held once; a
 //   Monitor expiry notice is dropped; a tool result that waited on the
@@ -26,7 +28,7 @@
 //   held one is lost and its thread stands still; notifications, scheduled
 //   prompts and slash commands. The Operator's own words pass, a prompt and a
 //   late answer or approval, in a session that waits for them (hearsOperator in
-//   src/core/delegation.ts): one they talk to, and since 2026-12-14 a worker
+//   src/core/delegation.ts): one they talk to, a conversation, and since 2026-12-14 a worker
 //   and an orchestrator, which ask them in their own session. So the hold and
 //   the stop are for request sessions, for free folders and for sessions
 //   outside booster. A result that waits in a session comes with a prompt that
@@ -94,6 +96,8 @@ export function meterNote(context: number, level: number, compactAt: number): st
 	return `Context: ${k(context)} tokens, past the compact point. Keep the Task Record current: close a Section at the next logical end. Do not ask the Operator to compact. Do not hand off.`;
 }
 
+const CONVERSATION_METER = 'Context meter: a conversation has no Task and no Section, so it has no size notes and no Auto mode; the harness compacts a long talk. The setting did not change.';
+
 /** The /meter prompt: `off`, `on`, `auto`, `<N>k`, or nothing to show the setting. */
 const METER = /^\/meter(?:\s+(\S+))?\s*$/;
 
@@ -151,6 +155,8 @@ export interface GuardInput {
 	withOperator: () => boolean;
 	/** The session runs in a session host (booster, Herdr), so Auto mode can type its Reset. */
 	host?: boolean;
+	/** It has no Task to record and to go on with, so it gets no size note and no Auto mode. */
+	conversation?: boolean;
 	/** The `auto` setting: Auto mode for a session that /meter did not set. */
 	autoDefault?: boolean;
 }
@@ -197,6 +203,7 @@ function idleVerdict(input: GuardInput): Verdict | undefined {
 export function decide(input: GuardInput): { verdict: Verdict; state: MeterState } {
 	const compactPoint = input.state.compactAt === undefined ? input.compactAt : input.state.compactAt;
 	const meter = input.event === 'prompt' ? parseMeter(input.prompt ?? '', input.compactAt) : undefined;
+	if (meter && input.conversation) return { verdict: { action: 'block', quiet: true, reason: CONVERSATION_METER }, state: input.state };
 	if (meter) {
 		// Answered here and never sent: a setting is not worth a request.
 		if (meter.error) return { verdict: { action: 'block', quiet: true, reason: meter.error }, state: input.state };
@@ -216,6 +223,7 @@ export function decide(input: GuardInput): { verdict: Verdict; state: MeterState
 		return { verdict: idle, state: { ...input.state, guardedFor: seen } };
 	}
 	const passed: MeterState = input.event === 'prompt' ? { ...input.state, promptAt: input.now } : input.state;
+	if (input.conversation) return { verdict: { action: 'allow' }, state: passed };
 	const auto = autoOn(input.state, input.autoDefault, input.host);
 	const level = auto ? largeLevel(input.last.context) : meterLevel(input.last.context, compactPoint);
 	if (level > input.state.level) {
