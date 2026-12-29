@@ -76,10 +76,10 @@ export const planProjectFiles = (layer: Layer, pack: readonly PackRule[], layout
 	);
 
 /** The rules for the session report, when the harness cannot load them from files; empty when the layer has none. */
-export function rulesReport(rules: LayerRules, why: string): string {
+export function rulesReport(rules: LayerRules, why?: string): string {
 	const items = [...rules.always, ...rules.scoped.map((rule) => ({ ...rule, text: `${rule.text}\n(It applies to the files that match ${rule.paths!.join(', ')}.)` }))];
 	if (!items.length) return '';
-	return [`Rules of ${rules.title} (its Rule pack; ${why}):`, ...items.map(ruleItem)].join('\n');
+	return [`Rules of ${rules.title} (its Rule pack${why ? `; ${why}` : ''}):`, ...items.map(ruleItem)].join('\n');
 }
 
 /** The planned files that are missing or differ under `base`, by path. */

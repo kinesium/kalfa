@@ -1,0 +1,161 @@
+---
+type: reference
+title: The contract between kalfa and an environment
+---
+
+# The contract
+
+An environment is a harness, which runs the agent, a session host, which owns the windows, or both.
+It meets kalfa in four places, and each of them is optional: [events](#events), [resources](#resources), the [host](#host) and the [data](#data).
+Every document is one JSON object with a `protocol` number, which is `1` today.
+[ADR 0008](adr/0008-environments-and-modules.md) says why it has this form.
+
+A harness that kalfa has an Adapter for, such as Claude Code, needs none of this.
+Castro speaks the contract itself, and [integrations/pi/kalfa.ts](../integrations/pi/kalfa.ts) speaks it for pi in 200 lines, so read that one first.
+
+## What a harness says of itself
+
+These fields stand in every question of a harness.
+
+| Field | Says |
+|---|---|
+| `protocol` | `1` |
+| `harness` | Its name: lower-case letters, digits and dashes |
+| `can` | The words below that hold for it |
+| `does` | What it does itself, so that the Module for it stays out |
+| `cwd` | The folder of the session, as an absolute path |
+| `sessionId` | Its own id of the session |
+| `cap` | The most characters of context that it gives to the agent at one event; left out, there is no limit |
+
+`can` decides what kalfa falls back to.
+A harness that does not say `skills` gets a line in the context that says which file to read, for example.
+
+| `can` | Means |
+|---|---|
+| `context-injection` | The agent reads the `context` of an answer |
+| `command-block` | A `block` stops a shell command before it runs |
+| `turn-stop` | A `stop` ends the turn after a tool, or lets a prompt start none |
+| `turn-end` | It raises `turn.end` |
+| `compaction` | It raises `compact.before`, gives the answer to its summary, and raises `compact.after` |
+| `transcript` | It names the file of the session's transcript in `transcript` |
+| `skills` | It offers the `skills` of the resources to the agent |
+| `task-list`, `status-line`, `background-agent`, `usage`, `instruction-file`, `path-rules` | What only an Adapter uses today |
+
+| `does` | Means |
+|---|---|
+| `context-renewal` | It renews the context of a session itself, before that grows too large or its prompt cache ends |
+| `usage` | It shows how full a context is, and what a session and an account have used |
+
+## Resources
+
+`kalfa setup resources` reads a question on stdin, with the fields above alone, and answers with what to load and to set for a session in that folder.
+Ask at each session start, and again when a file in `watch` changes.
+
+```json
+{ "protocol": 1,
+  "modules": [{ "name": "planner", "title": "Tasks and notes" }],
+  "events": { "session.start": {}, "command.before": { "matches": "push|hooksPath" }, "tool.after": { "fromTokens": 100000 } },
+  "skills": [{ "name": "recall", "description": "Searches what kalfa remembers", "dir": "/opt/kalfa/modules/memory/skills/recall", "module": "memory" }],
+  "rules": [{ "name": "kubernetes", "module": "infra", "paths": ["**/*.yaml"], "file": "/opt/kalfa/modules/infra/rules/kubernetes.md" }],
+  "commands": { "allow": ["kalfa memory search *"], "ask": ["git clean *"], "deny": [] },
+  "env": { "KALFA_HARNESS": "castro", "KALFA_HARNESS_SESSION": "01a2", "GIT_CONFIG_COUNT": "1" },
+  "watch": ["/home/ana/.config/kalfa/config.yaml"],
+  "notice": [] }
+```
+
+- **`events`** are the ones to raise.
+  One that is not there needs no call, and one with conditions needs it only when a condition holds.
+  `matches` is a regular expression of JavaScript with the flag `u`, over the JSON text of the event that you would send.
+  `fromTokens` is a size of the context; with both, either one is enough.
+- **`commands`** are patterns of one simple command, where `*` is any text: those that need no question, those that ask the user first, and those that are refused.
+- **`env`** goes into the environment of every command that the agent runs.
+  The guard on `git push` works through it, and a `kalfa` command finds the session by it.
+- **`rules`** apply to some files only.
+  Every other rule comes with the context of `session.start`.
+- **`notice`** is for the user.
+
+## Events
+
+`kalfa setup event` reads one event on stdin and answers it on stdout.
+The event has the fields above, `event`, and the fields of its row.
+`transcript` is the file of the session's transcript, and `subagent` is `true` where the event comes from an agent inside the session.
+
+| `event` | Raise it | Its fields |
+|---|---|---|
+| `session.start` | Before the first prompt of a session, and when its context starts anew | `source`: `startup`, `resume`, `clear`, `compact`, `fork` or `handoff`; `continues`: the session whose work this one goes on with |
+| `prompt.submit` | When the user or a program sends a prompt, before the turn | `prompt`; `typed`: whether the user typed it |
+| `command.before` | Before a shell command of the agent runs | `command` |
+| `tool.after` | After a tool ran | `tool`; `durationMs`, without the wait for the user |
+| `compact.before` | Before the context is summarised | `trigger`: `auto`, `manual`, or `handoff` where another session goes on; `instructions` of the user |
+| `compact.after` | Once there is a summary | `trigger`; `summary` |
+| `turn.end` | When the agent has ended its turn; wait for no answer | |
+
+```json
+{ "protocol": 1, "harness": "castro", "can": ["context-injection", "command-block"], "does": ["context-renewal", "usage"],
+  "cwd": "/work/shop", "sessionId": "01a2", "event": "session.start", "source": "startup" }
+```
+
+```json
+{ "protocol": 1, "context": ["Open Tasks in this repository: ..."], "block": [], "quiet": false, "stop": [], "notice": [], "wake": ["prompt.submit"] }
+```
+
+- **`context`** is for the agent.
+  That of `session.start` belongs into every request of the session, and that of another event goes along with it once.
+  On `compact.before` it says what the summary has to keep.
+- **`block`** refuses the prompt or the command, with the reason that the agent reads.
+  With `quiet`, kalfa answered the prompt itself, so do not keep it.
+- **`stop`** ends the turn, with the reason that the user reads.
+- **`notice`** is for the user alone.
+- **`wake`** names events that a Module waits for in this session.
+  Raise the next one of each, also where `events` does not have it.
+
+One call takes 90 to 180 ms.
+A question that kalfa cannot read is answered with `{ "protocol": 1, "error": "..." }` and the exit code 1.
+When kalfa fails or does not answer, tell the user and go on: no fault of kalfa stops a session.
+
+## Host
+
+A session host names itself to the sessions it starts with two variables: `KALFA_HOST`, its program, and `KALFA_SESSION`, its own id of the session.
+kalfa then runs `<program> kalfa <verb>` with one JSON document on stdin, and reads one from stdout.
+The program is one word on the PATH, or an absolute path.
+
+| Verb | Asked | Answered |
+|---|---|---|
+| `sessions` | | `sessions`: each with `id`, `cwd`, and where they are known `name`, `agent`, `role`, `kind` (`agent` or `shell`), `state` (`idle`, `asking` or `working`) and `ended` |
+| `start` | `cwd`, `prompt`, `env`, and `name` and `harness` where kalfa knows them | `id` |
+| `prompt` | `id`, `text`, `when`: `ready` or `queued` | `taken`: whether the agent takes it; with `ready` and an agent that cannot take it now, `false` and `why` |
+| `close` | `id`, once its turn has ended; `result`: a line that the user should still see | |
+| `notify` | `text`, and where it belongs to one `session` or `agent` | |
+
+- `start` sets the variables of `env` in the new session: `KALFA_AGENT` and `KALFA_AGENT_ROLE` are among them.
+  Without `harness` it starts the one that the host uses.
+- `sessions` gives back in `agent` and `role` what `start` was given in these two.
+- `queued` keeps the prompt until the agent can take it.
+- A verb that fails answers with `error` and an exit code other than 0.
+
+A host can leave out a verb: it answers it with an error, and kalfa does without.
+booster and Herdr came before this contract, and kalfa translates for them.
+
+## Data
+
+A screen reads what the Modules hold with their own commands, each with `--json`, and changes it with them too.
+kalfa's files change under a lock, and with a commit each, so a screen never writes them itself.
+
+| For | Read | Change |
+|---|---|---|
+| Tasks | `kalfa planner task list --json`, `kalfa planner task show <id> --json` | `kalfa planner task start`, `update`, `close` |
+| Notes | `kalfa planner note list --json`, `kalfa planner note show <id> --json` | `kalfa planner note apply` |
+| Plans | `kalfa planner plan list --json` | the page itself |
+| Rules | `kalfa rules list --json` | `kalfa rules add`, `change`, `remove` |
+| Memory | `kalfa memory recent --json`, `kalfa memory list --json` | `kalfa memory add`, `undo` |
+| Modules | `kalfa setup modules --json` | `kalfa setup enable`, `disable` |
+
+`kalfa setup doctor --json` names the folders to watch for a change under `watch`.
+A field can be added at any time, so read what you know and leave the rest.
+
+## Check it
+
+Use the environment for one session, then run `kalfa setup check <harness>`.
+It shows what the harness said it can, which events came, which did not though a Module waits for them, and what kalfa refused.
+`kalfa setup check --host <program>` asks a host for its sessions, starts one, and closes it again.
+An environment is supported once its check passes.

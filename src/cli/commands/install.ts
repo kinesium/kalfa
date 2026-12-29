@@ -17,6 +17,7 @@ import type { Adapter } from '../../adapters/adapter.ts';
 import { noApprovals, planApprovals } from '../../core/approvals.ts';
 import { KalfaError } from '../../core/errors.ts';
 import { forgetHookNode, recordHookNode } from '../../core/hook-node.ts';
+import { linkIntegration } from '../../core/integrations.ts';
 import { applyUser, type InstallState, NOTHING, readInstallState, type UserWants, writeInstallState } from '../../core/install.ts';
 import { activeModules, listNotice, machineList } from '../../core/listed-modules.ts';
 import type { MachineStep } from '../../core/machine-step.ts';
@@ -160,15 +161,17 @@ function harnessesOf(named: readonly string[] | undefined, adapters: ReadonlyMap
  */
 function applyHarnesses(names: readonly string[], adapters: ReadonlyMap<string, Adapter>, io: Io, wants: (adapter: Adapter) => UserWants, state: InstallState, { dryRun, remove }: { dryRun: boolean; remove: boolean }): void {
 	const users = names.flatMap((name) => adapters.get(name) ?? []).filter((adapter) => adapter.user);
+	const speaking = names.filter((name) => !adapters.has(name));
 	for (const adapter of users) applyUser(home(io.env), adapter.user!, wants(adapter), state.harnesses[adapter.name], { dryRun: true });
+	for (const name of speaking) linkIntegration(name, home(io.env), { remove, dryRun: true });
 	for (const adapter of users) {
 		const result = applyUser(home(io.env), adapter.user!, wants(adapter), state.harnesses[adapter.name], { dryRun });
 		say(io, `${adapter.name}: ${result.path}`);
 		for (const line of result.report) say(io, `  ${line}`);
 		state.harnesses[adapter.name] = result.owned;
 	}
-	for (const name of names.filter((each) => !adapters.has(each))) {
-		say(io, `${name}: it asks kalfa itself, so no settings of it are written`);
+	for (const name of speaking) {
+		say(io, `${name}: it asks kalfa itself, so no settings of it are written`, ...linkIntegration(name, home(io.env), { remove, dryRun }).map((line) => `  ${line}`));
 		state.harnesses[name] = { approvals: noApprovals() };
 	}
 	if (remove) for (const name of names) delete state.harnesses[name];

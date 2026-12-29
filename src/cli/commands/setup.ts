@@ -4,6 +4,7 @@ import { packageRoot } from '../../core/package-root.ts';
 import { commandGroup, type ModuleCommands } from '../command.ts';
 import type { Kalfa } from '../module-commands.ts';
 import { buildCommand } from './build.ts';
+import { checkCommand, eventCommand, resourcesCommand } from './contract.ts';
 import { doctorCommand } from './doctor.ts';
 import { hookCommand } from './hook.ts';
 import { initCommand } from './init.ts';
@@ -33,6 +34,9 @@ export function setupCommands({ adapters, registry, moduleDirs, homeSyncOf }: Ka
 			linkCommand(root),
 			unlinkCommand(root),
 			hookCommand(adapters, registry, homeSyncOf),
+			eventCommand(registry, homeSyncOf),
+			resourcesCommand(registry),
+			checkCommand(registry),
 		],
 	});
 }

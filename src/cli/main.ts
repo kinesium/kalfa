@@ -8,6 +8,7 @@ import { loadSettings } from '../core/settings.ts';
 import { adapters } from '../adapters/index.ts';
 import { type ModuleCommands, UsageError } from './command.ts';
 import { type Commands, commandsOf } from './commands/index.ts';
+import { currentHarness } from './current-harness.ts';
 import { type HelpView, printCommandHelp, printGroupHelp, printKalfaHelp, turnOn, usageLines } from './help.ts';
 import type { Io } from './io.ts';
 import { type CommandTree, entriesBelow, entriesOnceBelow, find, type Found, nearest, onceAlone } from './tree.ts';
@@ -25,7 +26,7 @@ const isOn = ({ name, itself }: ModuleCommands, { cwd, env }: Io): boolean => it
 
 function helpView(args: readonly string[], io: Io): HelpView {
 	return {
-		all: args.includes(ALL) || [...adapters.values()].some((adapter) => adapter.detect(io.env)),
+		all: args.includes(ALL) || currentHarness(io.env, adapters) !== undefined,
 		isOn(module) {
 			try {
 				return isOn(module, io);

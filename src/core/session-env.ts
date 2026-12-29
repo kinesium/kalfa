@@ -6,6 +6,10 @@
 export const HOST_ENV = 'KALFA_HOST';
 export const HOST_SESSION_ENV = 'KALFA_SESSION';
 
+/** A harness that speaks the contract, and its own id of the session: it gives both to the commands of its agent (src/contract/resources.ts). */
+export const HARNESS_ENV = 'KALFA_HARNESS';
+export const HARNESS_SESSION_ENV = 'KALFA_HARNESS_SESSION';
+
 export const AGENT_ENV = 'KALFA_AGENT';
 export const ROLE_ENV = 'KALFA_AGENT_ROLE';
 export const PLACE_ENV = 'KALFA_PLACE';

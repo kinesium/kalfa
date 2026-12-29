@@ -8,7 +8,7 @@ import { ruleNews } from '../../src/core/rules/news.ts';
 import { sessionRules } from '../../src/core/rules/session.ts';
 
 /** The rules the harness cannot load from files, and those that the sync changed after it had read them, for the report. */
-export function rulesPart({ harness }: SessionStart, { project, env, capabilities, rules: layouts = {}, arrived }: ReportContext): ReportPart {
+export function rulesPart({ harness }: SessionStart, { project, env, capabilities, rules: layouts, arrived }: ReportContext): ReportPart {
 	const part = sessionRules(project, env, harness, layouts, capabilities);
 	const news = arrived?.packs && ruleNews(env, arrived.packs, sessionContext(env, project).layers, part.context);
 	const texts = [news, part.context].filter((text) => text !== undefined);

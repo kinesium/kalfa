@@ -8,7 +8,7 @@ import { APPROVAL_KINDS, type Approvals, type ModuleSource } from './module-sour
 export const noApprovals = (): Approvals => ({ allow: [], ask: [], deny: [] });
 
 /** The approvals the Modules want, in the harness's form, without repeats. */
-export function planApprovals(sources: ModuleSource[], layout: ApprovalLayout): Approvals {
+export function planApprovals(sources: readonly ModuleSource[], layout: Pick<ApprovalLayout, 'entry'>): Approvals {
 	const approvals = noApprovals();
 	for (const source of sources) {
 		for (const kind of APPROVAL_KINDS) {
