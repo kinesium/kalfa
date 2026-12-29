@@ -65,6 +65,7 @@ const WRITES: Record<string, Step[][]> = {
 	'planner note add': [...PER_LAYER, 'agent', 'machine'].map((layer) => [note('add', '--layer', layer, '--title', 'New')]),
 	'planner note change': PER_LAYER.map((layer) => [note('change', own(layer, 'item'), '--title', 'It changed')]),
 	'planner note apply': [[{ ...note('apply'), stdin: ` ${JSON.stringify({ schema: 2, changes: [{ add: { id: 'ab01', title: 'New' } }] })}` }]], // the space: it is no payload of a hook
+	'setup import': [[{ args: ['setup', 'import'], in: 'outside', stdin: ` ${JSON.stringify({ protocol: 1, from: 'reef', rules: [{ id: 'new', text: 'A new rule' }], records: [{ id: 'new', summary: 'A new fact', created: '2026-12-01T10:00:00Z' }] })}` }]],
 	'planner task start': [[{ args: ['planner', 'task', 'start', 'A goal', '--done-when', 'it is done', '--task', 'new-task'] }]],
 	'planner section close': [[{ args: ['planner', 'section', 'close', 'One', '--task', `${LOCAL}-task`], stdin: PARTS }]],
 	'planner task update': [[{ args: ['planner', 'task', 'update', '--task', `${LOCAL}-task`], stdin: '**Steps:**\n- [ ] One\n- [ ] Two\n' }]],

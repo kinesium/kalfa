@@ -155,6 +155,25 @@ kalfa's files change under a lock, and with a commit each, so a screen never wri
 `kalfa setup doctor --json` names the folders to watch for a change under `watch`.
 A field can be added at any time, so read what you know and leave the rest.
 
+## Import
+
+`kalfa setup import` takes in what a program kept before its user had kalfa, as one document on stdin.
+Each Task, rule, record and Note names its project by `folder`, its place on this machine, or by `project`, its key; without either it is for every project, which a Task cannot be.
+What has an id that is there already stays as it is, so the same document can come again, and `--dry-run` says what would come and writes nothing.
+
+```json
+{ "protocol": 1, "from": "castro",
+  "tasks": [{ "folder": "/work/shop", "id": "fix-login", "goal": "People get in again", "status": "open", "started": "2026-12-01T09:00:00Z",
+    "updated": "2026-12-03T10:00:00Z", "branches": ["fix/login"], "steps": [{ "text": "Find it", "done": true }], "decisions": "", "questions": "", "files": "", "notes": "" }],
+  "rules": [{ "id": "no-dashes", "text": "Write plain dashes\n\nThe user reads them in a terminal." }],
+  "records": [{ "folder": "/work/shop", "id": "form-posts-twice", "summary": "The form posts twice on Enter", "body": "", "created": "2026-12-02T09:00:00Z" }],
+  "notes": [{ "folder": "/work/shop", "id": "dark-mode", "title": "A dark mode", "words": "A dark mode, as on the phone", "state": "inbox", "made": "2026-12-02T09:00:00Z" }] }
+```
+
+- A Task that is `closed` has `closed`, its time, and `result`, what came of it.
+- A rule loads in every session, so one that is longer than the limit loads in its first line, and the rest becomes a record of the same id.
+- Rules and records come in one commit, so `kalfa memory undo` takes them back together.
+
 ## Check it
 
 Use the environment for one session, then run `kalfa setup check <harness>`.

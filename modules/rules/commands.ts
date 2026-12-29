@@ -18,11 +18,13 @@ import { refreshEachHarness } from '../../src/core/rules/session.ts';
 import { loadSettings, memoryBudgets } from '../../src/core/settings.ts';
 import { parseCommandArgs, type Run, UsageError } from '../../src/cli/command.ts';
 import type { Io } from '../../src/cli/io.ts';
+import { jsonOption, printJson } from '../../src/cli/json.ts';
 import type { Kalfa, ModuleBranch } from '../../src/cli/module-commands.ts';
 import { buildProject } from '../../src/cli/commands/build.ts';
 import { firstOf, type Group, type Item, plural, printList, say } from '../../src/cli/output.ts';
 import { homeFor, idLayers, layerFor, layerName, layersFor, onlyOne } from '../../src/cli/layers.ts';
 import { machineChange, machineFrom, machineLines, machineOption } from '../../src/cli/machine-option.ts';
+import { ruleJson } from './json.ts';
 
 const today = () => new Date().toLocaleDateString('sv-SE');
 
@@ -221,8 +223,12 @@ const subcommands = {
 	},
 
 	async list(args, io) {
-		const { values } = parseCommandArgs(args, { layer: { type: 'string' }, all: { type: 'boolean' } });
+		const { values } = parseCommandArgs(args, { ...jsonOption, layer: { type: 'string' }, all: { type: 'boolean' } });
 		const rules = layersFor(io, layerName(values.layer)).flatMap((layer) => readPack(layer).map((rule) => ({ layer, rule })));
+		if (values.json) {
+			printJson(io, { rules: rules.map(({ layer, rule }) => ruleJson(layer, rule)) });
+			return [];
+		}
 		const { shown, left } = firstOf(rules, values.all, 'rules');
 		const groups = [...new Set(rules.map(({ layer }) => layer))].map((layer): Group => {
 			const own = rules.filter((each) => each.layer === layer).length;
@@ -250,7 +256,7 @@ export function rulesBranch({ adapters, moduleDirs }: Pick<Kalfa, 'adapters' | '
 	return {
 		old: 'rule',
 		commands: [
-			{ name: 'list', audience: 'person', summary: 'The rules of the layers that load here', usage: '[--layer personal|project|agent] [--all]', options: [['--all', 'every rule, where there are more than 50']], run: run(subcommands.list) },
+			{ name: 'list', audience: 'person', summary: 'The rules of the layers that load here', usage: '[--layer personal|project|agent] [--all] [--json]', options: [['--all', 'every rule, where there are more than 50; with --json each of them comes']], run: run(subcommands.list) },
 			{
 				name: 'add',
 				audience: 'agent',

@@ -263,6 +263,27 @@ export function changeRecord(root: string, id: string, env: NodeJS.ProcessEnv, w
 /** A record as it is written; where, the store knows. */
 type NewText = Omit<TaskRecord, 'path'>;
 
+/** The ids that the repository at `root` has used, with those in the archive. */
+export function taskIdsOf(root: string, env: NodeJS.ProcessEnv): string[] {
+	const { layer, tasks } = taskStore(root, env);
+	return layer ? liveAndArchivedIdsOf(layer) : markdownIn(tasks).map(idOf);
+}
+
+/** Adds whole records that another program kept, each with the times of its own, in one change. */
+export function addRecords(root: string, records: readonly NewText[], env: NodeJS.ProcessEnv, what: string): void {
+	changeStore(root, env, ({ main, layer, tasks }) => {
+		if (layer) return addRecordsOf(layer, records, what);
+		stateDir(main);
+		// In a checkout the file's own time says when it was written.
+		for (const { header: { updated: _, ...header }, ...record } of records) writeWholeLocked(join(tasks, `${record.id}.md`), renderRecord({ ...record, header }));
+	});
+}
+
+/** The same in a layer that is known by its project alone. */
+export function addRecordsOf(layer: Layer, records: readonly NewText[], what: string): void {
+	commitHome(layer.home, { write: records.map((record) => ({ path: join(layerTasksDir(layer), `${record.id}.md`), text: renderRecord(record) })) }, `${what} (${layer.label})`);
+}
+
 function write({ main, layer, tasks }: TaskStore, record: NewText, what: string): TaskRecord {
 	const path = join(tasks, `${record.id}.md`);
 	if (layer) {

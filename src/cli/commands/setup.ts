@@ -7,6 +7,7 @@ import { buildCommand } from './build.ts';
 import { checkCommand, eventCommand, resourcesCommand } from './contract.ts';
 import { doctorCommand } from './doctor.ts';
 import { hookCommand } from './hook.ts';
+import { importCommand } from './import.ts';
 import { initCommand } from './init.ts';
 import { installCommand, uninstallCommand } from './install.ts';
 import { linkCommand, unlinkCommand } from './link.ts';
@@ -37,6 +38,7 @@ export function setupCommands({ adapters, registry, moduleDirs, homeSyncOf }: Ka
 			eventCommand(registry, homeSyncOf),
 			resourcesCommand(registry),
 			checkCommand(registry),
+			importCommand,
 		],
 	});
 }

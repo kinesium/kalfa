@@ -441,9 +441,17 @@ export function homeToWrite(layers: readonly Layer[]): string {
 	return home;
 }
 
+export interface RecordWrite {
+	layer: Layer;
+	record: Pick<MemoryRecord, 'id' | 'header' | 'body'>;
+}
+
+/** The files of records, for a change of their home. */
+export const recordFiles = (writes: readonly RecordWrite[]): { path: string; text: string }[] => writes.map(({ layer, record }) => ({ path: recordPath(layer, record.id), text: renderMemoryRecord(record) }));
+
 /** Writes records and commits them with `message`; returns the records' paths. */
-export function writeRecords(writes: { layer: Layer; record: Pick<MemoryRecord, 'id' | 'header' | 'body'> }[], message: string): string[] {
-	const records = writes.map(({ layer, record }) => ({ path: recordPath(layer, record.id), text: renderMemoryRecord(record) }));
+export function writeRecords(writes: RecordWrite[], message: string): string[] {
+	const records = recordFiles(writes);
 	commitHome(homeToWrite(writes.map(({ layer }) => layer)), { write: records }, message);
 	return records.map((r) => r.path);
 }
