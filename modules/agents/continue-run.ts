@@ -18,7 +18,7 @@ import { type HostSession, isElsewhere, sessionHere, sessionWords } from '../../
 import { readLine, writeLine } from '../../src/core/line-of-work.ts';
 import { tryFileLock } from '../../src/core/memory/home-lock.ts';
 import { twoHomes } from '../../src/core/memory/homes.ts';
-import { notPushed } from '../../src/core/task-record.ts';
+import { notPushed, taskBranches } from '../../src/core/task-record.ts';
 import { changeRecord } from '../../src/core/task-store.ts';
 import { askOrigin, bringCode, type Brought, clearUnfinished, CodeStop, commitsAhead, goingOnPath, KEPT_DAYS, machinesOf, OTHER_SYNC_MS, pickupLockPath, plainWorktree, readJson, receiveHome, stopBlock, thereWords, writeJson } from '../sync/api.ts';
 import { agentSessions, awayOf, type AwayWork, checkOthers, checkOwn, type Ground, groundOf, readyFor, refusalOf, sessionsIn, syncRefusal, type View, viewOf, type Work } from './continue-look.ts';
@@ -166,7 +166,7 @@ async function bring(work: AwayWork, ground: Ground, view: View, { adapters }: C
 		const brought = await bringCode(offer, { ...options, ...(ground.path && { path: ground.path }), asksOrigin: true, beforeChange });
 		return { path: brought.path, branch: brought.bundle.branch, brought, ahead: brought.ahead, notes: [...codeNotes(brought, offer.machine), ...buildNotes(brought.built)] };
 	}
-	const branch = work.record.header.branch!;
+	const branch = taskBranches(work.record.header)[0]!;
 	const fault = await askOrigin(main, options.deadline);
 	// What came with this look at origin can be the commit that was missing before it.
 	const missing = note && checkLastSection(work, main, view);

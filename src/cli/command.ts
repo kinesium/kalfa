@@ -29,7 +29,7 @@ export interface Command {
 	about?: string;
 	/** The options that their names do not explain, each with what it does. */
 	options?: readonly (readonly [name: string, text: string])[];
-	/** Its old names, each whole and without `kalfa`. */
+	/** Its old names, each whole and without `kalfa`; an empty list for one that came after the old word of its group. */
 	old?: readonly OldName[];
 	/** It runs with its Module off too. */
 	runsOff?: true;

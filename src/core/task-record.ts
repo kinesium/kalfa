@@ -1,8 +1,8 @@
-// The Task Record: one Task's Sections with what was done, found with proof,
-// decided, what to remember and the next step. Where it lives is task-store.ts;
-// this is the file itself: a YAML header, then one `## Section:` block per
-// closed Section, each made of a `*Closed <time>*` line and `**Part:** text`
-// parts. A record from before 2026-12-12 has days only: no
+// The Task Record: where the work of one Task stands now (task-live.ts), and
+// its Sections with what was done, found with proof, decided, what to remember
+// and the next step. Where it lives is task-store.ts; this is the file itself: a
+// YAML header, the live part, then one `## Section:` block per closed Section,
+// each made of a `*Closed <time>*` line and `**Part:** text` parts. A record from before 2026-12-12 has days only: no
 // `started-at`, `closed-at` or Closed line, and nothing fills them in later.
 // Since 2026-12-13 the Closed line also says where the Section was made (ADR
 // 0004): `*Closed <time> on <machine> at <commit>, <n> commits not pushed*`,
@@ -15,6 +15,7 @@ import { isProjectKey } from './memory/home.ts';
 import { recordId } from './memory/record.ts';
 import { cutText } from './cut-text.ts';
 import { oneLine } from './one-line.ts';
+import { isEmptyLive, isLivePart, type Live, LIVE_PARTS, liveLines, noLive, renderLive, stepsDone, withPart } from './task-live.ts';
 import { MACHINE_NAME } from './settings.ts';
 import { parseVersioned, type VersionedFormat } from './versioned-file.ts';
 import { workKind } from './work-kind.ts';
@@ -24,7 +25,7 @@ export const REMEMBER_PART = 'Remember';
 /** The Core's parts, in the order a Section prints them. Module parts are `<module>.<part>`. */
 export const CORE_PARTS = ['Done', 'Found', 'Decisions', REMEMBER_PART, 'Next'] as const;
 /** Old part names, read and written as their new name, so older records and habits still work. */
-const RENAMED_PARTS: Readonly<Record<string, (typeof CORE_PARTS)[number]>> = { 'Memory candidates': REMEMBER_PART, 'Lesson candidates': REMEMBER_PART };
+const RENAMED_PARTS: Readonly<Record<string, string>> = { 'Memory candidates': REMEMBER_PART, 'Lesson candidates': REMEMBER_PART };
 /** The close part that answers the Task's finish line: `holds — <proof>` or `not met — <why>`. */
 export const DONE_WHEN_PART = 'Done when';
 const CLOSE_PARTS: readonly string[] = [...CORE_PARTS, DONE_WHEN_PART];
@@ -60,9 +61,11 @@ export type WorkPart = z.infer<typeof workPartSchema>;
 const headerSchema = z.strictObject({
 	schema: z.literal(1),
 	goal: z.string().min(1),
+	/** The branch of its code, where it has one; `branches` where it has more. A Task without either is held by its session. */
 	branch: z.string().optional(),
+	branches: z.array(z.string().min(1)).min(2).optional(),
 	plan: z.string().optional(),
-	/** The finish line, set at start; a record from before Plan 8 has none. */
+	/** The finish line. An agent sets it at the start; a Task that a person wrote down can have none until the work begins. */
 	'done-when': z
 		.string()
 		.trim()
@@ -92,6 +95,16 @@ const headerSchema = z.strictObject({
 
 export type TaskHeader = z.infer<typeof headerSchema>;
 
+/** The branches of the Task's code; none for one that has no code, or whose session works in the main checkout. */
+export const taskBranches = ({ branch, branches }: Pick<TaskHeader, 'branch' | 'branches'>): readonly string[] => branches ?? (branch === undefined ? [] : [branch]);
+
+/** These branches as the fields of a header, each once. */
+export function branchFields(names: readonly string[]): Pick<TaskHeader, 'branch' | 'branches'> {
+	const each = [...new Set(names)];
+	if (each.length > 1) return { branches: each };
+	return each.length ? { branch: each[0] } : {};
+}
+
 export const taskRecordFormat: VersionedFormat<TaskHeader> = { name: 'Task Record', current: 1, schema: headerSchema };
 
 /** Parts by name, in the order they were written. */
@@ -118,6 +131,8 @@ export interface TaskRecord {
 	id: string;
 	path: string;
 	header: TaskHeader;
+	/** Where the work stands now; none in a Task that nobody wrote it for. */
+	live?: Live;
 	sections: Section[];
 	/** The parts given when the Task closed. */
 	close?: Parts;
@@ -133,7 +148,7 @@ export function taskIdOf(branch: string): string {
  * parts by default), or parts of the enabled Modules. Text before the first
  * part is refused.
  */
-export function parseParts(text: string, isEnabled: (module: string) => boolean, where: string, known: readonly string[] = CORE_PARTS): Parts {
+export function parseParts(text: string, isEnabled: (module: string) => boolean, where: string, known: readonly string[] = CORE_PARTS, canBeEmpty = false): Parts {
 	const parts: Parts = new Map();
 	let current: string | undefined;
 	const lines: Record<string, string[]> = {};
@@ -155,7 +170,7 @@ export function parseParts(text: string, isEnabled: (module: string) => boolean,
 	}
 	for (const name of parts.keys()) {
 		const body = lines[name]!.join('\n').trim();
-		if (!body) throw new KalfaError(`${where}: the part **${name}:** is empty`);
+		if (!body && !canBeEmpty) throw new KalfaError(`${where}: the part **${name}:** is empty`);
 		parts.set(name, body);
 	}
 	return parts;
@@ -173,6 +188,12 @@ export function sectionParts(text: string, modules: readonly string[]): Parts {
 	const parts = parseParts(text, (module) => modules.includes(module), 'the Section');
 	if (!parts.has(REQUIRED_PART)) throw new KalfaError(`the Section needs a **${REQUIRED_PART}:** part`);
 	return parts;
+}
+
+/** Parts of the live part of a Task; one that is empty, or that says `none`, clears it. */
+export function liveParts(text: string): Parts {
+	const parts = parseParts(text, () => false, 'the live part of the Task', LIVE_PARTS, true);
+	return new Map([...parts].map(([name, body]) => [name, /^none\.?$/i.test(body) ? '' : body]));
 }
 
 /** The closing parts of a Task, which may answer its finish line. */
@@ -254,7 +275,7 @@ const renderHeader = ({ updated, ...header }: TaskHeader): string => `---\n${str
 export const withHeader = (text: string, header: TaskHeader): string => text.replace(/^---\r?\n[\s\S]*?\n---/, () => renderHeader(header));
 
 export function renderRecord(record: Omit<TaskRecord, 'id' | 'path'>): string {
-	const blocks = [renderHeader(record.header)];
+	const blocks = [renderHeader(record.header), ...renderLive(record.live)];
 	blocks.push(...record.sections.map(renderSection));
 	if (record.close) blocks.push(`${CLOSE_HEADING}\n\n${renderParts(record.close)}`);
 	return `${blocks.join('\n\n')}\n`;
@@ -272,7 +293,9 @@ export function parseRecord(text: string, path: string, id: string): TaskRecord 
 	for (const block of blocks) {
 		const [heading = '', ...rest] = block.split('\n');
 		const body = rest.join('\n');
-		if (heading.startsWith(SECTION_HEADING)) {
+		const live = heading.slice('## '.length).trim();
+		if (isLivePart(live)) record.live = withPart(record.live ?? noLive(), live, body);
+		else if (heading.startsWith(SECTION_HEADING)) {
 			record.sections.push(parseSection(heading.slice(SECTION_HEADING.length).trim(), body, anyModule, path));
 		} else if (heading.trim() === CLOSE_HEADING) {
 			record.close = parseParts(body, anyModule, path, CLOSE_PARTS);
@@ -285,14 +308,14 @@ export function parseRecord(text: string, path: string, id: string): TaskRecord 
 
 const firstLine = (text: string | undefined) => text?.split('\n').find((line) => line.trim())?.trim();
 
-/** The first line of the last Section's Next part; `undefined` before the first Section. */
-export const nextStep = (record: TaskRecord): string | undefined => record.sections.at(-1)?.parts.get('Next')?.split('\n')[0];
-
 /** The Next part that tells where the Task stands: the close's, else the last Section's. */
 export const nextPart = (record: TaskRecord): string | undefined => record.close?.get('Next') ?? record.sections.at(-1)?.parts.get('Next');
 
-/** The first line of the Next part that tells where the Task stands; `undefined` before one is written. */
-export const nextLine = (record: TaskRecord): string | undefined => firstLine(nextPart(record));
+/** The first step that is not done. */
+const openStep = ({ live }: TaskRecord): string | undefined => live?.steps.find(({ done }) => !done)?.text;
+
+/** What comes next in one line: the first open step, else the first line of the Next part; `undefined` before one is written. */
+export const nextLine = (record: TaskRecord): string | undefined => openStep(record) ?? firstLine(nextPart(record));
 
 /** The most characters of each text of a Task in a view that tells where that one Task stands, and in a list of several. */
 export const SHORT_MAX = 600;
@@ -320,11 +343,13 @@ export function briefView(record: TaskRecord): string {
 	const { sections } = record;
 	const { goal, doneWhen, next } = taskInShort(record);
 	const last = sections.at(-1);
+	const steps = record.live?.steps.length ? stepsDone(record.live) : undefined;
 	const state = last ? `${last.title}: ${firstLine(last.parts.get('Found')) ?? firstLine(last.parts.get('Done')) ?? 'nothing recorded'}` : undefined;
 	return [
 		`Task ${record.id}: ${goal}`,
 		...(doneWhen ? [`  Done when: ${doneWhen}`] : []),
 		`  Done: ${sections.length ? sections.map((s) => s.title).join('; ') : 'no Section closed yet'}`,
+		...(steps ? [`  Steps: ${steps}`] : []),
 		...(state ? [`  State: ${state}`] : []),
 		`  Next: ${next ?? 'not recorded'}`,
 	].join('\n');
@@ -346,11 +371,12 @@ export function handoffView(record: TaskRecord, more: readonly string[] = [], ma
 	if (header.thread) lines.push(`Request thread: ${header.thread} (kalfa agents request show ${header.thread}); the Task's close reports there`);
 	if (header.starter) lines.push(`Started by ${sessionWords(header.starter)}; the Task's close reports there`);
 	lines.push(`Record: ${record.path}`, ...more);
-	if (sections.length) lines.push(`Sections closed: ${cut(sections.map((s) => s.title).join('; '))}`);
+	lines.push(...liveLines(record.live, max).flatMap((text) => ['', text]));
+	if (sections.length) lines.push(...(isEmptyLive(record.live) ? [] : ['']), `Sections closed: ${cut(sections.map((s) => s.title).join('; '))}`);
 	if (last?.parts.get('Found')) lines.push('', `Found in "${last.title}":`, cut(last.parts.get('Found')!));
 	const remember = sections.flatMap((s) => (s.parts.get(REMEMBER_PART) ? [s.parts.get(REMEMBER_PART)!] : []));
 	if (remember.length) lines.push('', `${REMEMBER_PART}:`, cut(remember.join('\n')));
-	lines.push('', `Next: ${cut(nextPart(record) ?? 'not recorded')}`);
+	lines.push('', `Next: ${cut(nextPart(record) ?? openStep(record) ?? 'not recorded')}`);
 	return lines.join('\n');
 }
 
@@ -375,8 +401,9 @@ export function compactFocus(record: TaskRecord): string {
 		...(doneWhen ? [`- Done when: ${doneWhen}`] : []),
 		...(sections.length ? [`- Sections closed: ${cutPart(sections.map((s) => s.title).join('; '), FOCUS_TITLES_MAX)}`] : []),
 	];
-	const next = `- Next: ${cutPart(nextPart(record) ?? 'not recorded; keep the step the session was on', FOCUS_NEXT_MAX)}`;
-	const tail = [next, 'Keep also what the Next step needs that the record does not hold: the files changed since the last Section, the commands run and their results, and open questions to the Operator.'];
+	const next = `- Next: ${cutPart(nextPart(record) ?? openStep(record) ?? 'not recorded; keep the step the session was on', FOCUS_NEXT_MAX)}`;
+	const live = isEmptyLive(record.live) ? [] : ['- The live part of its record (steps, decisions, questions, files) loads again by itself; leave it out.'];
+	const tail = [...live, next, 'Keep also what the Next step needs that the record does not hold: the files changed since the last Section, the commands run and their results, and open questions to the Operator.'];
 
 	const decisions = recentDecisions(sections, COMPACT_FOCUS_MAX - [...head, ...tail].join('\n').length - 30);
 	return [...head, ...(decisions.length ? ['- Decisions:', ...decisions] : []), ...tail].join('\n');

@@ -15,7 +15,8 @@ import { idleDays, lastActivity, markSession, recapTask, recapView } from '../..
 import { samePath } from '../../src/core/same-path.ts';
 import { recapAfterDays, type Settings } from '../../src/core/settings.ts';
 import { missingBranches } from '../../src/core/task-branches.ts';
-import { briefView, LISTED_MAX, taskInShort, type TaskRecord } from '../../src/core/task-record.ts';
+import { liveLines } from '../../src/core/task-live.ts';
+import { briefView, LISTED_MAX, taskBranches, taskInShort, type TaskRecord } from '../../src/core/task-record.ts';
 import { lastWrite, scanRecords } from '../../src/core/task-store.ts';
 import { GO_ON_HERE, heldWords } from './parts.ts';
 import { givingEnd, givingList, plural, type ReportContext, type ReportPart, type SessionStart } from '../../src/core/report.ts';
@@ -62,10 +63,11 @@ function clearReport({ record, repo, from }: Continuation, root: string, env: No
 
 const heldLines = (record: TaskRecord, env: NodeJS.ProcessEnv): string[] => [heldWords(record, env)].flatMap((words) => (words ? [`  ${words}`] : []));
 
-/** The session's own Task, at more length than the others, since the session works on it. */
+/** The session's own Task, at more length than the others and with its live part, since the session works on it. */
 function ownTaskLines(record: TaskRecord, env: NodeJS.ProcessEnv): string {
 	const { goal, doneWhen, next } = taskInShort(record);
-	return [`- ${record.id}: ${goal} (${record.sections.length} Section(s))`, ...heldLines(record, env), ...(doneWhen ? [`  Done when: ${doneWhen}`] : []), ...(next ? [`  Next: ${next}`] : [])].join('\n');
+	const live = liveLines(record.live).map((text) => text.replace(/^/gm, '  '));
+	return [`- ${record.id}: ${goal} (${record.sections.length} Section(s))`, ...heldLines(record, env), ...(doneWhen ? [`  Done when: ${doneWhen}`] : []), ...live, ...(next ? [`  Next: ${next}`] : [])].join('\n');
 }
 
 /** `missing`: what to say of its branch when this machine has none of it. */
@@ -92,13 +94,14 @@ function taskReport(project: Project, event: SessionStart, env: NodeJS.ProcessEn
 	const shown = others.slice(0, OTHER_TASKS_SHOWN);
 	const missing = missingBranches(shown, project.root, env, code);
 	const otherLines = [...shown.map((record) => otherTaskLines(record, missing.get(record.id), env)), ...(others.length > shown.length ? [`- … and ${others.length - shown.length} more open (kalfa planner task list)`] : [])].join('\n');
-	const lines = [...(own ? [ownTaskLines(own, env)] : []), ...(otherLines ? [otherLines] : [])];
+	const ownLines = own && ownTaskLines(own, env);
+	const lines = [...(ownLines ? [ownLines] : []), ...(otherLines ? [otherLines] : [])];
 	const isHeld = [...(own ? [own] : []), ...shown].some((record) => heldElsewhere(record, env));
-	const hint = `Record each closed Section with \`kalfa planner section close "<title>"\` (parts on stdin); close the Task with \`kalfa planner task close\` once its Done when line holds.${isHeld ? ` ${GO_ON_HERE}.` : ''}`;
-	const summary = [own ? `Task ${own.id} open ${hasNamedTask(env) ? 'in this session' : 'on this branch'} (after /clear, "continue" loads its Handoff)` : undefined, others.length ? plural(others.length, own ? 'other open Task' : 'open Task') : undefined]
+	const hint = `Keep where it stands current with \`kalfa planner task update\` and \`kalfa planner task step <n>\`; record each closed Section with \`kalfa planner section close "<title>"\` (parts on stdin); close the Task with \`kalfa planner task close\` once its Done when line holds.${isHeld ? ` ${GO_ON_HERE}.` : ''}`;
+	const summary = [own ? `Task ${own.id} open ${hasNamedTask(env) || !taskBranches(own.header).length ? 'in this session' : 'on this branch'} (after /clear, "continue" loads its Handoff)` : undefined, others.length ? plural(others.length, own ? 'other open Task' : 'open Task') : undefined]
 		.filter(Boolean)
 		.join(' · ');
-	return { context: ['Open Tasks in this repository (a text that ends in … is cut; kalfa planner task show --handoff --task <id> has it whole):', ...lines, hint].join('\n'), gives: otherLines ? [givingList('tasks', otherLines, 'the other open Tasks', 'kalfa planner task list')] : [], summary, notice };
+	return { context: ['Open Tasks in this repository (a text that ends in … is cut; kalfa planner task show --handoff --task <id> has it whole):', ...lines, hint].join('\n'), gives: [...(otherLines ? [givingList('tasks', otherLines, 'the other open Tasks', 'kalfa planner task list')] : []), ...(ownLines && own.live ? [givingEnd('tasks', ownLines, `Task ${own.id}`, `kalfa planner task show --brief --task ${own.id}`)] : [])], summary, notice };
 }
 
 /**

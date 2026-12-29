@@ -11,7 +11,7 @@
 import { basename } from 'node:path';
 import { z } from 'zod';
 import { thisMachine } from './machine-name.ts';
-import { HOST_ENV, HOST_SESSION_ENV } from './session-env.ts';
+import { HARNESS_ENV, HARNESS_SESSION_ENV, HOST_ENV, HOST_SESSION_ENV } from './session-env.ts';
 import { MACHINE_NAME } from './settings.ts';
 
 /** A session in its host, as a request thread and a Task Record name it: the host's name (`booster`, `herdr`, or that of its program), its own id of the session (a booster session id, a Herdr pane), and the machine it runs on; none in a name from before 2026-12-13. */
@@ -37,8 +37,11 @@ export const hostNameOf = (program: string): HostName => basename(program).toLow
 /** The session of a host that speaks the contract, from the two variables of the contract. */
 export const contractSession = (env: NodeJS.ProcessEnv): HostSession | undefined => (env[HOST_ENV] && env[HOST_SESSION_ENV] ? sessionHere(hostNameOf(env[HOST_ENV]), env[HOST_SESSION_ENV], env) : undefined);
 
-/** The host session this runs in, from the environment alone; the meter also checks that the host's program is there. booster comes first, then Herdr: each can run inside a terminal that is a host too, and its sessions inherit that one's variables. */
-export const hostSessionOf = (env: NodeJS.ProcessEnv): HostSession | undefined => boosterSession(env) ?? herdrSession(env) ?? contractSession(env);
+/** The session by the harness's own id, where no host owns it: it knows its Task by it, and a result can wait for it. The harness says with `continues` when another session goes on for one. */
+const harnessSession = (env: NodeJS.ProcessEnv): HostSession | undefined => (env[HARNESS_ENV] && env[HARNESS_SESSION_ENV] ? sessionHere(hostNameOf(env[HARNESS_ENV]), env[HARNESS_SESSION_ENV], env) : undefined);
+
+/** The session this runs in, from the environment alone; the meter also checks that the host's program is there. booster comes first, then Herdr: each can run inside a terminal that is a host too, and its sessions inherit that one's variables. */
+export const hostSessionOf = (env: NodeJS.ProcessEnv): HostSession | undefined => boosterSession(env) ?? herdrSession(env) ?? contractSession(env) ?? harnessSession(env);
 
 /** Whether both name one session; an absent one is no session. One of the two is a session of this machine, so a name without a machine, from before 2026-12-13, counts as this machine's. */
 export const sameSession = (a: HostSession | undefined, b: HostSession | undefined): boolean => !!a && !!b && a.host === b.host && a.id === b.id && (!a.machine || !b.machine || a.machine === b.machine);

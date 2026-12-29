@@ -14,7 +14,7 @@ import type { HostOf } from '../../src/core/agent-host.ts';
 import { sessionHere } from '../../src/core/host-session.ts';
 import { oneLine } from '../../src/core/one-line.ts';
 import { ago } from '../../src/core/recap.ts';
-import { LISTED_MAX, nextLine, taskIdOf } from '../../src/core/task-record.ts';
+import { LISTED_MAX, nextLine, taskBranches, taskIdOf } from '../../src/core/task-record.ts';
 import { lastWrite } from '../../src/core/task-store.ts';
 import { codeWords, didWords, heardWords, machineLine, startApart } from '../sync/api.ts';
 import { awayOf, type AwayWork, checkBranch, groundOf, readyFor, type View, viewOf } from './continue-look.ts';
@@ -45,7 +45,7 @@ function itemJson(work: AwayWork, view: View): ContinueJson {
 		goal: header.goal,
 		doneWhen: header['done-when'],
 		kind: header.kind,
-		branch: header.branch,
+		branch: taskBranches(header)[0],
 		next: nextLine(record),
 		updated: lastWrite(record).toISOString(),
 		folder: orRefused(() => view.folderOf(project)).value,

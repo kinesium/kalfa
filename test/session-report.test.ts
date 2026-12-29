@@ -37,7 +37,7 @@ async function world() {
 	seedRecord(project, 'depth', { type: 'fact', summary: 'The harbour is nine metres deep.' });
 	const run = async (command: ReturnType<typeof taskCommand>, args: string[], stdin = '') => assert.equal(await command.run(args, captureIo(root, env, stdin)), 0);
 	const task = taskCommand(adapters, kalfaModules);
-	for (const id of ['buoys', 'cranes', 'ferries', 'nets']) await run(task, ['start', '--task', id, '--done-when', 'it floats', `Paint the ${id} in the colours of the coast`]);
+	for (const id of ['buoys', 'cranes', 'ferries', 'nets']) await run(task, ['start', '--no-branch', '--task', id, '--done-when', 'it floats', `Paint the ${id} in the colours of the coast`]);
 	await run(task, ['start', '--done-when', 'a ship docks', 'Build the harbour']);
 	await run(sectionCommand(adapters, kalfaModules), ['close', 'the wall'], '**Done:** built.\n**Decisions:** stone, not wood.\n**Next:** the gate.\n');
 	const written = (daysAgo: number) => ['nets', 'ferries', 'cranes', 'buoys', 'feat-harbour'].forEach((id, n) => setWritten(root, id, env, new Date(Date.now() - daysAgo * DAY - n * 1000)));

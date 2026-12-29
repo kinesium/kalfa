@@ -21,7 +21,7 @@ import { repoRootOf } from '../../src/core/project.ts';
 import { samePath } from '../../src/core/same-path.ts';
 import { loadSettings } from '../../src/core/settings.ts';
 import { knownCheckouts, MOVE_RECORDS, outsideLayer } from '../../src/core/task-checkouts.ts';
-import type { TaskRecord } from '../../src/core/task-record.ts';
+import { taskBranches, type TaskRecord } from '../../src/core/task-record.ts';
 import { lastWrite, scanRecordsOf } from '../../src/core/task-store.ts';
 import { type Block, bothWentOn, type CodeStop, codeThere, type CodeThere, isJoinedIn, isSameThere, type Machines, machinesOf, newestOf, type Offer, offersOf, type OtherMachine, readStop, reasonLine, stateHere, stopBlock, type StopKind, type Trouble } from '../sync/api.ts';
 import { reportingCheckout } from './start.ts';
@@ -181,11 +181,11 @@ export const inWorkOn = ({ record, project }: Pick<Work, 'record' | 'project'>, 
 	);
 
 const isCodeOf = ({ record, project }: Work, code: { project: string; branch?: string; task?: string } | undefined): boolean =>
-	!!code && code.project === project && (code.branch === record.header.branch || code.task === record.id);
+	!!code && code.project === project && ((code.branch !== undefined && taskBranches(record.header).includes(code.branch)) || code.task === record.id);
 
 /** The code of the work that is on another machine and not here: what comes, or why none does. */
 function codeOf(work: Work, holder: string | undefined, { env, offers, news, machines, isJoined }: View): { offers: Offer[]; code?: CodeThereJson; machine?: string } {
-	if (!work.record.header.branch) return { offers: [] };
+	if (!taskBranches(work.record.header).length) return { offers: [] };
 	const own = offers.filter(({ machine, checkout, bundle }) => isCodeOf(work, bundle) && news.some((found) => found.machine === machine && found.checkout === checkout)).filter((offer) => !isJoined(offer));
 	const [first] = own;
 	if (first) {
@@ -255,7 +255,7 @@ const hostWords = (host: AgentHost, { id, role }: HostAgentSession): string => `
 export function hasWork({ record }: Pick<Work, 'record'>, main: string, path: string, session: HostAgentSession, host: AgentHost, env: NodeJS.ProcessEnv): boolean {
 	const line = readLine(env, sessionHere(host.name, session.id, env));
 	if (line) return isLineOf(record, main, line);
-	if (!record.header.branch || session.role === 'orchestrator' || session.role === 'request') return false;
+	if (!taskBranches(record.header).length || session.role === 'orchestrator' || session.role === 'request') return false;
 	return session.role !== 'worker' || !samePath(path, main);
 }
 

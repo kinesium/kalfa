@@ -10,7 +10,7 @@ import { type HostSession, isElsewhere, sessionWords } from '../../src/core/host
 import { projectKey } from '../../src/core/memory/home.ts';
 import { withHomeLock } from '../../src/core/memory/home-lock.ts';
 import { missingBranches } from '../../src/core/task-branches.ts';
-import type { TaskRecord } from '../../src/core/task-record.ts';
+import { taskBranches, type TaskRecord } from '../../src/core/task-record.ts';
 import { originLines } from '../planner/api.ts';
 import { codeElsewhere, codeThere, didWords, heardWords, inUseWords, type Machines, machinesOf, type WorkSession } from '../sync/api.ts';
 import type { NudgeSide } from './nudge.ts';
@@ -70,7 +70,7 @@ export function heldTask(record: TaskRecord, root: string, by: Away, command: st
 	const missing = missingBranches([record], root, env, codeElsewhere(codeThere(env))).get(record.id);
 	const code = [...(missing ? [`Its code: ${missing}.`] : []), ...originLines(record, root, env)];
 	const step = `kalfa agents continue ${record.id}`;
-	return { what: `Task '${record.id}'`, by, isOn: isTask(record.id, projectKey(root)), code, command: record.header.branch ? `${step}, which brings its code too; or without that code: ${command}` : `${step}; or ${command}` };
+	return { what: `Task '${record.id}'`, by, isOn: isTask(record.id, projectKey(root)), code, command: taskBranches(record.header).length ? `${step}, which brings its code too; or without that code: ${command}` : `${step}; or ${command}` };
 }
 
 /** The sessions of one side of a thread, the one that has it first. */

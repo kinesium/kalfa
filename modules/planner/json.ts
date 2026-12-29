@@ -8,7 +8,8 @@ import type { NoteLayer, NotePlace } from '../../src/core/planner/note-places.ts
 import type { Conflict } from '../../src/core/planner/note-store.ts';
 import { openAnywhere, type Plan, type PlanPart, type PlanStatus, type PlanStep, type Progress, progressOf, type StepState } from '../../src/core/plans.ts';
 import { taskShortId } from '../../src/core/short-id.ts';
-import { nextLine, type Parts, type TaskRecord } from '../../src/core/task-record.ts';
+import type { Live } from '../../src/core/task-live.ts';
+import { nextLine, type Parts, taskBranches, type TaskRecord } from '../../src/core/task-record.ts';
 import { lastWrite } from '../../src/core/task-store.ts';
 import type { WorkKind } from '../../src/core/work-kind.ts';
 import type { PartState } from './parts.ts';
@@ -25,7 +26,10 @@ export interface TaskJson {
 	shortId: string;
 	goal: string;
 	status: 'open' | 'closed';
+	/** The first of `branches`. */
 	branch?: string;
+	/** The branches of its code; none for a Task that its session holds. */
+	branches: string[];
 	/** The Plan's path from the repository root. */
 	plan?: string;
 	doneWhen?: string;
@@ -55,8 +59,21 @@ export interface TaskJson {
 	sectionTitles: string[];
 	/** When each Section of `sectionTitles` closed, in the same order; null for one closed before 2026-12-12. */
 	sectionTimes: (string | null)[];
-	/** The first line of the Next part: the close's, else the last Section's. */
+	/** What comes next in one line: the first open step, else the first line of the Next part of the close or of the last Section. */
 	next?: string;
+	/** Where the work stands now; absent when nobody wrote it down. */
+	live?: LiveJson;
+	/** Only in the list: the sessions of this machine that wrote to it last, the newest first, by the name of their host or harness and its id of them. */
+	sessions?: { host: string; id: string; at: string }[];
+}
+
+/** The live part of a Task: each text as Markdown. */
+export interface LiveJson {
+	steps: { text: string; done: boolean }[];
+	decisions?: string;
+	questions?: string;
+	files?: string;
+	notes?: string;
 }
 
 /** A part of an orchestrator's work: the Task of one of its workers, or a request thread it sent. Its state is read from the part's own record when the command runs. */
@@ -285,7 +302,8 @@ export function taskJson(record: TaskRecord, project: string, moved?: TaskJson['
 		shortId: taskShortId(project, id),
 		goal: header.goal,
 		status: header.status,
-		branch: header.branch,
+		branch: taskBranches(header)[0],
+		branches: [...taskBranches(header)],
 		plan: header.plan,
 		doneWhen: header['done-when'],
 		kind: header.kind,
@@ -303,8 +321,11 @@ export function taskJson(record: TaskRecord, project: string, moved?: TaskJson['
 		sectionTitles: sections.map((s) => s.title),
 		sectionTimes: sections.map((s) => s.closedAt ?? null),
 		next: nextLine(record),
+		live: record.live && liveJson(record.live),
 	};
 }
+
+const liveJson = ({ steps, texts: { Decisions: decisions, Questions: questions, Files: files, Notes: notes } }: Live): LiveJson => ({ steps, decisions, questions, files, notes });
 
 const workPartJson = ({ kind, id, status, title, verdict, next, to, waits, problem }: PartState): WorkPartJson => ({ kind, id, status, title, verdict, next, to, waits, problem });
 

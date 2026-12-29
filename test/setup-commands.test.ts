@@ -194,7 +194,7 @@ test('doctor lists the Module folders and flags a missing one and a Module in tw
 	const missing = join(tempDir(), 'gone');
 	const doctor = doctorCommand(adapters, () => [modulesDir, clash, missing], () => checkout());
 	const out = factLines((await run(doctor, tempDir(), [], { HOME: tempDir() })).out);
-	assert.match(out, new RegExp(`Module folders: 3 \\(kalfa setup modules says what each Module does\\)\n {2}${modulesDir} \\(the package\\): guardrails\n {2}${clash} \\(module-dirs\\): guardrails\n {2}${missing} \\(module-dirs\\): problem: not found\n {2}problem: Module 'guardrails' is in more than one folder`));
+	assert.match(out, new RegExp(`Module folders: 3 \\(kalfa setup modules says what each Module does\\)\n {2}${modulesDir} \\(the package\\): guardrails\n {2}${clash} \\(added on this machine\\): guardrails\n {2}${missing} \\(added on this machine\\): problem: not found\n {2}problem: Module 'guardrails' is in more than one folder`));
 });
 
 test('doctor names the Modules that the machine settings turn on', async () => {

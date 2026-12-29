@@ -12,7 +12,10 @@ import { contextText, type CoreEvent, type CoreEventName, type DispatchResult } 
 import { EVENT_TABLE, isTableFresh, machineEventTablePath, writeEventTable, writeMachineEventTable } from './fast-path.ts';
 import type { HomeSyncOf } from './home-sync.ts';
 import { rememberFolder } from './known-folders.ts';
+import { carryLine } from './line-of-work.ts';
 import { activeModules } from './listed-modules.ts';
+import { projectKey } from './memory/home.ts';
+import { followOrigin } from './memory/moved-origin.ts';
 import { CORE_MODULE, type DispatchContext } from './modules.ts';
 import { PRIVATE_DIR } from './private-dir.ts';
 import { loadProject, PROJECT_FILE, type Project, repoRootOf } from './project.ts';
@@ -84,6 +87,13 @@ function checkContextSize(event: CoreEventName, { name, contextCap: cap }: Event
 	if (event === 'session.start') recordContextSize(env, root, name, { chars, cap, at: new Date().toISOString() });
 }
 
+/** Remembers where the project is, and takes its memory along when its origin moved. */
+function settle({ root }: Project, env: NodeJS.ProcessEnv): string[] {
+	const before = rememberFolder(env, root);
+	const said = before && followOrigin(env, before, projectKey(root));
+	return said ? [said] : [];
+}
+
 /** Runs the event; what was wrong on the way is in the notices. */
 export async function runEvent(event: CoreEvent, source: EventSource, { env, registry, homeSyncOf, writesTables = false }: EventRun): Promise<DispatchResult> {
 	const notices: string[] = [];
@@ -93,9 +103,12 @@ export async function runEvent(event: CoreEvent, source: EventSource, { env, reg
 	const { capabilities, duties, usage, contextCap, rules } = source;
 	const context: DispatchContext = { project, machine, env, capabilities, duties, usage, contextCap, rules, ...(homeSyncOf && { homeSync: () => homeSyncOf(env, machine) }) };
 
+	if (event.name === 'session.start') {
+		if (project) notices.push(...orNotice(() => settle(project, env), [], notices));
+		if (event.continues) carryLine(env, event.harness, event.continues);
+	}
 	const result = await dispatch(event, registry, context);
 	result.notice.unshift(...notices);
-	if (event.name === 'session.start' && project) rememberFolder(env, project.root);
 	if (writesTables) refreshEventTables(event.name === 'session.start', context, registry, result.notice);
 	checkContextSize(event.name, source, project?.root, result, env);
 	return result;

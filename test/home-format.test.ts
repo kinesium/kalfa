@@ -18,7 +18,7 @@ import { readRegistry, registryFormat, registryPath } from '../src/core/agents.t
 import type { HostSession } from '../src/core/host-session.ts';
 import { commitHome, deferredDir, homeProblems, type Layer, projectLayerOfKey, recordPath, scanLayer } from '../src/core/memory/home.ts';
 import { memoryHome } from '../src/core/memory/homes.ts';
-import { BEFORE_NOTES, formatPath, formatWrites, HOME_FORMAT, homeFormat, KINDS_FORMAT, newerFormat, NOTES_FORMAT, parseFormat, refFormatText } from '../src/core/memory/home-format.ts';
+import { BEFORE_NOTES, formatPath, formatWrites, HOME_FORMAT, homeFormat, KINDS_FORMAT, LIVE_FORMAT, newerFormat, NOTES_FORMAT, parseFormat, refFormatText } from '../src/core/memory/home-format.ts';
 import { FORMAT_FILE, NOTE_SCHEMA } from '../src/core/memory/home-raise.ts';
 import { type MemoryRecord, recordFormat, renderMemoryRecord } from '../src/core/memory/record.ts';
 import { type Note, noteFormats, renderNote, renderTopic, type Topic } from '../src/core/planner/note.ts';
@@ -53,6 +53,7 @@ const task: Required<Omit<TaskRecord, 'path'>> = {
 		schema: 1,
 		goal: 'A goal.',
 		branch: 'feat/x',
+		branches: ['feat/x', 'fix/y'],
 		plan: 'docs/plan.md',
 		'done-when': 'it works',
 		kind: 'structure',
@@ -68,6 +69,7 @@ const task: Required<Omit<TaskRecord, 'path'>> = {
 		reconciled: day,
 		updated: time,
 	} satisfies Required<TaskHeader>,
+	live: { steps: [{ text: 'One.', done: true }, { text: 'Two.', done: false }], texts: { Decisions: 'What holds.', Questions: 'What is open.', Files: '- src/a.ts', Notes: 'More.' } },
 	sections: [section],
 	close: new Map([[DONE_WHEN_PART, 'holds — it ran.']]),
 };
@@ -147,10 +149,24 @@ const registry = 'schema: 1\nagents:\n  work:\n    store: example.org/team/app\n
 
 const notesOf = (layer: Layer): NotePlace => ({ layer: 'project', key: layer.label, home: layer.home, dir: join(layer.dir, 'notes'), deferred: deferredDir(layer), shared: false, label: layer.label });
 
+/** The Task as it is with one branch and no live part, as before number 9. */
+function withoutLive({ live: _live, ...whole }: typeof task): typeof task {
+	const { branches: _branches, ...header } = whole.header;
+	return { ...whole, header } as typeof task;
+}
+
+/** A schema of before number 9: one branch, and a session of one of two hosts. */
+function withFirstHosts(schema: unknown): unknown {
+	if (Array.isArray(schema)) return schema.map(withFirstHosts);
+	if (typeof schema !== 'object' || schema === null) return schema;
+	const entries = Object.entries(schema).filter(([key]) => key !== 'branches');
+	return Object.fromEntries(entries.map(([key, value]) => [key, key === 'host' && (value as { type?: string }).type === 'string' ? { type: 'string', enum: ['booster', 'herdr'] } : withFirstHosts(value)]));
+}
+
 const { kind: _taskKind, ...headerWithoutKind } = task.header;
 const { kind: _noteKind, ...noteWithoutKind } = note;
 /** The files as they are where nobody named a kind of work. */
-const taskBefore: typeof task = { ...task, header: headerWithoutKind as typeof task.header };
+const taskBefore: typeof task = { ...withoutLive(task), header: withoutLive({ ...task, header: headerWithoutKind as typeof task.header }).header };
 const noteBefore: Note = { ...noteWithoutKind, yours: note.yours.filter((part) => part !== 'kind') };
 
 /** A schema without the kind of work, as it was before. */
@@ -163,11 +179,12 @@ function withoutKind(schema: { properties?: Record<string, { items?: { enum?: st
 /** The files this kalfa writes to a home with the number `format`: their fields and values, and the text of one file of each kind. */
 function formatsNow(format = HOME_FORMAT) {
 	const hasKinds = format >= KINDS_FORMAT;
-	const [taskNow, noteNow] = hasKinds ? [task, note] : [taskBefore, noteBefore];
+	const hasLive = format >= LIVE_FORMAT;
+	const [taskNow, noteNow] = hasKinds ? [hasLive ? task : withoutLive(task), note] : [taskBefore, noteBefore];
 	// The pattern behind a date or a time is zod's own way to check it, and can change with zod.
 	const fieldsNow = (schema: z.ZodType) => z.toJSONSchema(schema, { io: 'input', override: ({ jsonSchema }) => void (jsonSchema.format && delete jsonSchema.pattern) });
 	const fields = (schema: z.ZodType) => {
-		const now = fieldsNow(schema);
+		const now = (hasLive ? fieldsNow(schema) : withFirstHosts(fieldsNow(schema))) as ReturnType<typeof fieldsNow>;
 		return hasKinds || (schema !== taskRecordFormat.schema && schema !== noteFormats.Note) ? now : withoutKind(now as Parameters<typeof withoutKind>[0]);
 	};
 	const home = '/home';
@@ -194,7 +211,7 @@ function formatsNow(format = HOME_FORMAT) {
 		},
 		files: Object.fromEntries(files.map(({ path, text }) => [path.slice(home.length + 1), text])),
 		// In the refs that the sync has for each machine, beside a format file in the first one; they are no files of a home.
-		'ref of a machine': { ...(format > BEFORE_NOTES && { [FORMAT_FILE]: refFormatText }), [STATE_FILE]: machineText(machine), [`${BUNDLES}/${checkout}/${MANIFEST_FILE}`]: manifestText(bundle), [`${BUNDLES}/${checkout}/${HELD_FILE}`]: heldText(held) },
+		'ref of a machine': { ...(format > BEFORE_NOTES && { [FORMAT_FILE]: refFormatText() }), [STATE_FILE]: machineText(machine), [`${BUNDLES}/${checkout}/${MANIFEST_FILE}`]: manifestText(bundle), [`${BUNDLES}/${checkout}/${HELD_FILE}`]: heldText(held) },
 		refs: { [`${MACHINES}one`]: STATE_FILE, [codeRef('one', checkout)]: CODE_FILE },
 	};
 	return JSON.parse(JSON.stringify(now)) as typeof now;
@@ -215,14 +232,14 @@ test('a file format of the Memory home changes only with a new number', () => {
 });
 
 test('a home that was not raised gets the files of its own number from this kalfa too', () => {
-	for (const format of [BEFORE_NOTES, NOTES_FORMAT]) {
+	for (const format of [BEFORE_NOTES, NOTES_FORMAT, KINDS_FORMAT]) {
 		// The format file in the ref of a machine says what its kalfa knows, whatever its home is.
 		const filesOf = ({ 'ref of a machine': { [FORMAT_FILE]: _, ...ref }, ...rest }: ReturnType<typeof formatsNow>) => ({ ...rest, ref });
 		assert.deepEqual(filesOf(formatsNow(format)), filesOf(JSON.parse(readFileSync(snapshotPath(format), 'utf8'))), `format ${format}`);
 	}
 });
 
-const kindTask = (home: string, id: string, kind = true) => ({ path: join(layerOf(home).dir, 'tasks', `${id}.md`), text: renderRecord(kind ? task : taskBefore) });
+const kindTask = (home: string, id: string, kind = true) => ({ path: join(layerOf(home).dir, 'tasks', `${id}.md`), text: renderRecord(kind ? withoutLive(task) : taskBefore) });
 const kindNote = (home: string, value: Note) => ({ path: notePath(notesOf(layerOf(home)), value.id), text: renderNote(value) });
 
 test('a home stays at the number of the Notes until a file in it names a kind of work', () => {
@@ -238,10 +255,10 @@ test('a home stays at the number of the Notes until a file in it names a kind of
 
 test('each file that an older kalfa could not read raises the home: a Task Record, a Note, what is only in yours, and a copy', () => {
 	const from = join(tempDir(), 'feat-c.md');
-	writeFileSync(from, renderRecord(task));
+	writeFileSync(from, renderRecord(withoutLive(task)));
 	const changes: Record<string, (home: string) => Parameters<typeof commitHome>[1]> = {
 		'a Task Record': (home) => ({ write: [kindTask(home, 'feat-b')] }),
-		'a closed one in the archive': (home) => ({ write: [{ path: join(archiveOf(layerOf(home)).tasks, 'feat-b.md'), text: renderRecord(task) }] }),
+		'a closed one in the archive': (home) => ({ write: [{ path: join(archiveOf(layerOf(home)).tasks, 'feat-b.md'), text: renderRecord(withoutLive(task)) }] }),
 		'a Note': (home) => ({ write: [kindNote(home, { ...noteBefore, kind: 'screen' })] }),
 		'a Note whose yours has it': (home) => ({ write: [kindNote(home, { ...noteBefore, yours: ['kind'] })] }),
 		'a copy': (home) => ({ copy: [{ path: join(layerOf(home).dir, 'tasks', 'feat-c.md'), from }] }),
@@ -262,7 +279,7 @@ test('a home that its old cards hold takes no kind of work, and stays as it is',
 	commitHome(home, { write: [{ path: itemPath(layerOf(home), item.id), text: renderItem(item) }] }, 'a deferred item');
 	assert.equal(homeFormat(home), BEFORE_NOTES);
 	const head = git(home, 'rev-parse', 'HEAD');
-	assert.throws(() => commitHome(home, { write: [kindTask(home, 'feat-b')] }, 'a kind'), /takes no kind of work yet: .*kalfa planner note migrate\); leave the kind out until then/);
+	assert.throws(() => commitHome(home, { write: [kindTask(home, 'feat-b')] }, 'a kind'), /cannot hold a kind of work yet: .*move them first \(kalfa planner note migrate\)/);
 	assert.deepEqual([git(home, 'rev-parse', 'HEAD'), git(home, 'status', '--porcelain'), homeFormat(home)], [head, '', BEFORE_NOTES]);
 	commitHome(home, { write: [kindTask(home, 'feat-b', false)] }, 'no kind');
 	assert.equal(homeFormat(home), BEFORE_NOTES);
@@ -366,4 +383,23 @@ test('a format file that cannot be read refuses a write, is named, and stops no 
 	assert.equal(existsSync(join(home, 'second.md')), false);
 	assert.match(homeProblems(home).join(), /format\.yaml/);
 	assert.deepEqual(scanLayer(layerOf(home)).problems, []);
+});
+
+test('a Task with a live part or a second branch, and a session of another host, raise the home to 9', () => {
+	const oneBranch = withoutLive(task);
+	const others: Record<string, typeof task> = {
+		'steps alone': { ...oneBranch, live: { steps: [{ text: 'One.', done: false }], texts: {} } },
+		'a second branch': { ...oneBranch, header: { ...oneBranch.header, branches: ['feat/x', 'fix/y'] } },
+		'a session of another host': { ...oneBranch, header: { ...oneBranch.header, session: { ...session, host: 'castro' } } },
+	};
+	for (const [what, value] of Object.entries(others)) {
+		const home = newHome();
+		commitHome(home, { write: [{ ...kindTask(home, 'feat-e'), text: renderRecord(value) }] }, what);
+		assert.equal(homeFormat(home), LIVE_FORMAT, what);
+	}
+	const home = newHome();
+	commitHome(home, { write: [kindTask(home, 'feat-e')] }, 'none of them');
+	assert.equal(homeFormat(home), KINDS_FORMAT);
+	assert.match(refFormatText(['booster']), /^format: 6$/m);
+	assert.match(refFormatText(['booster', 'castro']), /^format: 9$/m);
 });

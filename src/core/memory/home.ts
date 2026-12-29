@@ -5,10 +5,13 @@
 // memory is in, and where that home lies, is homes.ts's to say: everything here
 // takes a home, or a layer, which knows its own.
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { KalfaError } from '../errors.ts';
 import { dropEmptyFolders } from '../files-below.ts';
+import { isInGit } from '../private-dir.ts';
+import { realPath } from '../same-path.ts';
 import { sleepSync } from '../sleep.ts';
 import { type ChangedFile, conflictIn } from './home-conflict.ts';
 import { formatFile, formatPath, formatWrites, homeFormat, newerFormat } from './home-format.ts';
@@ -71,11 +74,14 @@ export function keyFromRemote(url: string): string | undefined {
 	return [host.toLowerCase(), ...segments].join('/');
 }
 
-/** The key of a project's layer: from its `origin` remote, else `local/<folder name>`. */
+/** The key of a project's layer: from its `origin` remote, else `local/<folder name>`, and for a folder outside git with a word for its path. */
 export function projectKey(root: string): string {
 	const out = spawnSync('git', ['remote', 'get-url', 'origin'], { cwd: root, encoding: 'utf8' });
 	const key = out.status === 0 ? keyFromRemote(out.stdout.trim()) : undefined;
-	return key ?? `local/${basename(root).toLowerCase().replace(/[^a-z0-9._-]+/g, '-')}`;
+	if (key) return key;
+	const name = basename(root).toLowerCase().replace(/[^a-z0-9._-]+/g, '-');
+	// Folders outside git with one name are many, such as `notes`, so the path of each counts too.
+	return isInGit(root) ? `local/${name}` : `local/${name}-${createHash('sha256').update(realPath(root)).digest('hex').slice(0, 8)}`;
 }
 
 export function personalLayer(home: string): Layer {

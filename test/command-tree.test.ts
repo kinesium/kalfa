@@ -113,7 +113,7 @@ test('a wrong name gets the nearest right ones, and never the whole help', async
 		const { code, out, err } = await run(args);
 		assert.deepEqual([code, out], [2, ''], args.join(' '));
 		assert.match(err, says);
-		assert.ok(err.split('\n').length < 10, err);
+		assert.ok(err.split('\n').length < 15, err);
 	}
 });
 

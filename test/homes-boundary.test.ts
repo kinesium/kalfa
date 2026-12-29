@@ -67,7 +67,10 @@ const WRITES: Record<string, Step[][]> = {
 	'planner note apply': [[{ ...note('apply'), stdin: ` ${JSON.stringify({ schema: 2, changes: [{ add: { id: 'ab01', title: 'New' } }] })}` }]], // the space: it is no payload of a hook
 	'planner task start': [[{ args: ['planner', 'task', 'start', 'A goal', '--done-when', 'it is done', '--task', 'new-task'] }]],
 	'planner section close': [[{ args: ['planner', 'section', 'close', 'One', '--task', `${LOCAL}-task`], stdin: PARTS }]],
+	'planner task update': [[{ args: ['planner', 'task', 'update', '--task', `${LOCAL}-task`], stdin: '**Steps:**\n- [ ] One\n- [ ] Two\n' }]],
+	'planner task step': [[{ args: ['planner', 'task', 'update', '--task', `${LOCAL}-task`], stdin: '**Steps:**\n- [ ] One\n- [ ] Two\n' }, { args: ['planner', 'task', 'step', '1', '--task', `${LOCAL}-task`] }]],
 	'planner task close': [[{ args: ['planner', 'task', 'close', '--task', `${LOCAL}-task`], stdin: '**Done when:** holds — shown\n' }]],
+	'planner task reopen': [[{ args: ['planner', 'task', 'close', '--task', `${LOCAL}-task`], stdin: '**Done when:** holds — shown\n' }, { args: ['planner', 'task', 'reopen', '--task', `${LOCAL}-task`] }]],
 	'planner task reconciled': [[{ args: ['planner', 'task', 'close', '--task', `${LOCAL}-task`], stdin: '**Done when:** holds — shown\n' }, { args: ['planner', 'task', 'reconciled', '--task', `${LOCAL}-task`] }]],
 	'herdr space open': [[{ args: ['herdr', 'space', 'open', '.', 'A goal', '--task', 'feat/space', '--base', 'main', '--done-when', 'it is done'], session: { CLAUDECODE: '1' } }]],
 	'agents add': [[{ args: ['agents', 'add', 'github.com/other/new', '--name', 'new'] }]],
@@ -186,6 +189,7 @@ const NO_HOME: Record<string, string> = {
 	'setup unlink': 'takes the links away',
 	'sync background': 'sends what waits: modules/sync/events.slow.test.ts',
 	'meter reset-wait': "the session's own state",
+	'planner task switch': 'the line of work of the session, in the cache',
 	'planner plan list': "the repository's Plans",
 	'planner plan show': "the repository's Plans",
 	'planner plan check': "the repository's Plans",
@@ -250,7 +254,7 @@ for (const [name, cases] of Object.entries(WRITES)) {
 	test(`kalfa ${name} from a Local project writes to the Local home and leaves the Shared one as it is`, async () => {
 		for (const steps of cases) {
 			const world = await filled();
-			if (name.startsWith('planner note ')) for (const home of [world.sharedHome, world.localHome]) commitHome(home, { write: [{ path: formatPath(home), text: `format: ${HOME_FORMAT}\n` }] }, 'a home that takes Notes');
+			if (/^planner (?:note |task (?:update|step)$)/.test(name)) for (const home of [world.sharedHome, world.localHome]) commitHome(home, { write: [{ path: formatPath(home), text: `format: ${HOME_FORMAT}\n` }] }, 'a home that takes Notes');
 			const shared = stateOf(world.sharedHome);
 			let before = '';
 			for (const step of steps) {

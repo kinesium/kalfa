@@ -70,7 +70,7 @@ test('an event is answered with what the Modules say, and a command of the agent
 
 test('the words of a compaction, and the wake that a Module asks for', async () => {
 	const { ask, kalfa } = machine();
-	await kalfa(['planner', 'task', 'start', 'Build the wall', '--done-when', 'it stands'], '', { KALFA_HARNESS: 'reef' });
+	await kalfa(['planner', 'task', 'start', 'Build the wall', '--done-when', 'it stands'], '', { KALFA_HARNESS: 'reef', KALFA_HARNESS_SESSION: 's1' });
 	await kalfa(['setup', 'event']);
 	const { wake } = await ask('event', { event: 'session.start', source: 'clear' });
 	assert.deepEqual(wake, ['prompt.submit']);

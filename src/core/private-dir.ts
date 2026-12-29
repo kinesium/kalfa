@@ -7,14 +7,18 @@
 // Tasks; what the hook shim reads (the event table, the wake markers) stays in
 // each checkout, where the shim looks.
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { KalfaError } from './errors.ts';
 import { realPath } from './same-path.ts';
 
 export const PRIVATE_DIR = '.kalfa';
 
+/** Whether `root` is in git; a folder outside it is a project once a Task starts there (project.ts), and its private folder is no one else's to see. */
+export const isInGit = (root: string): boolean => existsSync(join(root, '.git'));
+
 export function isPrivateDirIgnored(root: string): boolean {
+	if (!isInGit(root)) return true;
 	const check = spawnSync('git', ['check-ignore', '-q', `${PRIVATE_DIR}/`], { cwd: root, stdio: 'ignore' });
 	if (check.status === 0) return true;
 	if (check.status === 1) return false;

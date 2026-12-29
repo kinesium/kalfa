@@ -12,7 +12,7 @@ import { projectKey } from '../../src/core/memory/home.ts';
 import { isShared } from '../../src/core/memory/homes.ts';
 import { oneLine } from '../../src/core/one-line.ts';
 import { mainCheckout } from '../../src/core/private-dir.ts';
-import type { TaskRecord } from '../../src/core/task-record.ts';
+import { taskBranches, type TaskRecord } from '../../src/core/task-record.ts';
 import { lastWrite, scanRecords } from '../../src/core/task-store.ts';
 import { isJoined, isOf } from './both-went-on.ts';
 import { checkoutId, type CheckoutState, dropCheckout, hasTurnIn, noteCheckout, noteTurn, type StoredCheckout, storedCheckouts, takeTurn } from './checkout-store.ts';
@@ -96,7 +96,7 @@ class Machine {
 		if (!branch) return undefined;
 		const main = mainCheckout(root);
 		if (!this.tasks.has(main)) this.tasks.set(main, scanRecords(root, this.env).records.filter(({ header }) => header.status === 'open'));
-		const open = this.tasks.get(main)!.filter(({ header }) => header.branch === branch);
+		const open = this.tasks.get(main)!.filter(({ header }) => taskBranches(header).includes(branch));
 		return open.sort((a, b) => lastWrite(b).getTime() - lastWrite(a).getTime())[0]?.id;
 	}
 }

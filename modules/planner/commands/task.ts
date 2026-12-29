@@ -1,6 +1,6 @@
 // `kalfa planner task` and `kalfa planner section`: the agent writes the Task Record through
 // these commands, so the record stays valid and the Core events are raised on
-// every harness.
+// every harness. The live part has its own (task-live.ts).
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Adapter } from '../../../src/adapters/adapter.ts';
@@ -8,21 +8,24 @@ import { localDay } from '../../../src/core/active-days.ts';
 import { KalfaError } from '../../../src/core/errors.ts';
 import { oneLine } from '../../../src/core/one-line.ts';
 import { parsePlan } from '../../../src/core/plans.ts';
-import { currentBranch, headCommit } from '../../../src/core/git.ts';
+import { currentBranch, defaultBranch, headCommit } from '../../../src/core/git.ts';
 import type { HomeSyncOf } from '../../../src/core/home-sync.ts';
 import type { HostSession } from '../../../src/core/host-session.ts';
 import { thisMachine } from '../../../src/core/machine-name.ts';
 import type { Registry } from '../../../src/core/registry.ts';
 import { isConversation, ROLE_ENV } from '../../../src/core/session-env.ts';
-import { markWork, movedFrom, ownTaskId } from '../../../src/core/own-task.ts';
-import type { Project } from '../../../src/core/project.ts';
-import { checkDoneWhen, closeParts, LISTED_MAX, type Section, sectionParts, type TaskRecord, taskIdOf, type WorkPart } from '../../../src/core/task-record.ts';
+import { markWork, movedFrom, openTaskOn, ownTaskId } from '../../../src/core/own-task.ts';
+import { loadProject, markFolder, type Project } from '../../../src/core/project.ts';
+import { branchFields, checkDoneWhen, closeParts, LISTED_MAX, type Section, sectionParts, type TaskRecord, taskIdOf, type WorkPart } from '../../../src/core/task-record.ts';
 import type { NameThreadSessions } from '../../../src/core/task-migration.ts';
 import { loadSettings } from '../../../src/core/settings.ts';
 import { findTask } from '../../../src/core/task-arrival.ts';
 import { missingBranches } from '../../../src/core/task-branches.ts';
 import { taskShortId } from '../../../src/core/short-id.ts';
-import { changeRecord, scanRecords, taskProject } from '../../../src/core/task-store.ts';
+import { changeRecord, readRecord, scanRecords, taskProject } from '../../../src/core/task-store.ts';
+import { slugOf } from '../../../src/core/memory/record.ts';
+import { currentHarness } from '../../../src/cli/current-harness.ts';
+import { sessionsByTask } from '../sessions.ts';
 import { handoffOf, partsOf } from '../parts.ts';
 import type { WorkKind } from '../../../src/core/work-kind.ts';
 import { type Command, type CommandGroup, commandGroup, parseCommandArgs, type Run, UsageError } from '../../../src/cli/command.ts';
@@ -31,6 +34,7 @@ import { jsonOption, printJson } from '../../../src/cli/json.ts';
 import { taskDetailJson, taskJson } from '../json.ts';
 import { requireProject } from '../../../src/cli/project.ts';
 import { raise, report } from '../../../src/cli/raise.ts';
+import { liveCommands } from './task-live.ts';
 import { migrateTasks } from './task-migrate.ts';
 
 const taskOption = { task: { type: 'string' } } as const;
@@ -46,7 +50,7 @@ export function taskId(project: Project, flag: string | undefined, env: NodeJS.P
 }
 
 /** The record of the Task that a command names, also when only another machine had it until now. */
-async function namedRecord(project: Project, id: string, env: NodeJS.ProcessEnv, homeSyncOf: HomeSyncOf | undefined): Promise<TaskRecord> {
+export async function namedRecord(project: Project, id: string, env: NodeJS.ProcessEnv, homeSyncOf: HomeSyncOf | undefined): Promise<TaskRecord> {
 	const { record, missing } = await findTask(project.root, id, env, homeSyncOf);
 	if (!record) throw new KalfaError(missing ?? noRecord(id));
 	return record;
@@ -62,14 +66,14 @@ export async function openRecord(project: Project, id: string, env: NodeJS.Proce
 const noRecord = (id: string): string => `no Task Record '${id}'`;
 
 /** The record as it was read, when it is there and open. */
-function requireOpen(record: TaskRecord | undefined, id: string): TaskRecord {
+export function requireOpen(record: TaskRecord | undefined, id: string): TaskRecord {
 	if (!record) throw new KalfaError(`${noRecord(id)}; start one with: kalfa planner task start "<goal>" --done-when "<finish line>"`);
 	if (record.header.status !== 'open') throw new KalfaError(`Task '${id}' is closed`);
 	return record;
 }
 
 /** A Task names its Plan by path from the repository root; the page must be a Plan. */
-function requirePlan(project: Project, path: string): void {
+export function requirePlan(project: Project, path: string): void {
 	const file = join(project.root, path);
 	if (!existsSync(file)) throw new KalfaError(`--plan: no file '${path}' (give the path from the repository root)`);
 	if (!parsePlan(readFileSync(file, 'utf8'), path)) throw new KalfaError(`--plan: '${path}' is not a Plan (no \`type: plan\` frontmatter)`);
@@ -78,7 +82,8 @@ function requirePlan(project: Project, path: string): void {
 /** What a new Task starts with. */
 export interface NewTask {
 	goal: string;
-	doneWhen: string;
+	/** Left out only by a person, who can name it later. */
+	doneWhen?: string;
 	kind?: WorkKind;
 	plan?: string;
 	thread?: string;
@@ -87,18 +92,20 @@ export interface NewTask {
 	parts?: WorkPart[];
 	/** It has a name of its own and no branch, since its session works in the main checkout, whose branch is not its own. */
 	named?: boolean;
+	/** Its branches, where they are not the one that is checked out. */
+	branches?: readonly string[];
 }
 
-/** Writes a new open Task Record, on the checked-out branch unless it is `named`, and returns its path; refused when the id exists. */
+/** Writes a new open Task Record, on the checked-out branch unless it is `named` or has others, and returns its path; refused when the id exists. */
 export function startTask(project: Project, id: string, task: NewTask, env: NodeJS.ProcessEnv): string {
 	if (task.plan) requirePlan(project, task.plan);
 	const now = new Date();
-	const branch = task.named ? undefined : currentBranch(project.root);
+	const branches = task.branches ?? [currentBranch(project.root)].filter((branch) => branch !== undefined);
 	const started = changeRecord(project.root, id, env, 'start', (existing) => {
 		if (existing) throw new KalfaError(`Task '${id}' already exists (${existing.header.status}); name another with --task <id>`);
 		return {
 			id,
-			header: { schema: 1, goal: task.goal, branch, plan: task.plan, 'done-when': task.doneWhen, kind: task.kind, thread: task.thread, starter: task.starter, parts: task.parts, status: 'open', started: localDay(now), 'started-at': now.toISOString() },
+			header: { schema: 1, goal: task.goal, ...branchFields(task.named ? [] : branches), plan: task.plan, 'done-when': task.doneWhen, kind: task.kind, thread: task.thread, starter: task.starter, parts: task.parts, status: 'open', started: localDay(now), 'started-at': now.toISOString() },
 			sections: [],
 		};
 	});
@@ -112,17 +119,44 @@ async function missingWithCode(records: readonly TaskRecord[], root: string, env
 	return code ? missingBranches(records, root, env, code) : missing;
 }
 
+/** The branch that is checked out, when it is one of its own: a Task that starts on the default branch has none yet. */
+function ownBranch(root: string): string[] {
+	const branch = currentBranch(root);
+	return branch && branch !== defaultBranch(root) ? [branch] : [];
+}
+
+/** The id of a new Task: the given one, else that of its first branch, else the words of its goal, with a number where one has them. */
+function newTaskId(project: Project, goal: string, given: string | undefined, branches: readonly string[], env: NodeJS.ProcessEnv): string {
+	if (given) return taskIdOf(given);
+	const isFree = (id: string) => !readRecord(project.root, id, env);
+	const byBranch = branches[0] && taskIdOf(branches[0]);
+	if (byBranch && isFree(byBranch)) return byBranch;
+	return uniqueId(isFree, slugOf(goal, 40));
+}
+
+function uniqueId(isFree: (id: string) => boolean, wanted: string): string {
+	for (let n = 1; ; n++) {
+		const id = n === 1 ? wanted : `${wanted}-${n}`;
+		if (isFree(id)) return id;
+	}
+}
+
 export function taskCommand(adapters: ReadonlyMap<string, Adapter>, registry: Registry, nameThreads: NameThreadSessions = () => [], homeSyncOf?: HomeSyncOf): CommandGroup {
 	const subcommands = {
 		async start(args, io) {
-			const { values, positionals } = parseCommandArgs(args, { ...taskOption, plan: { type: 'string' }, 'done-when': { type: 'string' } }, true);
+			const { values, positionals } = parseCommandArgs(args, { ...taskOption, plan: { type: 'string' }, 'done-when': { type: 'string' }, branch: { type: 'string', multiple: true }, 'no-branch': { type: 'boolean' } }, true);
 			const goal = positionals.join(' ').trim();
 			if (!goal) throw new UsageError('give the Task goal');
+			if (values.branch && values['no-branch']) throw new UsageError('--branch and --no-branch cannot go together');
 			const doneWhen = values['done-when']?.replace(/\s+/g, ' ').trim();
-			if (!doneWhen) throw new UsageError('give --done-when "<what is true when the Task is done>"; work found after it becomes an open record or a new Plan');
-			const project = requireProject(io);
-			const id = taskId(project, values.task, io.env);
-			io.out(`Task ${id} started: ${startTask(project, id, { goal, doneWhen, plan: values.plan }, io.env)}`);
+			if (!doneWhen && currentHarness(io.env, adapters)) throw new UsageError('give --done-when "<what is true when the Task is done>"; work found after it becomes an open record or a new Plan');
+			// A folder outside git becomes a project with its first Task.
+			const project = loadProject(io.cwd) ?? markFolder(io.cwd);
+			const branches = values['no-branch'] ? [] : (values.branch ?? ownBranch(project.root));
+			const there = values.task ? undefined : branches.map((branch) => openTaskOn(project.root, branch, io.env)).find((record) => record !== undefined);
+			if (there) throw new KalfaError(`Task '${there.id}' is open on this branch already; go on with it, or name another with --task <id>`);
+			const id = newTaskId(project, goal, values.task, branches, io.env);
+			io.out(`Task ${id} started: ${startTask(project, id, { goal, doneWhen, plan: values.plan, branches }, io.env)}`);
 			markWork(io.env, project.root, id);
 			return 0;
 		},
@@ -159,15 +193,17 @@ export function taskCommand(adapters: ReadonlyMap<string, Adapter>, registry: Re
 			return 0;
 		},
 		async show(args, io) {
-			const { values } = parseCommandArgs(args, { ...taskOption, ...jsonOption, handoff: { type: 'boolean' } });
-			if (values.handoff && values.json) throw new UsageError('--handoff is text; give --handoff or --json');
+			// --handoff was the name of the brief until ADR 0008; it still parses.
+			const { values } = parseCommandArgs(args, { ...taskOption, ...jsonOption, brief: { type: 'boolean' }, handoff: { type: 'boolean' } });
+			const isBrief = values.brief || values.handoff;
+			if (isBrief && values.json) throw new UsageError('--brief is text; give --brief or --json');
 			const project = requireProject(io);
 			const record = await namedRecord(project, taskId(project, values.task, io.env), io.env, homeSyncOf);
 			if (values.json) {
 				printJson(io, { task: taskDetailJson(record, taskProject(project.root, io.env), partsOf(record, project.root, io.env), movedFrom(record, project.root, io.env)) });
 				return 0;
 			}
-			io.out(values.handoff ? handoffOf(record, project.root, io.env) : `${record.path}\nShort id: ${taskShortId(taskProject(project.root, io.env), record.id)}\n\n${readFileSync(record.path, 'utf8').trimEnd()}`);
+			io.out(isBrief ? handoffOf(record, project.root, io.env) : `${record.path}\nShort id: ${taskShortId(taskProject(project.root, io.env), record.id)}\n\n${readFileSync(record.path, 'utf8').trimEnd()}`);
 			return 0;
 		},
 		async list(args, io) {
@@ -177,7 +213,8 @@ export function taskCommand(adapters: ReadonlyMap<string, Adapter>, registry: Re
 			const taskKey = taskProject(project.root, io.env);
 			for (const problem of problems) io.err(`kalfa: left out: ${problem}`);
 			if (values.json) {
-				printJson(io, { tasks: records.map((record) => taskJson(record, taskKey, movedFrom(record, project.root, io.env))) });
+				const sessions = sessionsByTask(project.root, io.env);
+				printJson(io, { tasks: records.map((record) => ({ ...taskJson(record, taskKey, movedFrom(record, project.root, io.env)), sessions: sessions.get(record.id) ?? [] })) });
 				return 0;
 			}
 			if (!records.length) io.out('no Task Records');
@@ -193,8 +230,16 @@ export function taskCommand(adapters: ReadonlyMap<string, Adapter>, registry: Re
 		old: 'task',
 		commands: [
 			{ name: 'list', audience: 'person', summary: 'The Tasks of this repository', usage: '[--json]', run: subcommands.list },
-			{ name: 'show', audience: 'person', summary: 'One Task, with its Sections', usage: '[--handoff | --json] [--task <id>]', run: subcommands.show },
-			{ name: 'start', audience: 'agent', summary: 'Start a Task on this branch', usage: '"<goal>" --done-when "<finish line>" [--plan <path>] [--task <id>]', run: subcommands.start },
+			{ name: 'show', audience: 'person', summary: 'One Task, with its Sections', usage: '[--brief | --json] [--task <id>]', options: [['--brief', 'what a session has to know to go on with it']], run: subcommands.show },
+			{
+				name: 'start',
+				audience: 'agent',
+				summary: 'Start a Task, on this branch or on none',
+				usage: '"<goal>" --done-when "<finish line>" [--branch <branch>... | --no-branch] [--plan <path>] [--task <id>]',
+				about: 'A Task has the branch that is checked out, when that is not the default one, or those that you name, or none: then its session holds it. It works in a folder outside git too.',
+				run: subcommands.start,
+			},
+			...liveCommands(homeSyncOf),
 			{ name: 'close', audience: 'agent', summary: 'Close a Task, with its result', usage: '[--task <id>]   (closing parts on stdin; **Done when:** holds — <proof> | not met — <why>)', run: subcommands.close },
 			{ name: 'reconciled', audience: 'agent', summary: 'Note that the Cleanup of a closed Task is done', usage: '[--task <id>]   (after the Cleanup of a closed Task)', run: subcommands.reconciled },
 			{ name: 'migrate', audience: 'agent', summary: 'Move the Task Records into the Memory home', usage: '[--back] [--dry-run]   (the records that are still in .kalfa/ go to the Memory home, with a backup; --back takes them out again)', run: subcommands.migrate },

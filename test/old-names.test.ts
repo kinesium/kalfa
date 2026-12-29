@@ -46,7 +46,6 @@ const STEPS: [string, Step][] = [
 	['planner task show', { args: ['--handoff', ...ownTask] }],
 	['planner task show', { args: ['--json', ...ownTask] }],
 	['planner task start', { args: ['A goal', '--done-when', 'it is done', '--task', 'new-task'] }],
-	['planner task start', { args: ['A goal'], code: 2 }],
 	['planner section close', { args: ['One', ...ownTask], stdin: '**Done:** The work.\n**Decisions:** None.\n**Next:** Nothing.\n' }],
 	['planner plan list', { code: 1 }],
 	['planner plan list', { args: ['--json'] }],

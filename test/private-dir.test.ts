@@ -19,8 +19,9 @@ test('kalfa creates .kalfa/ when git ignores it', () => {
 	assert.equal(existsSync(join(root, '.kalfa')), true);
 });
 
-test('outside a git repository the check fails loudly', () => {
-	assert.throws(() => privateDir(tempDir()), { name: 'KalfaError', message: /check-ignore failed/ });
+test('a folder outside git has a private folder of its own', () => {
+	const folder = tempDir();
+	assert.equal(privateDir(folder), join(folder, '.kalfa'));
 });
 
 const a = { name: 'a', handlers: { 'tool.after': () => undefined, 'session.start': () => undefined } };

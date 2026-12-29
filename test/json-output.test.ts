@@ -64,6 +64,7 @@ const closedTask = (root: string, record: string) => ({
 	goal: 'Build it',
 	status: 'closed',
 	branch: 'a/closed',
+	branches: ['a/closed'],
 	plan: 'docs/plan.md',
 	doneWhen: 'it works',
 	started: '2026-11-20',
@@ -84,9 +85,9 @@ test('task list --json: every Task; the close\'s Next before the last Section\'s
 	assert.deepEqual(await json(root, 'task', 'list'), {
 		schema: 2,
 		tasks: [
-			closedTask(root, closed),
-			{ id: 'b-open', shortId: taskShortId(projectKey(root), 'b-open'), goal: 'Start it', status: 'open', started: '2026-11-22', record: open, updated, sectionTitles: [], sectionTimes: [] },
-			{ id: 'c-going', shortId: taskShortId(projectKey(root), 'c-going'), goal: 'Go on', status: 'open', started: '2026-11-22', record: going, updated, sectionTitles: ['Old', 'New'], sectionTimes: [null, '2026-11-22T09:00:00.000Z'], next: 'the next' },
+			{ ...closedTask(root, closed), sessions: [] },
+			{ id: 'b-open', shortId: taskShortId(projectKey(root), 'b-open'), goal: 'Start it', status: 'open', started: '2026-11-22', record: open, updated, sectionTitles: [], sectionTimes: [], branches: [], sessions: [] },
+			{ id: 'c-going', shortId: taskShortId(projectKey(root), 'c-going'), goal: 'Go on', status: 'open', started: '2026-11-22', record: going, updated, sectionTitles: ['Old', 'New'], sectionTimes: [null, '2026-11-22T09:00:00.000Z'], branches: [], sessions: [], next: 'the next' },
 		],
 	});
 });
@@ -120,7 +121,7 @@ test('task show --json: the Sections\' and the close\'s parts in their written o
 	});
 	assert.deepEqual(await json(root, 'task', 'show', '--task', 'b-open'), {
 		schema: 2,
-		task: { id: 'b-open', shortId: taskShortId(projectKey(root), 'b-open'), goal: 'Start it', status: 'open', started: '2026-11-22', record: open, updated: '2026-11-22T10:00:00.000Z', sectionTitles: [], sectionTimes: [], sections: [] },
+		task: { id: 'b-open', shortId: taskShortId(projectKey(root), 'b-open'), goal: 'Start it', status: 'open', started: '2026-11-22', record: open, updated: '2026-11-22T10:00:00.000Z', sectionTitles: [], sectionTimes: [], branches: [], sections: [] },
 	});
 });
 
@@ -201,7 +202,7 @@ test('with --json an error stays on stderr, with the exit code of the text outpu
 	const plans = tempRepo(PLANS);
 	for (const [at, code, stderr, ...argv] of [
 		[tempRepo(), 1, /no Task Record 'nope'/, 'task', 'show', '--task', 'nope'],
-		[root, 2, /--handoff is text/, 'task', 'show', '--task', 'b-open', '--handoff'],
+		[root, 2, /--brief is text/, 'task', 'show', '--task', 'b-open', '--handoff'],
 		[plans, 1, /no Plan 'nope\.md'/, 'plan', 'show', 'nope.md'],
 		[plans, 2, /give one Plan path/, 'plan', 'show'],
 		[plans, 2, /Unknown option '--json'/, 'plan', 'check'],

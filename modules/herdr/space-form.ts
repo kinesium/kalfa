@@ -14,6 +14,7 @@ import { listRecords } from '../../src/core/task-store.ts';
 import { type GitRun, remoteDefault } from '../../src/core/worktree.ts';
 import type { Choice, Prompter } from '../../src/cli/prompter.ts';
 import { expandHome, type FirstPrompt, type ModelChoice, type PresetTab, presetTabs, resolveRepo, type SpaceRequest, type SpaceSettings, tabKey } from './space.ts';
+import { taskBranches } from '../../src/core/task-record.ts';
 
 export interface FormContext {
 	settings: SpaceSettings;
@@ -171,7 +172,7 @@ export async function askSpace(prompter: Prompter, ctx: FormContext, start?: For
 
 	const main = await prompter.search('Repository', repoChoices(ctx));
 	/** An open Task without a branch has no worktree to open. */
-	const openTasks = listRecords(main, ctx.env).flatMap((record) => (record.header.status === 'open' && record.header.branch ? [{ id: record.id, goal: record.header.goal, branch: record.header.branch }] : []));
+	const openTasks = listRecords(main, ctx.env).flatMap(({ id, header }) => (header.status === 'open' ? taskBranches(header).slice(0, 1).map((branch) => ({ id, goal: header.goal, branch })) : []));
 	const mode = await askMode(prompter, start, openTasks.length > 0);
 
 	const request: SpaceRequest = { main };

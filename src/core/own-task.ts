@@ -19,15 +19,15 @@ import { twoHomes } from './memory/homes.ts';
 import { mainCheckout } from './private-dir.ts';
 import { samePath } from './same-path.ts';
 import { isConversation } from './session-env.ts';
-import { type TaskRecord, taskIdOf } from './task-record.ts';
-import { changeRecord, readRecord, taskStore } from './task-store.ts';
+import { taskBranches, type TaskRecord, taskIdOf } from './task-record.ts';
+import { changeRecord, lastWrite, readRecord, scanRecords, taskStore } from './task-store.ts';
 
 export const isOrchestrator = (env: NodeJS.ProcessEnv): boolean => taskRoleOf(env) === 'orchestrator';
 
 /** The role of the session that a Task with a name and no branch belongs to; none for a Task that has a branch, or that no other session started. */
 export function namedRole({ header }: TaskRecord): TaskRole | undefined {
 	if (header.parts) return 'orchestrator';
-	return !header.branch && (header.starter || header.thread) ? 'worker' : undefined;
+	return !taskBranches(header).length && (header.starter || header.thread) ? 'worker' : undefined;
 }
 
 /** The record that a line of work names; one that is gone or cannot be read counts as none. */
@@ -68,12 +68,33 @@ const mayHaveBranch = (root: string, env: NodeJS.ProcessEnv): boolean => {
 	return role === undefined || (role === 'worker' && (!!lineOf(env) || !samePath(root, mainCheckout(root))));
 };
 
-/** The id of the Task this session works on in the repository at `root`, whether its record exists or not; none on a detached HEAD, or where the session's Task has a name and is not here. */
+/** The open Task whose code is on `branch`: the one with the branch's own name, else the one last written. */
+export function openTaskOn(root: string, branch: string, env: NodeJS.ProcessEnv): TaskRecord | undefined {
+	const isOn = ({ header }: TaskRecord) => header.status === 'open' && taskBranches(header).includes(branch);
+	const named = readRecord(root, taskIdOf(branch), env);
+	if (named && isOn(named)) return named;
+	return scanRecords(root, env).records.filter(isOn).sort((a, b) => lastWrite(b).getTime() - lastWrite(a).getTime())[0];
+}
+
+/** The open Task in the repository at `root` that a session with no role wrote to last. */
+function taskOfLine(root: string, env: NodeJS.ProcessEnv): TaskRecord | undefined {
+	const line = isConversation(env) || taskRoleOf(env) ? undefined : lineOf(env);
+	const record = line && existsSync(line.repo) && samePath(mainCheckout(line.repo), mainCheckout(root)) ? lineRecord(line, env) : undefined;
+	return record?.header.status === 'open' ? record : undefined;
+}
+
+/**
+ * The id of the Task this session works on in the repository at `root`: its
+ * named Task, else the open one whose branch is checked out, else the one it
+ * wrote to last or switched to, else the name of the branch, whether a record
+ * has it or not. None on a detached HEAD or outside git, or where the session's
+ * Task has a name and is not here.
+ */
 export function ownTaskId(root: string, env: NodeJS.ProcessEnv): string | undefined {
 	const own = namedTask(env);
 	if (own) return own.repo === mainCheckout(root) ? own.record.id : undefined;
 	const branch = mayHaveBranch(root, env) ? currentBranch(root) : undefined;
-	return branch ? taskIdOf(branch) : undefined;
+	return (branch && openTaskOn(root, branch, env)?.id) ?? taskOfLine(root, env)?.id ?? (branch ? taskIdOf(branch) : undefined);
 }
 
 /** The open Task this session works on in the repository at `root`. */
@@ -90,8 +111,8 @@ export function heldElsewhere({ header }: TaskRecord, env: NodeJS.ProcessEnv): (
 }
 
 /** Whether a line of work is of the Task in the repository at `main`: for one with a branch, only a line in a checkout on it, since any session can write to the Task from another one. */
-export function isLineOf({ id, header: { branch } }: TaskRecord, main: string, { task, repo }: Pick<LineOfWork, 'task' | 'repo'>): boolean {
-	return task === id && existsSync(repo) && samePath(mainCheckout(repo), main) && (!branch || currentBranch(repo) === branch);
+export function isLineOf({ id, header }: TaskRecord, main: string, { task, repo }: Pick<LineOfWork, 'task' | 'repo'>): boolean {
+	return task === id && existsSync(repo) && samePath(mainCheckout(repo), main) && (!taskBranches(header).length || taskBranches(header).includes(currentBranch(repo) ?? ''));
 }
 
 /** A Task that went on on another machine. */

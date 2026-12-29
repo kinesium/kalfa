@@ -3,8 +3,9 @@
 // and the deferred items become Notes, and only their move (`kalfa planner note
 // migrate`) does that to a home that has some. So the first write of a newer
 // kalfa raises a home only where nothing is in the old form. It raises a home to
-// 8 only with the first file that names a kind of work, since an older kalfa
-// takes in nothing of a home with a number that it does not know. Another machine
+// 8 only with the first file that names a kind of work, and to 9 with the first
+// Task that has a live part, since an older kalfa takes in nothing of a home with
+// a number that it does not know. Another machine
 // that shares the home holds nothing up: one with an older kalfa keeps its last
 // state, works on there, and joins when it is upgraded.
 import { spawnSync } from 'node:child_process';
@@ -12,7 +13,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { KalfaError } from '../errors.ts';
 import { filesBelow } from '../files-below.ts';
-import { BEFORE_NOTES, homeFormat, KINDS_FORMAT, NOTES_FORMAT, parseKnown } from './home-format.ts';
+import { BEFORE_NOTES, FIRST_HOSTS, homeFormat, KINDS_FORMAT, LIVE_FORMAT, NOTES_FORMAT, parseKnown } from './home-format.ts';
 
 /** The refs of the machines in a home, as they were at the last fetch; the sync brings them (modules/sync/machines.ts). */
 export const KNOWN_MACHINES = 'refs/remotes/kalfa/machines/';
@@ -93,8 +94,19 @@ function bringsKind({ path, read }: Brought): boolean {
 	return folder === 'tasks' && path.endsWith('.md') && hasTaskKind(read());
 }
 
+/** A heading of the live part of a Task, or a second branch in its header. */
+const LIVE = /^(?:## (?:Steps|Decisions|Questions|Files|Notes)|branches:)\s*$/m;
+/** The host of a session, wherever a file names one. */
+const HOSTS = /^\s*(?:- )?host: "?([a-z0-9]+)"?\s*$/gm;
+
+function bringsLive({ path, read }: Brought): boolean {
+	if (!path.endsWith('.md')) return false;
+	const text = read();
+	return (folderOf(path) === 'tasks' && LIVE.test(text)) || (/^(?:tasks|requests)$/.test(folderOf(path)) && [...text.matchAll(HOSTS)].some(([, host]) => !FIRST_HOSTS.has(host!)));
+}
+
 /** The lowest number of a home with Notes in which these files can be read. */
-export const neededBy = (files: readonly Brought[]): number => (files.some(bringsKind) ? KINDS_FORMAT : NOTES_FORMAT);
+export const neededBy = (files: readonly Brought[]): number => (files.some(bringsLive) ? LIVE_FORMAT : files.some(bringsKind) ? KINDS_FORMAT : NOTES_FORMAT);
 
 const git = (home: string, ...args: string[]) => spawnSync('git', args, { cwd: home, encoding: 'utf8' });
 
@@ -123,10 +135,13 @@ export function isHeld(home: string, folders: readonly WorkFolder[], brings: rea
 	return (homeFormat(home) ?? 0) < NOTES_FORMAT && (folders.some(holdsOld) || brings.some(bringsOld));
 }
 
-/** The number that a write gives a home, when the home has a lower one. Refused for a kind of work in a home that its old cards hold at a number without it. */
+/** The number that a write gives a home, when the home has a lower one. Refused for what a home cannot hold that its old cards keep at a lower number. */
 export function raisedTo(home: string, folders: readonly WorkFolder[], brings: readonly Brought[]): number {
 	const needed = neededBy(brings);
 	if (!isHeld(home, folders, brings)) return needed;
-	if (needed > NOTES_FORMAT) throw new KalfaError(`${home} takes no kind of work yet: its cards and deferred items are in the form from before the Notes, which only their move ends (kalfa planner note migrate); leave the kind out until then`);
+	if (needed > NOTES_FORMAT) {
+		const what = needed === LIVE_FORMAT ? 'steps, decisions or questions of a Task' : 'a kind of work';
+		throw new KalfaError(`${home} cannot hold ${what} yet: its cards and deferred items are in the form from before the Notes; move them first (kalfa planner note migrate)`);
+	}
 	return BEFORE_NOTES;
 }

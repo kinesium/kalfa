@@ -175,9 +175,9 @@ test('a record in the checkout is refused where git would commit it; one in the 
 	assert.equal(readFileSync(path, 'utf8'), text);
 });
 
-test('a new Task needs a finish line; an old record without one still reads and closes', async () => {
+test('a Task that an agent starts needs a finish line; an old record without one still reads and closes', async () => {
 	const root = repo();
-	await assert.rejects(task.run(['start', 'goal'], captureIo(root, env)), /give --done-when/);
+	await assert.rejects(task.run(['start', 'goal'], captureIo(root, inHarness)), /give --done-when/);
 	putRecord(root, { id: 'feat-monitoring', header: { schema: 1, goal: 'old', status: 'open', started: '2026-10-01' }, sections: [] }, env);
 	assert.equal(await task.run(['close'], captureIo(root, env)), 0);
 	assert.match(readFileSync(recordIn(root), 'utf8'), /status: closed/);
@@ -186,7 +186,7 @@ test('a new Task needs a finish line; an old record without one still reads and 
 test('a second start on the same branch is refused, --task names another', async () => {
 	const root = repo();
 	await task.run(['start', '--done-when', 'it works', 'one'], captureIo(root, env));
-	await assert.rejects(task.run(['start', '--done-when', 'it works', 'two'], captureIo(root, env)), /already exists \(open\)/);
+	await assert.rejects(task.run(['start', '--done-when', 'it works', 'two'], captureIo(root, env)), /Task 'feat-monitoring' is open on this branch already/);
 	assert.equal(await task.run(['start', '--done-when', 'it works', 'two', '--task', 'side/quest'], captureIo(root, env)), 0);
 	const io = captureIo(root, env);
 	await task.run(['list'], io);

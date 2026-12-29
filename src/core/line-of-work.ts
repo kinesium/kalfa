@@ -10,7 +10,7 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { type HostSession, hostSessionOf, hostTag } from './host-session.ts';
+import { hostNameOf, type HostSession, hostSessionOf, hostTag } from './host-session.ts';
 import { machineCacheDir } from './machine-paths.ts';
 
 const LINES_DIR = 'lines';
@@ -78,7 +78,14 @@ export function recentLines(env: NodeJS.ProcessEnv, limit: number, keep: (line: 
 		.slice(0, limit);
 }
 
-/** Records the line of work of the host session this runs in; outside a host it does nothing. */
+/** Gives this session the line of work of the session that it goes on for, by the harness's id of that one; one with a line of its own keeps it. */
+export function carryLine(env: NodeJS.ProcessEnv, harness: string, from: string): void {
+	const session = hostSessionOf(env);
+	const line = session && !readLine(env, session) ? readLine(env, { host: hostNameOf(harness), id: from }) : undefined;
+	if (session && line) writeLine(env, session, line);
+}
+
+/** Records the line of work of the session this runs in; one that nothing names has none. */
 export function markLine(env: NodeJS.ProcessEnv, line: Omit<LineOfWork, 'at'>): void {
 	const session = hostSessionOf(env);
 	if (session) writeLine(env, session, line);

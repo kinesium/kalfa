@@ -20,13 +20,16 @@ function known(env: NodeJS.ProcessEnv): Record<string, string> {
 	}
 }
 
-/** Keeps where the repository of the checkout `root` is. */
-export function rememberFolder(env: NodeJS.ProcessEnv, root: string): void {
+/** Keeps where the repository of the checkout `root` is; returns the key that it had there before, when that was another one. */
+export function rememberFolder(env: NodeJS.ProcessEnv, root: string): string | undefined {
 	const [key, folder] = [projectKey(root), mainCheckout(root)];
 	const folders = known(env);
-	if (folders[key] === folder) return;
+	if (folders[key] === folder) return undefined;
+	const [before] = Object.entries(folders).find(([, at]) => at === folder) ?? [];
+	const { [before ?? '']: _, ...others } = folders;
 	mkdirSync(machineCacheDir(env), { recursive: true });
-	writeFileSync(pathOf(env), `${JSON.stringify({ ...folders, [key]: folder }, null, 2)}\n`);
+	writeFileSync(pathOf(env), `${JSON.stringify({ ...others, [key]: folder }, null, 2)}\n`);
+	return before;
 }
 
 /** The folder of the repository with the key `key`; none when no session started in it, or when it moved. */
