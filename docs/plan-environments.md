@@ -234,4 +234,5 @@ On 2026-12-29, on a copy of kalfa 3c2d1a4 and with pi 1.12.0 and a scripted mode
 
 - [x] The five verbs, with booster behind them as it was.
 - [x] Casterm answers them. Castro's Phase 7 is built on it.
+- [x] Casterm's board draws the Notes, and the Tasks with the agent that has each.
 - [ ] Herdr as a host: until then it stays a Module.
