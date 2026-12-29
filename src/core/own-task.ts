@@ -11,8 +11,8 @@
 // that has the record and looks for its session, as booster's view does.
 import { existsSync } from 'node:fs';
 import { type TaskRole, taskRoleOf } from './agents.ts';
-import { currentBranch } from './git.ts';
-import { type HostSession, hostSessionOf, isElsewhere, sameSession, sessionOfTag, sessionWords } from './host-session.ts';
+import { currentBranch, defaultBranch } from './git.ts';
+import { type HostSession, hostSessionOf, isElsewhere, sameSession, sessionOfTag, sessionWords, workSessionOf } from './host-session.ts';
 import { type LineOfWork, markLine, readLine, recentLines } from './line-of-work.ts';
 import { lineChangedAt } from './memory/home.ts';
 import { twoHomes } from './memory/homes.ts';
@@ -40,7 +40,7 @@ export function lineRecord({ repo, task }: Pick<LineOfWork, 'repo' | 'task'>, en
 }
 
 const lineOf = (env: NodeJS.ProcessEnv): LineOfWork | undefined => {
-	const session = hostSessionOf(env);
+	const session = workSessionOf(env);
 	return session && readLine(env, session);
 };
 
@@ -87,14 +87,18 @@ function taskOfLine(root: string, env: NodeJS.ProcessEnv): TaskRecord | undefine
  * The id of the Task this session works on in the repository at `root`: its
  * named Task, else the open one whose branch is checked out, else the one it
  * wrote to last or switched to, else the name of the branch, whether a record
- * has it or not. None on a detached HEAD or outside git, or where the session's
- * Task has a name and is not here.
+ * has it or not. None on the default branch, where a Task has no name of a
+ * branch, on a detached HEAD or outside git, or where the session's Task has a
+ * name and is not here.
  */
 export function ownTaskId(root: string, env: NodeJS.ProcessEnv): string | undefined {
 	const own = namedTask(env);
 	if (own) return own.repo === mainCheckout(root) ? own.record.id : undefined;
 	const branch = mayHaveBranch(root, env) ? currentBranch(root) : undefined;
-	return (branch && openTaskOn(root, branch, env)?.id) ?? taskOfLine(root, env)?.id ?? (branch ? taskIdOf(branch) : undefined);
+	const open = (branch && openTaskOn(root, branch, env)?.id) ?? taskOfLine(root, env)?.id;
+	if (open || !branch) return open;
+	const id = taskIdOf(branch);
+	return branch !== defaultBranch(root) || readRecord(root, id, env) ? id : undefined;
 }
 
 /** The open Task this session works on in the repository at `root`. */

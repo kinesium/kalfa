@@ -8,7 +8,7 @@ import { loadSettings } from '../core/settings.ts';
 import { adapters } from '../adapters/index.ts';
 import { type ModuleCommands, UsageError } from './command.ts';
 import { type Commands, commandsOf } from './commands/index.ts';
-import { currentHarness } from './current-harness.ts';
+import { currentHarness, inHarness } from './current-harness.ts';
 import { type HelpView, printCommandHelp, printGroupHelp, printKalfaHelp, turnOn, usageLines } from './help.ts';
 import type { Io } from './io.ts';
 import { type CommandTree, entriesBelow, entriesOnceBelow, find, type Found, nearest, onceAlone } from './tree.ts';
@@ -94,7 +94,8 @@ async function sayUnknown(argv: readonly string[], found: Extract<Found, { kind:
 }
 
 /** Runs one kalfa command line and returns the exit code. */
-export async function main(argv: string[], io: Io): Promise<number> {
+export async function main(argv: string[], given: Io): Promise<number> {
+	const io = { ...given, env: inHarness(given.env, adapters) };
 	const [first] = argv;
 	if (first === 'version' || first === '--version' || first === '-v') {
 		io.out(version);

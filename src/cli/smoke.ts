@@ -562,7 +562,8 @@ function setUp(packageRoot: string): World {
 	const env: NodeJS.ProcessEnv = { HOME: home, PATH: [bin, dirname(process.execPath), ...cleanPath(process.env.PATH)].join(delimiter), KALFA_MODULES_DIR: modules, GIT_CONFIG_NOSYSTEM: '1' };
 	if (process.env.TMPDIR) env.TMPDIR = process.env.TMPDIR;
 	const world: World = { packageRoot, root, home, bin, repo, env, homeBefore: snapshot(home) };
-	const init = exec(world, 'git', ['init', '-q', repo], { cwd: root });
+	// Its Task has a branch of its own, as work has.
+	const init = exec(world, 'git', ['init', '-q', '-b', 'smoke-work', repo], { cwd: root });
 	expect(init.status === 0, `git init failed: ${init.stderr.trim()}`);
 	return world;
 }

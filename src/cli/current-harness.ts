@@ -11,13 +11,22 @@ export interface CurrentHarness extends EventSource {
 	sessionId?: string;
 }
 
-/** None in a shell of the user. */
-export function currentHarness(env: NodeJS.ProcessEnv, adapters: ReadonlyMap<string, Adapter>): CurrentHarness | undefined {
-	const name = env[HARNESS_ENV];
-	if (name) {
-		const known = knownHarness(env, name);
-		return { name, capabilities: known?.can ?? new Set(), duties: known?.does, sessionId: env[HARNESS_SESSION_ENV] || undefined };
-	}
+/** The environment with the two variables of the contract, also in a harness with an Adapter, so whatever asks for the session finds it in one place. */
+export function inHarness(env: NodeJS.ProcessEnv, adapters: ReadonlyMap<string, Adapter>): NodeJS.ProcessEnv {
+	if (env[HARNESS_ENV]) return env;
 	const adapter = [...adapters.values()].find((each) => each.detect(env));
-	return adapter && { name: adapter.name, capabilities: adapter.capabilities, usage: adapter.usage, sessionId: adapter.currentSession?.(env) };
+	const sessionId = adapter?.currentSession?.(env);
+	return adapter ? { ...env, [HARNESS_ENV]: adapter.name, ...(sessionId && { [HARNESS_SESSION_ENV]: sessionId }) } : env;
+}
+
+/** None in a shell of the user. */
+export function currentHarness(given: NodeJS.ProcessEnv, adapters: ReadonlyMap<string, Adapter>): CurrentHarness | undefined {
+	const env = inHarness(given, adapters);
+	const name = env[HARNESS_ENV];
+	if (!name) return undefined;
+	const sessionId = env[HARNESS_SESSION_ENV] || undefined;
+	const adapter = adapters.get(name);
+	if (adapter) return { name, capabilities: adapter.capabilities, usage: adapter.usage, sessionId };
+	const known = knownHarness(env, name);
+	return { name, capabilities: known?.can ?? new Set(), duties: known?.does, sessionId };
 }

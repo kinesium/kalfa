@@ -65,7 +65,7 @@ test('a Task on the default branch has none and is held by its session; a branch
 	const repo = repository();
 	await start(repo, 'Look at the tide');
 	assert.deepEqual((await shown(repo)).branches, []);
-	assert.match((await run(repo, 'planner task show --json', { session: 's2' })).err, /no Task Record 'main'/, 'another session has none');
+	assert.match((await run(repo, 'planner task show --json', { session: 's2' })).err, /this session has no Task here; start one with: .* or name one with --task <id>/, 'another session has none');
 	git(repo, 'checkout', '-q', '-b', 'feat/wall');
 	assert.equal((await shown(repo)).id, 'look-at-the-tide', 'a branch that no Task has');
 	await start(repo, 'Build the wall', '--branch feat/wall --branch fix/gate', 's2');

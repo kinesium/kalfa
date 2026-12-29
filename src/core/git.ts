@@ -11,7 +11,7 @@ const git = (root: string, args: string[]) => spawnSync('git', args, { cwd: root
 /**
  * The default branch at `root`: the one origin's HEAD names, else `main` or
  * `master`, whichever is there (a clone made before origin/HEAD, or none), else
- * the one that a repository without a commit is on.
+ * the one that git gives a repository without a commit.
  */
 export function defaultBranch(root: string): string {
 	const head = git(root, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD']);
@@ -20,8 +20,9 @@ export function defaultBranch(root: string): string {
 	const has = (branch: string) => git(root, ['show-ref', '--verify', '--quiet', `refs/heads/${branch}`]).status === 0;
 	if (has('main')) return 'main';
 	if (has('master')) return 'master';
-	// Before its first commit a repository has no branch but the one it starts with.
-	return (git(root, ['for-each-ref', '--count=1', 'refs/heads']).stdout.trim() ? undefined : currentBranch(root)) ?? 'main';
+	// Before its first commit a repository has no branch, only the name of the one it starts with.
+	const [first, configured] = [currentBranch(root), git(root, ['config', 'init.defaultBranch']).stdout.trim()];
+	return first && [configured, 'master'].includes(first) ? first : 'main';
 }
 
 /** The commit checked out at `root`, and how many commits up to it no remote branch known here has: all of them without a remote. `undefined` before the first commit or outside git. */

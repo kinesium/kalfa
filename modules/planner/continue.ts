@@ -13,7 +13,7 @@ import type { ContextPart } from '../../src/core/context-fit.ts';
 import { isContinueWord } from '../../src/core/continue-word.ts';
 import { delegatesWork } from '../../src/core/delegation.ts';
 import type { EventOf, HandlerResult, SessionStartSource } from '../../src/core/events.ts';
-import { hostSessionOf } from '../../src/core/host-session.ts';
+import { workSessionOf } from '../../src/core/host-session.ts';
 import { type LineOfWork, readLine, recentLines } from '../../src/core/line-of-work.ts';
 import { placeOfProject, readsProjectAt } from '../../src/core/memory/homes.ts';
 import type { HandlerContext } from '../../src/core/modules.ts';
@@ -50,9 +50,9 @@ const mayContinue = (project: Project | undefined, env: NodeJS.ProcessEnv) => {
 	return (line: Pick<LineOfWork, 'repo'>): boolean => readsProjectAt(env, place, line.repo);
 };
 
-/** The line of work of the host session this runs in, while its Task Record is there and a session in `project` may read it. */
+/** The line of work of the session this runs in, while its Task Record is there and a session in `project` may read it. */
 function sessionLine(project: Project | undefined, env: NodeJS.ProcessEnv): Continuation | undefined {
-	const host = hostSessionOf(env);
+	const host = workSessionOf(env);
 	const line = host && readLine(env, host);
 	const record = line && mayContinue(project, env)(line) ? lineRecord(line, env) : undefined;
 	return line && record ? { record, repo: line.repo, from: 'line' } : undefined;
@@ -75,7 +75,7 @@ export function firstPromptWake(project: Project, env: NodeJS.ProcessEnv, source
 	if (isConversation(env)) return undefined;
 	const next = source === 'clear' ? continuation(project, env) : undefined;
 	if (next) return { event: 'prompt.submit', data: { task: next.record.id, repo: next.repo } };
-	if ((source !== 'startup' && source !== 'clear') || !hostSessionOf(env)) return undefined;
+	if ((source !== 'startup' && source !== 'clear') || !workSessionOf(env)) return undefined;
 	const line = sessionLine(project, env);
 	return { event: 'prompt.submit', data: line ? { task: line.record.id, repo: line.repo } : LIST_LINES };
 }

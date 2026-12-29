@@ -8,6 +8,7 @@ import { isCoreEventName, noticesOf } from '../../core/events.ts';
 import type { HomeSyncOf } from '../../core/home-sync.ts';
 import type { Registry } from '../../core/registry.ts';
 import { type EventSource, runEvent } from '../../core/run-event.ts';
+import { sessionEnv } from '../../core/session-env.ts';
 import type { Command } from '../command.ts';
 import type { Io } from '../io.ts';
 
@@ -30,7 +31,7 @@ async function runHook(args: string[], io: Io, adapters: ReadonlyMap<string, Ada
 	if (!event) return 0;
 
 	const source: EventSource = { name: adapter.name, capabilities: adapter.capabilities, usage: adapter.usage, contextCap: adapter.contextCap, rules: { user: adapter.user?.rules, project: adapter.project?.rules } };
-	const result = await runEvent(event, source, { env: io.env, registry, homeSyncOf, writesTables: true });
+	const result = await runEvent(event, source, { env: sessionEnv(io.env, adapter.name, event.sessionId), registry, homeSyncOf, writesTables: true });
 
 	const out = adapter.render(event, { ...result, notice: noticesOf(result) });
 	if (out.stdout) io.out(out.stdout);

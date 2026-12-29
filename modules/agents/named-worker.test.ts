@@ -155,7 +155,7 @@ test('a worker on a branch that writes to the Task of one with a name keeps its 
 	assert.match((await cli(host, infra, own.env, ['task', 'show'])).error ?? '', none, 'and in another repository it has none');
 	// A line whose record is gone names no Task.
 	writeLine(lost, named(own.id), { task: 'gone', repo: root });
-	assert.match((await cli(host, root, lost, ['task', 'show'])).error ?? '', /no Task Record '(main|master)'/);
+	assert.match((await cli(host, root, lost, ['task', 'show'])).error ?? '', /this worker session has no Task in this repository/);
 });
 
 test('its close brings the answer to the session that started it and ends its session; one whose Done when does not hold stays open', async () => {

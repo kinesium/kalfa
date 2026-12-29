@@ -43,7 +43,7 @@ export function taskId(project: Project, flag: string | undefined, env: NodeJS.P
 	const own = ownTaskId(project.root, env);
 	if (own) return own;
 	if (isConversation(env)) throw new KalfaError('a conversation has no Task of its own; name the Task with --task <id> (kalfa planner task list)');
-	if (!currentBranch(project.root)) throw new KalfaError('no branch is checked out; name the Task with --task <id>');
+	if (!env[ROLE_ENV]) throw new KalfaError('this session has no Task here; start one with: kalfa planner task start "<goal>" --done-when "<finish line>", or name one with --task <id> (kalfa planner task list --open)');
 	throw new KalfaError(`this ${env[ROLE_ENV]} session has no Task in this repository; run the command in its main checkout, or name the Task with --task <id> (kalfa planner task list)`);
 }
 

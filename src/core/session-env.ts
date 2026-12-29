@@ -10,6 +10,9 @@ export const HOST_SESSION_ENV = 'KALFA_SESSION';
 export const HARNESS_ENV = 'KALFA_HARNESS';
 export const HARNESS_SESSION_ENV = 'KALFA_HARNESS_SESSION';
 
+/** The environment of an event as a command of the session's agent has it. */
+export const sessionEnv = (env: NodeJS.ProcessEnv, harness: string, sessionId: string | undefined): NodeJS.ProcessEnv => ({ ...env, [HARNESS_ENV]: harness, ...(sessionId && { [HARNESS_SESSION_ENV]: sessionId }) });
+
 export const AGENT_ENV = 'KALFA_AGENT';
 export const ROLE_ENV = 'KALFA_AGENT_ROLE';
 export const PLACE_ENV = 'KALFA_PLACE';
