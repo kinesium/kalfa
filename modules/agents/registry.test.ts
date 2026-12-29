@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import { main } from '../../src/cli/main.ts';
 import { registryPath } from '../../src/core/agents.ts';
 import { commitHome } from '../../src/core/memory/home.ts';
+import { homeFormat, MODES_FORMAT, NOTES_FORMAT } from '../../src/core/memory/home-format.ts';
 import { memoryHome } from '../../src/core/memory/homes.ts';
 import { settingsPath } from '../../src/core/settings.ts';
 import { captureIo, gitRepo, tempDir } from '../../test/helpers.ts';
@@ -45,7 +46,7 @@ test('an Agent is added for the repository of a folder, shown by the list, refus
 	const dry = (await kalfa(tempDir(), 'add', join(root, 'src'), '--dry-run', '--json')).json();
 	assert.equal(existsSync(path), false);
 	const done = (await kalfa(tempDir(), 'add', join(root, 'src'), '--json')).json();
-	assert.deepEqual(done, { schema: 2, action: 'add', written: true, agent: { name: 'web-app', store: KEY, systems: [] }, registry: path, shared: false, notes: [] });
+	assert.deepEqual(done, { schema: 2, action: 'add', written: true, agent: { name: 'web-app', store: KEY, systems: [], autonomous: false }, registry: path, shared: false, notes: [] });
 	assert.deepEqual({ ...dry, written: true }, done);
 	assert.equal(text(), `schema: 1\nagents:\n  web-app:\n    store: ${KEY}\n`);
 	assert.deepEqual((await kalfa(root, 'list', '--json')).json().agents, [done.agent]);
@@ -87,6 +88,33 @@ test('what cannot be an Agent is refused with its reason', async () => {
 	await refused('unknown-agent', 'remove', 'nobody');
 	for (const args of [['add', KEY, '--name', 'Not One'], ['add', 'a', 'b'], ['add', ''], ['remove'], ['remove', '../x'], ['add', KEY, '--other']]) assert.equal((await kalfa(plain, ...args)).code, 2, args.join(' '));
 	assert.equal((await kalfa(plain, 'add', KEY, '--name', 'web')).code, 0);
+});
+
+test('change opens a repository to autonomous work and closes it, with the comments kept and nothing written for the same value', async () => {
+	const before = `# who owns what\nschema: 1\nagents:\n  one:\n    store: github.com/a/one # its repository\n  two:\n    store: github.com/a/two\n    systems: [dns]\n`;
+	const { kalfa, home, path, text } = machine(before);
+	const change = async (...args: string[]) => (await kalfa(tempDir(), 'change', 'one', ...args, '--json')).json();
+	const agent = { name: 'one', store: 'github.com/a/one', systems: [], autonomous: true };
+	const dry = await change('--autonomous', 'open', '--dry-run');
+	assert.equal(text(), before);
+	assert.equal(homeFormat(home), NOTES_FORMAT);
+	const done = await change('--autonomous', 'open');
+	assert.deepEqual(done, { schema: 2, action: 'change', written: true, agent, registry: path, shared: false, notes: [] });
+	assert.deepEqual({ ...dry, written: true }, done);
+	assert.equal(text(), before.replace('# its repository\n', '# its repository\n    autonomous: true\n'));
+	assert.equal(homeFormat(home), MODES_FORMAT);
+	assert.deepEqual((await kalfa(tempDir(), 'list', '--json')).json().agents.map((each: { autonomous: boolean }) => each.autonomous), [true, false]);
+	assert.match((await kalfa(tempDir(), 'list')).out, /autonomous/);
+
+	const again = await change('--autonomous', 'open');
+	assert.deepEqual([again.written, again.agent, again.refused, again.notes.length], [false, agent, undefined, 1]);
+	assert.deepEqual([(await change('--autonomous', 'closed')).agent.autonomous, text()], [false, before]);
+	assert.equal((await kalfa(tempDir(), 'change', 'one', '--autonomous', 'closed')).code, 0);
+
+	const unknown = await kalfa(tempDir(), 'change', 'nobody', '--autonomous', 'open', '--json');
+	assert.deepEqual([unknown.code, unknown.json().action, unknown.json().refused.reason], [1, 'change', 'unknown-agent']);
+	for (const args of [['one'], ['--autonomous', 'open'], ['one', '--autonomous', 'yes'], ['one', 'two', '--autonomous', 'open'], ['../x', '--autonomous', 'open']]) assert.equal((await kalfa(tempDir(), 'change', ...args)).code, 2, args.join(' '));
+	assert.equal(text(), before);
 });
 
 test('a repository without a remote has its folder as the key, and a worktree the key of its main checkout', async () => {
