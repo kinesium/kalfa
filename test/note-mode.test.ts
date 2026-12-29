@@ -120,6 +120,23 @@ test('ready, deferred and another project take the mark away, a close keeps it, 
 	assert.equal('mode' in (await get()), false);
 });
 
+test('a Task that is taken away takes the mark with it, since the start has used the yes; another Task in its place does not', async () => {
+	const { change, get, refused, set } = await world();
+	const { mode } = await set({ mode: 'autonomous' });
+	assert.deepEqual((await change('--task', '')).mode, mode, 'there was no Task to take away');
+	await change('--task', 'feat-dark');
+	assert.deepEqual((await change('--task', 'feat-darker')).mode, mode);
+	assert.equal(await refused({ task: null, mode: 'autonomous' }, []), `${ID}: the mode autonomous is the Operator's alone: it needs --operator, which only they give`);
+	await later();
+	const anew = await set({ task: null, mode: 'autonomous' });
+	assert.deepEqual([anew.task, anew.mode!.at > mode!.at, anew.mode!.changed], [undefined, true, anew.mode!.at]);
+	await change('--task', 'feat-dark');
+	const without = await change('--task', '');
+	assert.deepEqual([without.task, without.mode, 'mode' in (await get())], [undefined, undefined, false]);
+	await set({ task: { id: 'feat-dark' }, mode: 'autonomous' });
+	assert.equal((await set({ task: null })).mode, undefined);
+});
+
 test('changed is the time of the last change of the text, by anyone, and of no other change', async () => {
 	const { json, set, shop } = await world();
 	let { mode } = await set({ mode: 'autonomous' });

@@ -158,15 +158,17 @@ const TEXT_PARTS = ['title', 'words', 'body', 'goal', 'doneWhen', 'kind'] as con
 
 /**
  * The mark autonomous after a change. It holds in the inbox, and a close keeps
- * it; it does not come back with a Note that was closed or deferred, or go
- * along to another project (`moves`), since that would start work on an old
- * yes. As with `ready`, one that names another machine is given anew.
+ * it; it does not come back with a Note that was closed or deferred, go along to
+ * another project (`moves`) or outlive the Task that it started, since that
+ * would start work on an old yes. As with `ready`, one that names another
+ * machine is given anew.
  */
 function modeOf(was: Note, next: Note, set: NoteSet, moves: boolean, writer: Writer): Note['mode'] {
 	const { now, machine } = writer;
 	const at = timeText(now);
 	const stays = isClosed(next.state) || (next.state === 'inbox' && was.state === 'inbox');
-	const kept = set.mode !== null && stays && !moves ? was.mode : undefined;
+	const losesTask = was.task !== undefined && next.task === undefined;
+	const kept = set.mode !== null && stays && !moves && !losesTask ? was.mode : undefined;
 	if (set.mode === AUTONOMOUS && !(kept && kept.machine === machine)) {
 		onlyOperator(writer, was.id, 'the mode autonomous');
 		if (next.state !== 'inbox') throw new KalfaError(`${was.id}: only a Note in the inbox can be autonomous, and this one is ${next.state}`);
