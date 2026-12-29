@@ -4,7 +4,7 @@
 // them: it does little work itself, and everything else, whatever its kind, goes
 // to a worker session (`kalfa agents worker`, modules/agents). This holds only where
 // `kalfa agents worker` can run: in a session of the host that starts workers
-// (booster), with the agents Module on. Elsewhere, as in Herdr or a plain
+// (booster, Casterm), with the agents Module on. Elsewhere, as in Herdr or a plain
 // terminal, the session does the work itself. A request session gives its
 // thread's larger work to workers by its own rule, an orchestrator session its
 // Task's parts, and a worker starts none.
@@ -35,13 +35,13 @@ const WORKER_MODULE = 'agents';
 /** The rule: the user talks to an Agent's main session, and to one with no role in its Agent's repository. */
 const isWithOperator = (agent: SessionAgent | undefined): boolean => agent?.role === 'main' || (!!agent && !agent.role && agent.by === 'owner');
 
-/** Whether the host of Agents (booster) runs the session this runs in. */
+/** Whether the host of Agents runs the session this runs in. */
 function isHosted(env: NodeJS.ProcessEnv, hostOf: HostOf): boolean {
 	const session = hostSessionOf(env);
 	return !!session && session.host === hostOf(env)?.name;
 }
 
-/** Whether the user talks to the session this runs in: only in the host of Agents (booster). */
+/** Whether the user talks to the session this runs in: only in the host of Agents. */
 export const isOperatorSession = ({ project, env }: Pick<DispatchContext, 'project' | 'env'>, hostOf: HostOf = agentHostOf): boolean => isWithOperator(sessionContext(env, project).agent) && isHosted(env, hostOf);
 
 /** Whether the session this runs in waits for the user's words: one they talk to, a conversation, and a worker or an orchestrator, which asks them in its own session. */

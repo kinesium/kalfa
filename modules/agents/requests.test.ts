@@ -150,7 +150,7 @@ test('a nudge that reaches no one is said, and the thread stays written', async 
 	const { base, app } = machine();
 	const none = await request(app, base, ['new', '--to', 'infra', '--summary', 'No host'], 'Please.', undefined);
 	assert.equal(none.code, 0);
-	assert.match(none.out, /no nudge to Agent infra: no session host with Agents \(booster\) on this machine; its session start lists the thread/);
+	assert.match(none.out, /no nudge to Agent infra: no session host with Agents, .* on this machine; its session start lists the thread/);
 	assert.equal(readThread([memoryHome(base)], 'no-host').nudged, undefined, 'no nudge, no nudged time');
 
 	const failing: AgentHost = { ...fakeHost().host, sessions: () => { throw new KalfaError('booster list -json: the core is not running'); } };
@@ -274,7 +274,7 @@ test('the session start of an Agent lists its live threads; a worker and a sessi
 		hosted?.context,
 		[
 			'Request threads of Agent infra (the request skill says how to work them; kalfa agents request show <id> reads one):',
-			"Each has its own request session, which booster nudges; work one here only when the user asks.",
+			"Each has its own request session, which gets each nudge; work one here only when the user asks.",
 			'not taken yet (kalfa agents request nudge sends again to its request session):',
 			'- take-me (open, work → infra): Take me',
 		].join('\n'),
@@ -444,7 +444,7 @@ test("a worker start is refused where its close could not report, or where the w
 		[infra, { ...main, KALFA_AGENT_ROLE: 'worker' }, workerArgs(id), host, /a worker session starts no workers: its Task is its work/],
 		[infra, main, [...workerArgs(id), '--repo', 'github.com/o/app'], host, /a worker of Agent infra works in the Agent's repository, github\.com\/o\/infra, not in github\.com\/o\/app; work in another Agent's repository is a request to that Agent \(kalfa agents request new\)/],
 		[infra, main, workerArgs(id), fakeHost().host, /github\.com\/o\/infra is not in booster's Project list/],
-		[infra, main, workerArgs(id), undefined, /a worker session needs a session host with Agents \(booster\)/],
+		[infra, main, workerArgs(id), undefined, /a worker session needs a session host with Agents/],
 		[infra, main, ['worker', id, 'No branch', '--done-when', 'x'], host, /give kalfa agents worker --for \S+ --branch <name> \(or --name <name>/],
 	];
 	for (const [cwd, env, args, h, says] of cases) assert.match((await request(cwd, env, args, '', h)).error ?? '', says, says.source);
@@ -712,7 +712,7 @@ test('kalfa agents worker is refused where the work or its report has no place',
 		[{ ...main, KALFA_AGENT_ROLE: 'worker' }, ownArgs(), host, /a worker session starts no workers: its Task is its work/],
 		[{ ...main, KALFA_AGENT_ROLE: 'request' }, ownArgs(), host, /a request session gives its thread's work to a worker: kalfa agents worker --for <id>/],
 		[main, [...ownArgs(), '--repo', 'github.com/o/app'], host, /a worker of Agent infra works in the Agent's repository, github\.com\/o\/infra, not in github\.com\/o\/app/],
-		[main, ownArgs(), undefined, /a worker session needs a session host with Agents \(booster\)/],
+		[main, ownArgs(), undefined, /a worker session needs a session host with Agents/],
 		[{ ...base, KALFA_AGENT: 'infra' }, ownArgs(), host, /run it in a session of booster: the result of the worker's Task is for the session that starts it/],
 		[main, ['No branch', '--done-when', 'x'], host, /give --branch <name> \(or --name <name>, [^)]*\) "<goal>" --done-when/],
 	];

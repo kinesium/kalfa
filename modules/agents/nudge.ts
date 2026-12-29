@@ -134,7 +134,7 @@ export function deliver(nudge: Nudge, { host, agents, env }: DeliveryDeps): Deli
 	const { agent: name, side, text } = nudge;
 	const none = (why: string): Delivery => ({ agent: name, side, how: 'none', why });
 	const kept = nudge.listed ? 'its session start lists the thread' : 'the thread holds it';
-	if (!host) return none(`no session host with Agents (booster) on this machine; ${kept}`);
+	if (!host) return none(`no session host with Agents, such as booster or Casterm, on this machine; ${kept}`);
 	const live = host.sessions();
 	const own = nudge.sessions.map((ref) => liveSession(live, host, ref, env)).find((session) => session && takesPrompts(session, env));
 	if (own) {

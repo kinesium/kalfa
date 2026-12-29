@@ -73,7 +73,7 @@ test('a repository without an Agent, a clone or a place in the Project list, and
 	task(two, 'seen', { status: 'closed', closed: '2026-12-26' });
 	await refuses(two, 'not-in-booster', /^github\.com\/o\/app is cloned here, in \S+app, and it is not in booster's Project list; add it there$/);
 	two.folders[APP] = two.app;
-	await refuses(two, 'no-host', /needs a session host with Agents \(booster\)/, { more: { host: null } });
+	await refuses(two, 'no-host', /needs a session host with Agents/, { more: { host: null } });
 	const silent = { ...two.host, sessions: () => { throw new KalfaError('booster list -json: no core runs'); } };
 	await refuses(two, 'no-host', /^booster list -json: no core runs, so nothing was changed here$/, { more: { host: silent } });
 

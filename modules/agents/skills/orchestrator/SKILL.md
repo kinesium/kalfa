@@ -29,8 +29,8 @@ are still there. The user's yes for the Task holds for them too: bring each
 one here with `kalfa agents continue <part>`, which starts its worker or has the
 one of before go on. A part that it refuses waits; tell the user the reason.
 
-What only the user can decide is asked here, in this session: booster shows
-it as waiting. Ask before the part that needs the answer starts, and let the
+What only the user can decide is asked here, in this session: the session host
+shows it as waiting. Ask before the part that needs the answer starts, and let the
 other parts go on.
 
 ## Start a part
@@ -99,8 +99,8 @@ host's id of the session.
    of each part under **Done when**. The result goes as a prompt to the session
    that started this one, which checks that proof and tells the user, so
    name there what it can check with read-only commands. Do the Cleanup in the
-   same turn, then end it: the session closes by itself, and its row in booster
-   stays, with the proof, until the user has seen the result. When the Done
+   same turn, then end it: the session closes by itself, and the session host
+   tells the user the proof. When the Done
    when line cannot hold, close with "not met", the reason and what is left; the
    session then stays open for the user.
 

@@ -88,7 +88,7 @@ function perKey<T>(make: (key: string) => T): (key: string) => T {
 
 const roleOf = ({ header }: TaskRecord): TaskRole => (header.parts ? 'orchestrator' : 'worker');
 
-const NO_HOST = 'going on with work here needs a session host with Agents (booster) on this machine';
+const NO_HOST = 'going on with work here needs a session host with Agents, such as booster or Casterm, on this machine';
 
 /** What the host says, as a refusal where it does not answer. */
 function asked<T>(ask: () => T): T {

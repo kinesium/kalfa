@@ -71,7 +71,7 @@ export const orchestratorSessionLine = (agent: string, mode?: WorkMode): string 
 	`This is an orchestrator session of Agent ${agent}: it holds one piece of the user's work with several parts together, its Task, and does nothing else. It starts the parts and acts on each result, and it changes no file itself: work of this Agent, a change or research, goes to a worker session (kalfa agents worker), and that of another one is a request to it (kalfa agents request new). Do not wait in a turn: each result and each answer comes as a prompt of its own. Its Task lists the parts with their state (kalfa planner task show --brief). ${mode ? '' : 'Ask the user in this session for what needs them. '}When the parts have ended, test the whole against the Done when line, then close the Task (kalfa planner task close): the close reports to the session that started this one, and this session closes once your turn has ended. The orchestrator skill says how.`;
 
 /** The lead of the list in a session host with Agents: the list is for the user's view, since each thread has its own session. */
-const HOSTED_LEAD = 'Each has its own request session, which booster nudges; work one here only when the user asks.';
+const HOSTED_LEAD = 'Each has its own request session, which gets each nudge; work one here only when the user asks.';
 
 /** A list of threads as the part that gives way to the harness's cap. */
 const threadsPart = (text: string): ContextPart => ({ kind: 'threads', text, what: 'the request threads', show: 'kalfa agents request list', shorten: (room) => cutList(text, room, 'kalfa agents request list') });

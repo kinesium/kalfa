@@ -76,7 +76,7 @@ test('any other session is refused, and so is a start whose close could not repo
 	const operators = /only a session the user talks to starts an orchestrator: an Agent's main session, or one with no role in the Agent's repository/;
 	const cases: [string, NodeJS.ProcessEnv, string[], AgentHost | undefined, RegExp][] = [
 		...['worker', 'request', 'orchestrator'].map((role): [string, NodeJS.ProcessEnv, string[], AgentHost, RegExp] => [infra, { ...main, KALFA_AGENT_ROLE: role }, args(), host, new RegExp(`${operators.source}; the role of this one is ${role}$`)]),
-		[infra, main, args(), undefined, /an orchestrator session needs a session host with Agents \(booster\)/],
+		[infra, main, args(), undefined, /an orchestrator session needs a session host with Agents/],
 		[infra, { ...base, KALFA_AGENT: 'infra', KALFA_AGENT_ROLE: 'main' }, args(), host, new RegExp(`${operators.source}, that booster runs$`)],
 		[free, { ...inSession(base, 'i2'), KALFA_AGENT: 'infra' }, args(), host, operators],
 		[free, inSession(base, 'i2'), args(), host, /this session has no Agent/],

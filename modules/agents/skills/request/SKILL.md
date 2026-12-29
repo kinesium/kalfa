@@ -110,7 +110,7 @@ Agent, in a request session started for it.
    request session may share: check the checkout before a change there.
 5. Note each step in the thread: `kalfa agents request note <id>` with the step on
    stdin (what you found, the worker you started, what waits for the
-   user). A note nudges no one; the asker and booster read it there. A
+   user). A note nudges no one; the asker and the user read it there. A
    step that comes after the answer goes there too, also once the thread is done.
 6. Do the work under this Agent's own rules: a step that needs the user's
    yes (infrastructure, payments, secrets, a push or a merge) still waits for
@@ -136,7 +136,7 @@ kalfa agents worker --for <id> --branch <type>/<name> "<goal>" \
 The worker works in this Agent's repository. The command makes a worktree next
 to its main checkout on the new branch (from origin's default branch; `--base
 <ref>` for another start), starts the worker's Task there with the thread in its
-record, starts the worker session through booster with the Task as its first
+record, starts the worker session through the session host with the Task as its first
 prompt, and notes the worker in the thread. Work that has no file of the
 repository as its result, such as a diagnosis, a measurement or a live step,
 gets `--name <name>` in place of `--branch`: no branch and no worktree, and the

@@ -94,7 +94,7 @@ function contextOf(io: Io, hostOf: HostOf): Context {
 
 const now = () => new Date().toISOString();
 
-const noAgent = 'this session has no Agent: run it in a repository an Agent owns, or with KALFA_AGENT from its session host';
+const noAgent = 'this session has no Agent: run it in a repository that one owns. The user gives this repository its Agent with kalfa agents add, in its folder';
 
 /** Why a session of no Agent starts no other session. */
 const noStarter = (ctx: Context): string => (ctx.isConversation ? NO_WORKERS : noAgent);
@@ -146,7 +146,7 @@ async function create(args: string[], io: Io, hostOf: HostOf): Promise<number> {
 	const ctx = contextOf(io, hostOf);
 	const { name: agent, session } = ctx;
 	if (!agent) throw new KalfaError(noAgent);
-	if (ctx.isConversation && !session) throw new KalfaError('a conversation is known by its session, and no session host names this one (BOOSTER_SESSION_ID, BOOSTER_SOCKET), so no answer could come back');
+	if (ctx.isConversation && !session) throw new KalfaError('a conversation is known by its session, and no session host names this one (KALFA_HOST and KALFA_SESSION), so no answer could come back');
 	if (ctx.isConversation && values.for) throw new KalfaError('a conversation takes no request, so its own serve none: leave out --for');
 	refuseCrossing(ctx, values.to);
 	const text = await textOf(io);
@@ -274,7 +274,7 @@ interface Machine {
 /** What the start of a session with the role `role` needs from this session's machine; refused without a host that knows Agents. */
 function startDeps(ctx: Context, io: Io, role: TaskRole): StartDeps {
 	const host = ctx.host();
-	if (!host) throw new KalfaError(`${aRole(role)} session needs a session host with Agents (booster) on this machine`);
+	if (!host) throw new KalfaError(`${aRole(role)} session needs a session host with Agents, such as booster or Casterm, on this machine`);
 	return { host, env: io.env, settings: loadSettings(io.env), place: ctx.place, now: now() };
 }
 
@@ -405,7 +405,7 @@ async function nudge(args: string[], io: Io, hostOf: HostOf): Promise<number> {
 	if (!due.length) return 0;
 	const host = ctx.host();
 	if (!host) {
-		say(io, `${due.length} thread(s) not taken, and no session host with Agents (booster) to nudge their receivers`);
+		say(io, `${due.length} thread(s) not taken, and no session host with Agents, such as booster or Casterm, to nudge their receivers`);
 		return 0;
 	}
 	for (const thread of due) {

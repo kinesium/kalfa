@@ -26,22 +26,21 @@ Ask what the user waits for: when a question of theirs turns into work, give
 it away. Work in a repository of another Agent is a request to that Agent, never
 a worker (the request skill).
 
-A report rests on cheap commands: `booster overview` (the sessions, and which
-one waits for the user), `booster list`, and `kalfa planner task list` (the open
-Tasks of this repository, with their Next). For one Task: `kalfa planner task show
---handoff --task <id>`. The sessions are booster's; another session host has its
-own commands.
+A report rests on cheap commands: the session host's list of its sessions, which
+also says who waits for the user (`booster overview`, `casterm state`), and `kalfa
+planner task list` (the open Tasks of this repository, with their Next). For one
+Task: `kalfa planner task show --brief --task <id>`.
 
 The user refers to a worker, an orchestrator or a request session by its
-short id, such as `m3e3`, which stands beside its name in booster. When you get
+short id, such as `m3e3`, which booster shows beside its name. When you get
 one, run `kalfa agents find <short id>`, in any folder: it gives the work, its
 state and its session. When two have the id, ask the user which one is meant.
 In text for the user name a session by its name and its short id, never by
 the host's id of the session. The start of a worker prints the short id, `find`
-and `kalfa planner task list` too; the name is in `find` and `booster list`.
+and `kalfa planner task list` too; the name is in `find`.
 
-Where `kalfa agents worker` cannot run (no booster session, so the session start does
-not name workers), this session does the work itself.
+Where `kalfa agents worker` cannot run (no session host such as booster or Casterm,
+so the session start does not name workers), this session does the work itself.
 
 ## Start a worker
 
@@ -75,7 +74,7 @@ It has no branch, no worktree and no build. It runs in the main checkout, where
 it changes no file, and the result is the answer in its Task Record.
 
 Both start the Task with this session as its starter, and start the worker
-through booster with the Task as its first prompt. Tell the user in one line
+through the session host with the Task as its first prompt. Tell the user in one line
 per worker which session has it, with its short id, then end the turn: never wait for a worker in
 it, since the user cannot talk to this session while it waits.
 
@@ -104,7 +103,7 @@ ask. Only after their yes run `kalfa agents continue <task>`: it brings the code
 moves the Task here, and has the session that had it here before, or a new one,
 go on with it. The result goes to the Agent's main session. When it refuses, tell
 the user the reason; the same command goes on once that is out of the way.
-The user can also do all of this with a click in booster.
+In booster the user can also do all of this with a click.
 
 `kalfa agents worker` and `kalfa agents orchestrator` start nothing for such a
 Task and say the same of the other side. With `--here`, after the user's yes,
@@ -132,8 +131,8 @@ the parts and their order are the orchestrator's to choose. Tell the user in
 one line which one runs, then end the turn. It asks the user in its own
 session, and the result of its Task comes here as a worker's does (below).
 
-A booster older than the role refuses the start, and the command says so. The
-Task stays, and the same command runs again with it once a newer booster runs.
+A session host that cannot start it refuses, and the command says so. The Task
+stays, and the same command runs again with it once the host can.
 Until then, or when the user does not want to wait, start the parts here:
 those that depend on nothing now, the others when a result has come.
 
@@ -141,8 +140,8 @@ those that depend on nothing now, the others when a result has come.
 
 The result of a worker or an orchestrator comes by itself, as a prompt "kalfa
 worker result <id>: Task <task> closed, Done when …" or "kalfa orchestrator
-result <id>: …", once this session is free: booster holds it while a turn runs
-or unsent text stands in the input. The user did not start that turn and
+result <id>: …", once this session is free: the session host holds it while a turn
+runs or unsent text stands in the input. The user did not start that turn and
 waits while it runs, so keep it short:
 
 1. Read the Task's brief and check its proof once at most, with a read-only
@@ -156,7 +155,7 @@ waits while it runs, so keep it short:
 A result comes once. When the user writes before that prompt, theirs brings
 the result as background ("Work that ended while this session waited …"): act on
 their prompt first, then do the same three steps. A result also comes that way
-when no session lived to take its prompt; booster tells the user that it
+when no session lived to take its prompt; the session host tells the user that it
 waits. All of it outlives a `/clear`, and when this session has ended, the
 Agent's main session gets it. The end of a request that this session sent comes
 in the same way, as "kalfa request result <id>: …" (the request skill).
@@ -166,9 +165,9 @@ result: Task <task> closed (Done when …)"; the orchestrator skill says how it
 goes on.
 
 A worker whose Done when holds closes its session once its turn has ended, and
-its row in booster's Agents tree stays, with a check and the first 300 characters
-of its proof, until the user has seen the result. One whose Done when does
-not hold stays open, so the user can look at it.
+the session host tells the user the first 300 characters of its proof: in booster
+its row in the Agents tree stays with them until the user has seen the result.
+One whose Done when does not hold stays open, so the user can look at it.
 
 ## In a worker session
 
@@ -208,7 +207,7 @@ started it. For a design or a plan:
 2. Ask with a short Background (how it works today and what is at stake), the
    options with their trade-offs, and a recommendation.
 3. Ask with the harness's question tool where there is one (in Claude Code
-   `AskUserQuestion`), since booster marks a session that waits on it. Elsewhere,
+   `AskUserQuestion`), since the session host marks a session that waits on it. Elsewhere,
    or when the question does not fit the tool, it is the last paragraph of the
    turn. The answer can come hours later: the idle guard lets it pass.
 4. Go on for as many rounds as it takes. The decision, with its reason and what

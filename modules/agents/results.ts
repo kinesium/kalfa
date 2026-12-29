@@ -44,7 +44,7 @@ const plural = (n: number) => (n === 1 ? '1 result' : `${n} results`);
 export const liveSession = (sessions: readonly HostAgentSession[], host: AgentHost, ref: HostSession | undefined, env: NodeJS.ProcessEnv): HostAgentSession | undefined =>
 	ref?.host === host.name && !isElsewhere(ref, env) ? sessions.find((s) => s.id === ref.id && !s.shell) : undefined;
 
-const NO_HOST = 'no session host with Agents (booster) on this machine';
+const NO_HOST = 'no session host with Agents, such as booster or Casterm, on this machine';
 
 /** Who gets a result now: a live session, none, or why the host cannot say. */
 export interface Receiver {
