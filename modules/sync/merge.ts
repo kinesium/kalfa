@@ -3,10 +3,9 @@
 // every file can be read leaves it. What git cannot join, and what it joins to
 // something that kalfa cannot read, waits there for a person: the agent joins
 // the texts with the Operator, and the next `kalfa sync now` checks the result like
-// any other. No rule joins two texts here, but for a time that kalfa writes itself
-// into a Note that is marked as autonomous (join-mark.ts).
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+// any other. No rule joins two texts here.
+import { mkdirSync, rmSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { KalfaError } from '../../src/core/errors.ts';
 import { UNFINISHED } from '../../src/core/memory/home.ts';
 import { markersIn } from '../../src/core/memory/home-conflict.ts';
@@ -14,7 +13,6 @@ import { newerFormat, parseFormat } from '../../src/core/memory/home-format.ts';
 import { type Fault, faultsOf } from './home-files.ts';
 import { type Change, changesBetween, commitOf, contains, homeGit, readBlobs } from './home-git.ts';
 import type { Git } from './git-run.ts';
-import { joinNote } from './join-mark.ts';
 import { mergeDir, type Stop, type StoppedFile, writeStop } from './sync-folder.ts';
 import { SyncFault } from './trouble.ts';
 
@@ -83,9 +81,8 @@ export function mergeCommits(home: string, ours: string, theirs: string, message
 	git.run(['worktree', 'add', '--quiet', '--detach', dir, ours]);
 	const there = homeGit(dir);
 	const { ok, said } = there.attempt(['merge', '--quiet', ...STRATEGY, '--no-ff', '--no-commit', '-m', message, theirs]);
-	const met = unmergedIn(there);
-	const unmerged = met.filter((path) => !joinIn(there, dir, path));
-	if (!ok && !met.length) {
+	const unmerged = unmergedIn(there);
+	if (!ok && !unmerged.length) {
 		clearMerge(home);
 		if (/unrelated histories/.test(said)) throw new SyncFault({ kind: 'settings' }, 'the two sides have no beginning in common: another machine started a Shared home of its own, and nothing joins the two (see kalfa sync init)');
 		throw new KalfaError(`git could not merge: ${said}`);
@@ -118,19 +115,8 @@ function commitMerge(home: string, there: Git): string {
 /** The files that git could not join and that nobody has added since. */
 const unmergedIn = (there: Git): string[] => there.run(['diff', '--name-only', '-z', '--diff-filter=U']).split('\0').filter(Boolean);
 
-/** Joins a Note that met at its mark alone in the worktree `dir`; says whether it did. */
-function joinIn(there: Git, dir: string, path: string): boolean {
-	const [base, ours, theirs] = ([1, 2, 3] as const).map((side) => sideOf(there, path, side));
-	if (base === undefined || ours === undefined || theirs === undefined) return false;
-	const text = joinNote(there, path, [base, ours, theirs]);
-	if (text === undefined) return false;
-	writeFileSync(join(dir, path), text);
-	there.run(['add', '--', path]);
-	return true;
-}
-
-/** The blobs of a file in a conflict: 1 is what both had, 2 this machine's, 3 the other one's. */
-export const sideOf = (there: Git, path: string, side: 1 | 2 | 3): string | undefined => (there.ok(['cat-file', '-e', `:${side}:${path}`]) ? there.run(['cat-file', 'blob', `:${side}:${path}`]) : undefined);
+/** The blobs of a file in a conflict: 2 is this machine's, 3 the other one's. */
+export const sideOf = (there: Git, path: string, side: 2 | 3): string | undefined => (there.ok(['cat-file', '-e', `:${side}:${path}`]) ? there.run(['cat-file', 'blob', `:${side}:${path}`]) : undefined);
 
 function conflict(path: string, there: Git): StoppedFile {
 	const [ours, theirs] = [sideOf(there, path, 2), sideOf(there, path, 3)];

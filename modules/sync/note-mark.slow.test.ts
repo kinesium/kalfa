@@ -1,17 +1,19 @@
-// A marked Note on two machines (ADR 0006): both change its text between two
-// syncs, and each change writes its time into the mark. The sync joins that by
-// itself, and stops as before where a person has to decide.
+// A marked Note on two machines (ADR 0006). Each change of its text writes the
+// time into the mark, so two changes between two syncs always meet there, and the
+// sync stops for a person as at any other conflict (ADR 0004).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { NoteJson } from '../../src/cli/json.ts';
-import { registryPath } from '../../src/core/agents.ts';
+import { REGISTRY_FILE } from '../../src/core/memory/home-raise.ts';
 import { homeFormat, MODES_FORMAT } from '../../src/core/memory/home-format.ts';
 import { tempDir } from '../../test/helpers.ts';
-import { document, runNote } from '../../test/note-fixtures.ts';
-import { inProject, KEY, type Machine, twoMachines } from './sync-fixtures.ts';
+import { document, putFiles, runNote } from '../../test/note-fixtures.ts';
+import { git, inProject, KEY, type Machine, twoMachines } from './sync-fixtures.ts';
+import { mergeDir } from './sync-folder.ts';
 
 const outside = tempDir();
 const ID = 'aa01';
+const PATH = inProject(`notes/${ID}.json`);
 
 async function get({ env }: Machine): Promise<NoteJson> {
 	const { out, err } = await runNote(outside, env, ['show', ID, '--json']);
@@ -19,18 +21,17 @@ async function get({ env }: Machine): Promise<NoteJson> {
 	return JSON.parse(out).note;
 }
 
-async function set(machine: Machine, fields: object): Promise<NoteJson> {
+async function set(machine: Machine, fields: object): Promise<void> {
 	const { version } = await get(machine);
-	const { code, out, err } = await runNote(outside, machine.env, ['apply', '--operator', '--json'], document([{ change: ID, base: version, set: fields }]));
+	const { code, err } = await runNote(outside, machine.env, ['apply', '--operator'], document([{ change: ID, base: version, set: fields }]));
 	assert.equal(code, 0, err);
-	return JSON.parse(out).notes[0];
 }
 
 /** Two machines in step, with a Note that `one` marked. */
 async function marked() {
 	const { one, two } = await twoMachines();
-	one.write({ [registryPath('').replace(/^\//, '')]: `schema: 1\nagents:\n  app:\n    store: ${KEY}\n    autonomous: true\n` });
-	const added = await runNote(outside, one.env, ['apply', '--operator'], document([{ add: { id: ID, key: KEY, title: 'Dark', body: 'Between the two, since git joins no lines that touch.', goal: 'A goal', doneWhen: 'A line', kind: 'small', mode: 'autonomous' } }]));
+	one.write({ [REGISTRY_FILE]: `schema: 1\nagents:\n  app:\n    store: ${KEY}\n    autonomous: true\n` });
+	const added = await runNote(outside, one.env, ['apply', '--operator'], document([{ add: { id: ID, key: KEY, title: 'Dark', body: 'Between the two, since git joins no lines that touch.', goal: 'A goal', mode: 'autonomous' } }]));
 	assert.equal(added.code, 0, added.err);
 	await one.synced();
 	await two.synced();
@@ -39,37 +40,34 @@ async function marked() {
 	return { one, two };
 }
 
-test('changes of other parts of a marked Note on two machines join with the later time of the two', async () => {
-	const { one, two } = await marked();
-	const { mode } = await get(one);
-	await set(one, { title: 'Darker' });
-	const last = await set(two, { goal: 'Another goal' });
-	await one.synced();
-	await two.synced();
-	await one.synced();
-	const note = await get(one);
-	assert.deepEqual([note.title, note.goal, note.mode], ['Darker', 'Another goal', { ...mode, changed: last.mode!.changed }]);
-	assert.deepEqual(await get(two), note);
-});
-
-test('a mark that one machine takes away is gone, also when the other one changed the text', async () => {
+test('a change on one machine goes over with its time, and so does a mark that is taken away', async () => {
 	const { one, two } = await marked();
 	await set(one, { goal: 'Another goal' });
-	await set(two, { mode: null });
 	await one.synced();
 	await two.synced();
+	assert.deepEqual(await get(two), await get(one));
+	await set(two, { mode: null });
+	await two.synced();
 	await one.synced();
-	const note = await get(one);
-	assert.deepEqual([note.goal, note.mode], ['Another goal', undefined]);
-	assert.deepEqual(await get(two), note);
+	assert.equal((await get(one)).mode, undefined);
 });
 
-test('one part that both changed waits for a person, as on any other Note', async () => {
+test('changes of the text on both stop the sync at the mark, with the live file as it was, and the repair of a person finishes it', async () => {
 	const { one, two } = await marked();
-	await set(one, { goal: 'Of one' });
-	await set(two, { goal: 'Of two' });
+	await set(one, { title: 'Darker' });
+	await set(two, { goal: 'Another goal' });
 	await one.synced();
+	const before = two.read(PATH);
 	const { outcome, stop } = await two.sync();
-	assert.deepEqual([outcome, stop!.files.map(({ path }) => path)], ['stopped', [inProject(`notes/${ID}.json`)]]);
-	assert.equal((await get(two)).goal, 'Of two', 'the live file is as it was');
+	assert.deepEqual([outcome, stop!.files.map(({ path }) => path)], ['stopped', [PATH]]);
+	assert.equal(two.read(PATH), before);
+
+	const dir = mergeDir(two.home);
+	putFiles(dir, { [PATH]: { ...JSON.parse(before), title: 'Darker' } });
+	git(dir, 'add', PATH);
+	await two.synced({ finish: true });
+	await one.synced();
+	const note = await get(one);
+	assert.deepEqual([note.title, note.goal, note.mode?.is], ['Darker', 'Another goal', 'autonomous']);
+	assert.deepEqual(await get(two), note);
 });
