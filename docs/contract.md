@@ -151,6 +151,7 @@ kalfa's files change under a lock, and with a commit each, so a screen never wri
 | Rules | `kalfa rules list --json` | `kalfa rules add`, `change`, `remove` |
 | Memory | `kalfa memory recent --json`, `kalfa memory list --json` | `kalfa memory add`, `undo`, and `move`, the user's answer when an origin changed |
 | Modules | `kalfa setup modules --json` | `kalfa setup enable`, `disable` |
+| Builds | `kalfa setup update state --json` | `kalfa setup update`, `try`, `back`, `follow` |
 
 A Note and the Task that it became are one piece of work: `kalfa planner task start --note <id>` makes the Task and names it in the `task` of the Note in one step.
 So show such a pair once, by its Task while that is open.
@@ -160,6 +161,42 @@ So it ends with a guided Task that the user closes, which is one closed outside 
 `kalfa setup doctor --json` names under `watch` what to watch for a change: the settings, the Memory home, and which session has which Task.
 One of them may not be there yet.
 A field can be added at any time, so read what you know and leave the rest.
+
+## Builds
+
+A machine that follows `dev` runs the newest `develop` of kalfa, and one that follows `release`, the default, makes no builds ([ADR 0009](adr/0009-dev-builds.md)).
+`kalfa setup update --json` brings the newest one.
+It asks GitHub for at most ten seconds and answers in about two when nothing is new; a build with its trial takes one to three minutes, and never more than ten.
+`try <branch>`, `back`, `follow <dev|release>` and `state` answer with the same document, and `state` only reads files of this machine.
+The exit code is 0 whenever the document is printed; a wrong command line has none and exits 2.
+
+```json
+{ "schema": 2, "follows": "dev", "state": "held",
+  "live": { "kind": "dev", "version": "0.4.0", "commit": "<40 digits>", "since": "2026-12-30T21:00:00.000Z", "program": "/home/me/.local/share/kalfa/app/dev-<12 digits>/dist/kalfa",
+    "installed": [{ "name": "claude", "changes": ["skills: link …"] }] },
+  "before": { "kind": "release", "version": "0.4.0", "since": "2026-12-29T09:00:00.000Z", "program": "/home/me/.local/share/kalfa/app/0.4.0/dist/kalfa" },
+  "newest": "<40 digits>", "looked": "2026-12-30T22:00:00.000Z",
+  "fell": { "commit": "<40 digits>", "at": "2026-12-30T21:30:00.000Z", "step": "memory", "reason": "…" } }
+```
+
+| `state` | The live build |
+|---|---|
+| `newest` | is the newest `develop`, or differs from it in pages alone |
+| `held` | is an older one, because the newest fell or was taken back; `fell` says which and why |
+| `trying` | is a try, which ends when its branch is in `develop`, or with `back` |
+| `waiting` | is as it was: nobody has looked yet, or the last run did not come to its end (`reason`); the next one goes on |
+| `offline` | is as it was: GitHub or the npm registry did not answer (`reason`) |
+| `blocked` | is as it was, and a person has to act: `block` has the `kind` (`not-installed`, `program`, `settings`, `other`), the `reason`, a `way-out` and `since`, which stays the same while the same thing blocks |
+
+- `live.since` is the time of the switch, so with `live.program` it says whether another build runs than before. After a switch read everything of kalfa again.
+- `live.installed` has what `kalfa setup install` changed in each harness at that switch, which nobody was asked about.
+- `fell.step` is `build`, `empty-home`, `memory` or `install`, and `back` when a person took the commit back. It stays until another build goes live, so tell a fall once, by its `at`.
+- `busy` stands there while any process builds or tries a kalfa.
+- `refused` has a `reason` and a `message` when `try` or `back` did not do what was asked: `follows-release`, `no-branch`, `in-develop`, `no-before` or `busy`.
+- When the live kalfa answers nothing, `<before.program> setup update back` brings the version before.
+- End the command with its whole process group, as you would npm. At no moment does half a build go live.
+
+A new `kind`, `step` or `reason` can come at any time, and a new `state` raises `schema`.
 
 ## Import
 
