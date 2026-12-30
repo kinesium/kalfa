@@ -8,14 +8,13 @@ import { dispatch } from '../../src/core/dispatcher.ts';
 import type { CoreEvent, HandlerResult } from '../../src/core/events.ts';
 import { memoryHome } from '../../src/core/memory/homes.ts';
 import { readRecord } from '../../src/core/task-store.ts';
-import { leaveResult, promptOfResult, resultsDir, waitingResults } from '../../src/core/waiting-results.ts';
+import { leaveResult, resultsDir, waitingResults } from '../../src/core/waiting-results.ts';
 import { registry } from '../../test/fakes.ts';
 import { gitRepo } from '../../test/helpers.ts';
 import { end, fakeHost, handlerContext, inSession, machine, named, orchestrator, ownArgs, ownClose, ownMachine, promptsOf, request, worker } from '../../test/request-fixtures.ts';
 import { sessionStartHandler, taskCloseHandler } from './handlers.ts';
 import { giveResults, leaveFor, promptHandler, RESULTS_LEAD } from './results.ts';
 import { readThread } from './threads.ts';
-import { resultPrompt } from './worker.ts';
 import { putRecord } from '../../test/task-fixtures.ts';
 
 interface PromptOptions {
@@ -53,70 +52,76 @@ const typedInto = (calls: readonly string[][], id: string) => calls.filter((c) =
 
 const NOTHING = { context: '', notice: '', block: [], stop: [] };
 
-test("a worker's result is typed into the free session that started it, after it is kept, and that prompt brings it once", async () => {
+const NEXT_PROMPT = 'its next prompt brings it';
+
+/** The prompt that a kalfa from before 2026-12-30 had the host type for the result `id`. */
+const queuedPrompt = (kind: string, id: string, said: string) => `kalfa ${kind} result ${id}: ${said}. Start the next step only where the user already approved it; otherwise ask. Then end the turn: the user did not start it, and waits while it runs.`;
+
+test("a worker's result starts no turn in the session that started it: the host is told once that it waits, after it is kept, and the next prompt brings it once", async () => {
 	for (const [doneWhen, verdict] of [['holds — merged as abc123', 'holds'], ['not met — the tests fail', 'not met']] as const) {
 		const setup = ownMachine();
 		const { closeIn, worker: own } = await ownClose(setup, setup.main, doneWhen);
-		const { prompt } = setup.host;
-		setup.host.prompt = (...args) => {
-			assert.equal(waitingResults(setup.base).length, 1, 'a free session takes the prompt at once, so the result is kept first');
-			prompt(...args);
+		const { resultWaits } = setup.host;
+		setup.host.resultWaits = (...args) => {
+			assert.equal(waitingResults(setup.base).length, 1, 'the result is kept first');
+			resultWaits(...args);
 		};
-		assert.match((await closeIn(own))?.context ?? '', /^the result of Task feat-own waits for session i1: booster types it there as a prompt of its own once that session is free$/m);
-		const [typed, ...more] = typedInto(setup.calls, 'i1');
-		assert.deepEqual(more, []);
+		assert.match((await closeIn(own))?.context ?? '', /^the result of Task feat-own waits for session i1: its next prompt brings it$/m);
+		assert.deepEqual(promptsOf(setup.calls), [], 'nothing is typed');
+		assert.deepEqual(setup.told, [['infra', 'i1', `Task feat-own closed, Done when ${verdict}: Make my change`]]);
+		const [kept] = waitingResults(setup.base);
+		assert.deepEqual([kept!.agent, kept!.session?.id], setup.told[0]!.slice(0, 2), 'under the same Agent and session');
+
+		const first = await promptIn(setup.infra, setup.main, setup.host);
 		assert.equal(
-			typed,
-			`kalfa worker result ${waitingResults(setup.base)[0]!.id}: Task feat-own closed, Done when ${verdict}: Make my change. Read its record (kalfa planner task show --brief --task feat-own, in ${setup.repo.main}), check its proof once with a read-only command and tell the user in a few lines. Start the next step only where the user already approved it; otherwise ask. Then end the turn: the user did not start it, and waits while it runs.`,
+			first.context,
+			[RESULTS_LEAD, '- Task feat-own closed by its worker: Make my change', `  Done when: ${doneWhen}`, `  Its record: kalfa planner task show --brief --task feat-own, in ${setup.repo.main}`].join('\n'),
+			'the record is named in the main checkout, since the worktree can be gone',
 		);
-		assert.ok(isAgentPrompt(typed!), 'the idle guard lets it pass');
-		assert.deepEqual(setup.told, [], 'what the host types needs no notice');
-
-		assert.deepEqual(await promptIn(setup.infra, setup.main, setup.host, { prompt: typed, delivered: false }), NOTHING);
-		assert.equal(waitingResults(setup.base).length, 1, 'the hook ended before the harness had its output');
-		assert.deepEqual(await promptIn(setup.infra, setup.main, setup.host, { prompt: typed }), NOTHING, 'the prompt says it all, so it passes with nothing beside it');
+		assert.equal(first.notice, 'kalfa: requests: 1 result given with this prompt');
 		assert.deepEqual(waitingResults(setup.base), []);
-		assert.deepEqual(await promptIn(setup.infra, setup.main, setup.host), NOTHING, "the user's next prompt does not bring it again");
+		assert.deepEqual(await promptIn(setup.infra, setup.main, setup.host), NOTHING, 'it comes once');
+		assert.equal(setup.told.length, 1, 'the prompt that brings it tells nothing');
 	}
+	for (const said of [/Act on the prompt first\./, /check its proof once at most/, /tell the user of each in a few lines/, /Start a next step only where it has the user's yes already; otherwise ask\./]) assert.match(RESULTS_LEAD, said);
 });
 
-test('a session in a turn, and one with unsent text, get the plain prompt that booster keeps, never one typed at once', async () => {
-	// booster answers the same command by the state of the session; kalfa does not ask for it.
-	for (const answer of ['', 'queued: the agent works\n', 'queued: unsent text stands in the input\n']) {
-		const setup = ownMachine();
-		const runs: string[][] = [];
-		const real = boosterAgentHost((args) => {
-			runs.push(args);
-			return args[0] === 'list' ? JSON.stringify(setup.sessions.map(({ id, dir, agent, role, shell }) => ({ id, dir, kind: shell ? 'shell' : 'claude', kalfaAgent: agent, kalfaRole: role }))) : answer;
-		});
-		const { closeIn, worker: own, id } = await ownClose(setup, setup.main, 'holds — merged');
-		Object.assign(setup.host, { ...real, folderOf: setup.host.folderOf });
-		assert.match((await closeIn(own))?.context ?? '', /^the result of Task feat-own waits for session i1: booster types it there/m);
-		const acts = runs.filter(([command]) => command !== 'list');
-		assert.deepEqual(acts.map((args) => args.slice(0, 2)), [['prompt', 'i1'], ['close', '-idle']], 'the result goes out before the close');
-		assert.equal(acts[0]!.length, 3, 'no flag: -now would type into the turn or beside the text');
-		assert.match(acts[0]![2]!, /^kalfa worker result [0-9a-f]{8}: Task feat-own closed, /);
-		assert.deepEqual(acts[1], ['close', '-idle', '-finished', 'feat-own', id, 'merged']);
-	}
-});
-
-test("a user's prompt that comes before the queued one brings the result as background, and the late prompt starts no turn", async () => {
+test('booster gets the result and then the close, and no prompt', async () => {
 	const setup = ownMachine();
-	const { closeIn, worker: own } = await ownClose(setup, setup.main, 'holds — merged as abc123');
+	const runs: string[][] = [];
+	const real = boosterAgentHost((args) => {
+		runs.push(args);
+		return args[0] === 'list' ? JSON.stringify(setup.sessions.map(({ id, dir, agent, role, shell }) => ({ id, dir, kind: shell ? 'shell' : 'claude', kalfaAgent: agent, kalfaRole: role }))) : '';
+	});
+	const { closeIn, worker: own, id } = await ownClose(setup, setup.main, 'holds — merged');
+	Object.assign(setup.host, { ...real, folderOf: setup.host.folderOf });
 	await closeIn(own);
-	const [typed] = typedInto(setup.calls, 'i1');
-	const first = await promptIn(setup.infra, setup.main, setup.host);
-	assert.equal(
-		first.context,
-		[RESULTS_LEAD, '- Task feat-own closed by its worker: Make my change', '  Done when: holds — merged as abc123', `  Its record: kalfa planner task show --brief --task feat-own, in ${setup.repo.main}`].join('\n'),
-		'the record is named in the main checkout, since the worktree can be gone',
-	);
-	assert.equal(first.notice, 'kalfa: requests: 1 result given with this prompt');
-	assert.match(RESULTS_LEAD, /Act on the prompt first\. Then read the record of each closed Task, check its proof once at most .* and tell the user of each/);
-	const late = { ...NOTHING, stop: ['kalfa: Task feat-own closed: a prompt before this one brought the result already, so this one starts no second turn.'] };
-	assert.deepEqual(await promptIn(setup.infra, setup.main, setup.host, { prompt: typed }), late, 'stopped, not blocked: a blocked text comes back into the input and holds the prompts that wait');
-	assert.deepEqual(await promptIn(setup.infra, setup.main, setup.host), NOTHING, 'the session goes on as usual');
-	assert.deepEqual(await promptIn(setup.infra, setup.main, setup.host, { prompt: 'kalfa worker result: Task x closed (Done when holds): y.' }), NOTHING, 'one that names no result, as an orchestrator gets it and an older kalfa typed it, is never late');
+	assert.deepEqual(runs.filter(([command]) => command !== 'list'), [
+		['result', '-agent', 'infra', '-session', 'i1', 'Task feat-own closed, Done when holds: Make my change'],
+		['close', '-idle', '-finished', 'feat-own', id, 'merged'],
+	]);
+});
+
+test('a prompt that an older kalfa queued brings its result once, and a late one starts no turn', async () => {
+	for (const [kind, what] of [['worker', 'Task feat-own closed'], ['orchestrator', 'Task both-tools closed'], ['request', 'Request a-field to Agent tools is done']] as const) {
+		const { base, infra } = machine();
+		const { host } = fakeHost([{ id: 'i1', dir: infra, agent: 'infra', role: 'main' }]);
+		const main = mainOf(base, 'i1');
+		const typed = queuedPrompt(kind, leave(base, 'i1', what), `${what}, and so on`);
+		assert.ok(isAgentPrompt(typed), 'the idle guard lets it pass');
+		assert.deepEqual(await promptIn(infra, main, host, { prompt: typed, delivered: false }), NOTHING);
+		assert.equal(waitingResults(base).length, 1, 'the hook ended before the harness had its output');
+		assert.deepEqual(await promptIn(infra, main, host, { prompt: typed }), NOTHING, 'the prompt says it all, so it passes with nothing beside it');
+		assert.deepEqual(waitingResults(base), []);
+		assert.deepEqual(await promptIn(infra, main, host), NOTHING, "the user's next prompt does not bring it again");
+
+		const late = queuedPrompt(kind, leave(base, 'i1', what), `${what}, and so on`);
+		assert.match((await promptIn(infra, main, host)).context, new RegExp(`^- ${what}$`, 'm'));
+		assert.deepEqual(await promptIn(infra, main, host, { prompt: late }), { ...NOTHING, stop: [`kalfa: ${what}: a prompt before this one brought the result already, so this one starts no second turn.`] }, 'stopped, not blocked: a blocked text comes back into the input and holds the prompts that wait');
+		assert.deepEqual(await promptIn(infra, main, host), NOTHING, 'the session goes on as usual');
+	}
+	const { base, infra } = machine();
+	assert.deepEqual(await promptIn(infra, mainOf(base, 'i1'), undefined, { prompt: 'kalfa worker result: Task x closed (Done when holds): y.' }), NOTHING, 'one that names no result, as an orchestrator gets it, is never late');
 });
 
 test('a late prompt leaves the other results, and a held one leaves its own', async () => {
@@ -124,30 +129,13 @@ test('a late prompt leaves the other results, and a held one leaves its own', as
 	const { host } = fakeHost([{ id: 'i1', dir: infra, agent: 'infra', role: 'main' }]);
 	const main = mainOf(base, 'i1');
 	const id = leave(base, 'i1', 'Task feat-own closed');
-	assert.equal((await promptIn(infra, main, host, { prompt: promptOfResult('worker', 'deadbeef', 'Task feat-late closed, and so on') })).stop.length, 1);
-	const typed = promptOfResult('worker', id, 'Task feat-own closed, and so on');
+	assert.equal((await promptIn(infra, main, host, { prompt: queuedPrompt('worker', 'deadbeef', 'Task feat-late closed, and so on') })).stop.length, 1);
+	const typed = queuedPrompt('worker', id, 'Task feat-own closed, and so on');
 	assert.deepEqual((await promptIn(infra, main, host, { prompt: typed, core: { block: 'held' } })).block, ['held']);
 	assert.deepEqual(waitingResults(base).map((r) => r.id), [id]);
 });
 
-test('a result that no prompt brings waits, and its close tells the host once, after it is kept, under the same Agent and session', async () => {
-	for (const [doneWhen, verdict] of [['holds — merged as abc123', 'holds'], ['not met — the tests fail', 'not met']] as const) {
-		const setup = ownMachine();
-		const { closeIn, worker: own } = await ownClose(setup, setup.main, doneWhen);
-		const { resultWaits } = setup.host;
-		setup.host.prompt = boosterAgentHost(() => { throw Object.assign(new Error('Command failed'), { status: 1, stderr: '2026/12/13 11:49:39 32 prompts wait in the session already\n' }); }).prompt;
-		setup.host.resultWaits = (...args) => {
-			assert.equal(waitingResults(setup.base).length, 1, 'the result is kept first');
-			resultWaits(...args);
-		};
-		assert.match((await closeIn(own))?.context ?? '', /^the result of Task feat-own waits for session i1: its next prompt brings it \(booster prompt: 32 prompts wait in the session already\)$/m);
-		assert.deepEqual(setup.told, [['infra', 'i1', `Task feat-own closed, Done when ${verdict}: Make my change`]]);
-		const [kept] = waitingResults(setup.base);
-		assert.deepEqual([kept!.agent, kept!.session?.id], setup.told[0]!.slice(0, 2));
-		await promptIn(setup.infra, setup.main, setup.host);
-		assert.equal(setup.told.length, 1, 'the prompt that brings it tells nothing');
-	}
-
+test('a result for a session that has ended is told under its id, and the host finds the main session', async () => {
 	// A session that has ended, or that another host runs: the host finds the Agent's main session itself.
 	const ended = ownMachine();
 	const { closeIn, worker: own } = await ownClose(ended, inSession(ended.base, 'i2'), 'holds — merged');
@@ -156,26 +144,25 @@ test('a result that no prompt brings waits, and its close tells the host once, a
 	await closeIn(own);
 	assert.deepEqual(promptsOf(ended.calls), [], 'no session lives to get a prompt, and none is started for it');
 	assert.deepEqual(ended.told.map((t) => t.slice(0, 2)), [['infra', 'i2']]);
-	leaveFor({ kind: 'worker', asked: { host: 'herdr', id: 'p1' }, agent: 'infra', text: 'Task x closed', line: 'Task x closed', turn: 'Read it.' }, {}, ended.host, ended.base);
+	leaveFor({ asked: { host: 'herdr', id: 'p1' }, agent: 'infra', text: 'Task x closed', line: 'Task x closed' }, {}, ended.host, ended.base);
 	assert.deepEqual(ended.told.at(-1), ['infra', undefined, 'Task x closed']);
 });
 
-test('a host that takes neither the prompt nor the notice fails no close and loses no result, and the close says so', async () => {
+test('a host that takes no notice fails no close and loses no result, and the close says so', async () => {
 	const fails = (status: number, stderr: string) => Object.assign(new Error(`Command failed: booster …\n${stderr}`), { status, stderr });
-	const cases: [Error, (command: string) => string][] = [
-		[fails(2, 'booster: unknown command "x"\n\nUsage: booster [command] [arguments]\n'), (command) => `booster does not know the command '${command}'`],
-		[fails(1, '2026/12/13 11:49:39 no booster core is running (no listener on /run/booster.sock)\n'), (command) => `booster ${command}: no booster core is running (no listener on /run/booster.sock)`],
-		[fails(1, '2026/12/13 11:49:39 invalid result: it has no text\n'), (command) => `booster ${command}: invalid result: it has no text`],
-		[Object.assign(new Error('spawnSync booster ENOENT'), { code: 'ENOENT' }), (command) => `booster ${command}: spawnSync booster ENOENT`],
+	const cases: [Error, string][] = [
+		[fails(2, 'booster: unknown command "x"\n\nUsage: booster [command] [arguments]\n'), "booster does not know the command 'result'"],
+		[fails(1, '2026/12/13 11:49:39 no booster core is running (no listener on /run/booster.sock)\n'), 'booster result: no booster core is running (no listener on /run/booster.sock)'],
+		[fails(1, '2026/12/13 11:49:39 invalid result: it has no text\n'), 'booster result: invalid result: it has no text'],
+		[Object.assign(new Error('spawnSync booster ENOENT'), { code: 'ENOENT' }), 'booster result: spawnSync booster ENOENT'],
 	];
 	for (const [error, why] of cases) {
 		const setup = ownMachine();
 		const { closeIn, worker: own, id } = await ownClose(setup, setup.main, 'holds — merged');
-		const { prompt, resultWaits } = boosterAgentHost(() => { throw error; });
-		Object.assign(setup.host, { prompt, resultWaits });
+		setup.host.resultWaits = boosterAgentHost(() => { throw error; }).resultWaits;
 		assert.equal(
 			(await closeIn(own))?.context,
-			`the result of Task feat-own waits for session i1: its next prompt brings it (${why('prompt')}); the user gets no notice of it (${why('result')})\nThis worker session closes once your turn has ended: do the Cleanup of the Task in this turn, and start no new work.`,
+			`the result of Task feat-own waits for session i1: its next prompt brings it; the user gets no notice of it (${why})\nThis worker session closes once your turn has ended: do the Cleanup of the Task in this turn, and start no new work.`,
 		);
 		assert.deepEqual(setup.calls, [['finish', id, 'feat-own', 'merged']], 'the worker is done all the same');
 		assert.match((await promptIn(setup.infra, setup.main, setup.host)).context, /^- Task feat-own closed/m);
@@ -261,19 +248,9 @@ test('two workers that close at the same moment leave two results, and the first
 		closes.push(() => taskCloseHandler(() => setup.host)({ harness: 'fake', name: 'task.close', task, record: record.path, cwd } as never, handlerContext(cwd, env)));
 	}
 	await Promise.all(closes.map((close) => close()));
-	// The first of the two queued prompts brings the other result too, so the second one starts no turn.
-	const [one, two] = typedInto(setup.calls, 'i1').sort();
-	const { context, stop } = await promptIn(setup.infra, setup.main, setup.host, { prompt: one });
-	const [its, other] = one!.includes('feat-one') ? ['feat-one', 'feat-two'] : ['feat-two', 'feat-one'];
-	assert.deepEqual(stop, []);
-	assert.match(context, new RegExp(`^- Task ${other} closed`, 'm'));
-	assert.doesNotMatch(context, new RegExp(`Task ${its} `), 'the prompt itself says it');
-	assert.deepEqual(waitingResults(setup.base), []);
-	assert.match((await promptIn(setup.infra, setup.main, setup.host, { prompt: two })).stop.join(), new RegExp(`^kalfa: Task ${other} closed: a prompt before this one brought the result already`));
-
-	for (const close of closes) await close();
 	const both = await promptIn(setup.infra, setup.main, setup.host);
-	assert.match(both.context, /^- Task feat-one closed[\s\S]*^- Task feat-two closed/m, "the user's prompt brings both");
+	for (const task of ['feat-one', 'feat-two']) assert.match(both.context, new RegExp(`^- Task ${task} closed`, 'm'));
+	assert.deepEqual([waitingResults(setup.base), promptsOf(setup.calls).filter((text) => !text.startsWith('kalfa worker: '))], [[], []]);
 
 	// Also in the same millisecond, for the same session.
 	leave(setup.base, 'i1', 'one', 5);
@@ -315,7 +292,7 @@ test('when the session that started the work has ended, the result is for the Ag
 	const noRole = inSession(setup.base, 'i2');
 	const { closeIn, worker: own } = await ownClose(setup, noRole, 'holds — merged');
 	// The session ends after the result was left for it.
-	assert.match((await closeIn(own))?.context ?? '', /^the result of Task feat-own waits for session i2: booster types it there as a prompt of its own once that session is free$/m);
+	assert.match((await closeIn(own))?.context ?? '', /^the result of Task feat-own waits for session i2: its next prompt brings it$/m);
 	assert.equal((await promptIn(setup.infra, setup.main, setup.host)).context, '', 'the main session leaves it while the other one lives');
 	end(setup.sessions, 'i2');
 	assert.equal((await promptIn(setup.infra, setup.main, undefined)).context, '', 'and while the host cannot say');
@@ -326,16 +303,12 @@ test('when the session that started the work has ended, the result is for the Ag
 	assert.match((await promptIn(setup.infra, setup.main, setup.host)).context, /^- Task feat-own closed/m);
 
 	// The session ended before the close, with a main session there, and with none.
-	assert.match((await closeIn(own))?.context ?? '', /waits for session i1, the main session of Agent infra \(no agent lives in session i2\): booster types it there as a prompt of its own once that session is free/);
-	const [typed] = typedInto(setup.calls, 'i1');
-	assert.deepEqual(await promptIn(setup.infra, setup.main, down, { prompt: typed, delivered: false }), NOTHING, 'its own prompt brings it, also while the host cannot say who lives');
-	assert.deepEqual(setup.told, [], 'each had a live session to go to');
+	assert.match((await closeIn(own))?.context ?? '', /waits for session i1, the main session of Agent infra \(no agent lives in session i2\): its next prompt brings it$/m);
 	end(setup.sessions, 'i1');
 	assert.match((await closeIn(own))?.context ?? '', /waits for the next main session of Agent infra, since none lives now \(no agent lives in session i2\): its first prompt brings it\n.*closes once your turn has ended/);
 	setup.sessions.push({ id: 'i9', dir: setup.infra, agent: 'infra', role: 'main' });
 	assert.equal((await promptIn(setup.infra, mainOf(setup.base, 'i9'), setup.host)).context.match(/^- Task feat-own closed/gm)?.length, 2);
-	assert.equal(promptsOf(setup.calls).length, 2, 'one for each close with a live session');
-	assert.equal(setup.told.length, 1, 'and a notice for the one with none');
+	assert.deepEqual([promptsOf(setup.calls), setup.told.map((told) => told.slice(0, 2))], [[], Array(3).fill(['infra', 'i2'])], 'a notice for each close, and no prompt');
 });
 
 test("a result for a shell goes to the Agent's main session; a host that cannot say who lives is no failure of the close", async () => {
@@ -356,37 +329,35 @@ test("a result for a shell goes to the Agent's main session; a host that cannot 
 	assert.match((await promptIn(down.infra, down.main, down.host)).context, /Done when: not met — the core is down/);
 });
 
-test('a starting session the user does not talk to gets the result as a prompt', async () => {
+test('the result for a session with no role waits also in a folder that no Agent owns, where the host named the Agent', async () => {
 	const setup = ownMachine();
-	// The host named an Agent for a session in a folder no Agent owns, with no role.
 	const free = gitRepo({ 'kalfa.yaml': 'schema: 1\nmodules: []\n' });
 	setup.sessions.push({ id: 'f1', dir: free, agent: 'infra' });
 	const env = { ...inSession(setup.base, 'f1'), KALFA_AGENT: 'infra' };
 	const started = await worker(free, env, ownArgs(), setup.host);
-	assert.match(started.out, /^Its Task close tells this session the result, as a later prompt: do not wait in this turn\.$/m);
+	assert.match(started.out, /^Its result waits here until the user's next prompt brings it: do not wait in this turn\.$/m);
 	const record = readRecord(setup.repo.main, 'feat-own', setup.base)!;
-	const closed = { ...record, header: { ...record.header, status: 'closed' as const, closed: '2026-12-13' }, close: new Map([['Done when', 'holds — merged']]) };
-	putRecord(setup.worktree, closed, setup.base);
+	putRecord(setup.worktree, { ...record, header: { ...record.header, status: 'closed', closed: '2026-12-13' }, close: new Map([['Done when', 'holds — merged']]) }, setup.base);
 	setup.calls.length = 0;
 	const own = { ...inSession(setup.base, setup.sessions.at(-1)!.id), KALFA_AGENT: 'infra', KALFA_AGENT_ROLE: 'worker' };
 	const result = await taskCloseHandler(() => setup.host)({ harness: 'fake', name: 'task.close', task: 'feat-own', record: record.path, cwd: setup.worktree } as never, handlerContext(setup.worktree, own));
-	assert.match(result?.context ?? '', /^told session f1, which started this work, of the result$/m);
-	assert.deepEqual(setup.calls[0], ['prompt', 'f1', resultPrompt(closed, setup.worktree)]);
-	const longGoal = { ...closed, header: { ...closed.header, goal: 'a page long '.repeat(400) } };
-	assert.ok(resultPrompt(longGoal, '/r').length < 600, 'the prompt names the goal, the record holds it');
-	assert.ok(promptsOf(setup.calls).every(isAgentPrompt));
-	assert.deepEqual(waitingResults(setup.base), []);
-	assert.deepEqual(setup.told, [], 'what is typed needs no notice');
+	assert.match(result?.context ?? '', /^the result of Task feat-own waits for session f1: its next prompt brings it$/m);
+	assert.deepEqual([promptsOf(setup.calls), setup.told.map((told) => told.slice(0, 2))], [[], [['infra', 'f1']]]);
+	assert.match((await promptIn(free, env, setup.host)).context, /^- Task feat-own closed/m);
+
+	const nobody = inSession(setup.base, 'f2');
+	assert.match((await worker(free, nobody, ownArgs('feat/two'), setup.host)).error ?? '', /this session has no Agent/, 'with no Agent it starts no work');
+	assert.match((await request(free, nobody, ['new', '--to', 'tools', '--summary', 'A field'], 'x', setup.host)).error ?? '', /this session has no Agent/, 'and sends no request');
 });
 
-test('the user talks to a main session and to one with no role where an Agent owns the folder, to a conversation, and to no other', () => {
+test('the user talks to a main session and to one of an Agent with no role, to a conversation, and to no other', () => {
 	const { base, infra } = machine();
 	const free = gitRepo({});
 	const cases: [Parameters<typeof isOperatorHostSession>[0], boolean][] = [
 		[{ id: 'a', dir: infra, agent: 'infra', role: 'main' }, true],
 		[{ id: 'b', dir: infra }, true],
 		[{ id: 'c', dir: free, agent: 'infra', role: 'main' }, true],
-		[{ id: 'd', dir: free, agent: 'infra' }, false],
+		[{ id: 'd', dir: free, agent: 'infra' }, true],
 		[{ id: 'e', dir: free }, false],
 		[{ id: 'f', dir: infra, agent: 'infra', role: 'request' }, false],
 		[{ id: 'k', dir: free, role: 'conversation' }, true],
@@ -434,11 +405,6 @@ test("a long goal is cut in a result, so one worker's page of a goal does not fi
 	const record = readRecord(setup.repo.main, 'feat-own', setup.base)!;
 	putRecord(setup.worktree, { ...record, header: { ...record.header, status: 'closed', closed: '2026-12-13' }, close: new Map([['Done when', `holds — ${'proof '.repeat(300)}`]]) }, setup.base);
 	const own = { ...inSession(setup.base, 'new3'), KALFA_AGENT: 'infra', KALFA_AGENT_ROLE: 'worker' };
-	let typed = '';
-	setup.host.prompt = (_, text) => {
-		typed = text;
-		throw new Error('refused');
-	};
 	await taskCloseHandler(() => setup.host)({ harness: 'fake', name: 'task.close', task: 'feat-own', record: record.path, cwd: setup.worktree } as never, handlerContext(setup.worktree, own));
 	const [result] = waitingResults(setup.base);
 	assert.ok(result!.text.length < 1000, `${result!.text.length} characters`);
@@ -446,20 +412,13 @@ test("a long goal is cut in a result, so one worker's page of a goal does not fi
 	const line = setup.told[0]![2]!;
 	assert.match(line, /^Task feat-own closed, Done when holds: Make a very long goal .*…$/);
 	assert.ok(line.length < 300, `${line.length} characters: booster cuts at 300`);
-	assert.ok(typed.includes(line) && typed.length < 900 && !typed.includes('\n'), `${typed.length} characters typed`);
 });
 
-const GOES_ON = 'Start the next step only where the user already approved it; otherwise ask. Then end the turn: the user did not start it, and waits while it runs.';
-const TYPES_IT = 'booster types it there as a prompt of its own once that session is free';
 
 interface Ending {
-	/** What the prompt says after the result's id. */
-	says: string;
-	/** What ended, as the stop of a late prompt names it. */
-	what: string;
-	/** The notice of one that waits. */
+	/** The host's notice of it. */
 	line: string;
-	/** What a user's prompt brings. */
+	/** What the user's prompt brings. */
 	background: string[];
 	/** Starts the work from the session with `starter` and returns what ends it, by default in the session that ends such work; that returns what it says of the result. */
 	begin(setup: ReturnType<typeof ownMachine>, starter: NodeJS.ProcessEnv): Promise<(by?: NodeJS.ProcessEnv) => Promise<string>>;
@@ -468,8 +427,6 @@ interface Ending {
 /** The two results besides a worker's, each of work that a session of Agent infra started. */
 const ENDINGS: Record<string, (setup: ReturnType<typeof ownMachine>) => Ending> = {
 	'the end of a request': () => ({
-		says: `Request a-field to Agent tools is done, its answer checked: A field. Its answer was checked already: read it (kalfa agents request show a-field) and tell the user the outcome in a few lines. ${GOES_ON}`,
-		what: 'Request a-field to Agent tools is done',
 		line: 'Request a-field to Agent tools is done, its answer checked: A field',
 		background: ['- Request a-field of this Agent to Agent tools is done, its answer checked: A field', '  The thread: kalfa agents request show a-field'],
 		async begin({ base, infra, tools, host }, starter) {
@@ -480,8 +437,6 @@ const ENDINGS: Record<string, (setup: ReturnType<typeof ownMachine>) => Ending> 
 		},
 	}),
 	"an orchestrator's result": ({ repo }) => ({
-		says: `Task both-tools closed, Done when holds: Change both tools. Read its record (kalfa planner task show --brief --task both-tools, in ${repo.main}), check its proof once with a read-only command and tell the user in a few lines. ${GOES_ON}`,
-		what: 'Task both-tools closed',
 		line: 'Task both-tools closed, Done when holds: Change both tools',
 		background: ['- Task both-tools closed by its orchestrator: Change both tools', '  Done when: holds — tested together', `  Its record: kalfa planner task show --brief --task both-tools, in ${repo.main}`],
 		async begin({ base, infra, host, sessions }, starter) {
@@ -496,7 +451,6 @@ const ENDINGS: Record<string, (setup: ReturnType<typeof ownMachine>) => Ending> 
 };
 
 for (const [name, endingOf] of Object.entries(ENDINGS)) {
-	const kind = name.includes('request') ? 'request' : 'orchestrator';
 	/** The work of `starter` (the main session i1 by default), up to its end. */
 	const begun = async (starterOf = (setup: ReturnType<typeof ownMachine>): NodeJS.ProcessEnv => setup.main) => {
 		const setup = ownMachine();
@@ -506,35 +460,17 @@ for (const [name, endingOf] of Object.entries(ENDINGS)) {
 		return { ...setup, ending, finish };
 	};
 
-	test(`${name} is typed into the live session that started the work, after it is kept, and that prompt brings it once`, async () => {
+	test(`${name} starts no turn in the live session that started the work: the host is told, and the next prompt brings it once`, async () => {
 		for (const [id, starterOf] of [['i1', undefined], ['i2', ({ base }: { base: NodeJS.ProcessEnv }) => inSession(base, 'i2')]] as const) {
 			const { base, infra, main, host, calls, told, ending, finish } = await begun(starterOf);
-			const { prompt } = host;
-			host.prompt = (...args) => {
-				assert.equal(waitingResults(base).length, 1, 'a free session takes the prompt at once, so the result is kept first');
-				prompt(...args);
-			};
-			assert.ok((await finish()).includes(` waits for session ${id}: ${TYPES_IT}`));
-			const typed = typedInto(calls, id);
-			assert.deepEqual(typed, [`kalfa ${kind} result ${waitingResults(base)[0]!.id}: ${ending.says}`]);
-			assert.ok(isAgentPrompt(typed[0]!), 'the idle guard lets it pass');
-			assert.deepEqual(told, [], 'what the host types needs no notice');
-
+			assert.ok((await finish()).includes(` waits for session ${id}: ${NEXT_PROMPT}`));
+			assert.deepEqual(typedInto(calls, id), []);
+			assert.deepEqual(told, [['infra', id, ending.line]]);
 			const env = id === 'i1' ? main : inSession(base, id);
-			assert.deepEqual(await promptIn(infra, env, host, { prompt: typed[0] }), NOTHING, 'the prompt says it all');
+			assert.equal((await promptIn(infra, env, host)).context, [RESULTS_LEAD, ...ending.background].join('\n'));
 			assert.deepEqual(waitingResults(base), []);
-			assert.deepEqual(await promptIn(infra, env, host), NOTHING, "the user's next prompt does not bring it again");
+			assert.deepEqual(await promptIn(infra, env, host), NOTHING);
 		}
-	});
-
-	test(`${name}: a user's prompt that comes first brings it as background, and the late prompt starts no turn`, async () => {
-		const { infra, main, host, calls, ending, finish } = await begun();
-		await finish();
-		assert.equal((await promptIn(infra, main, host)).context, [RESULTS_LEAD, ...ending.background].join('\n'));
-		const [typed] = typedInto(calls, 'i1');
-		const late = { ...NOTHING, stop: [`kalfa: ${ending.what}: a prompt before this one brought the result already, so this one starts no second turn.`] };
-		assert.deepEqual(await promptIn(infra, main, host, { prompt: typed }), late);
-		assert.deepEqual(await promptIn(infra, main, host), NOTHING);
 	});
 
 	test(`${name} with no live session waits for the Agent's next main session, and the host is told`, async () => {
@@ -546,14 +482,6 @@ for (const [name, endingOf] of Object.entries(ENDINGS)) {
 		sessions.push({ id: 'i9', dir: infra, agent: 'infra', role: 'main' });
 		assert.equal((await promptIn(infra, mainOf(base, 'i9'), host)).context, [RESULTS_LEAD, ...ending.background].join('\n'));
 		assert.deepEqual(waitingResults(base), []);
-	});
-
-	test(`${name} whose prompt booster refuses waits for the next prompt, and the host is told`, async () => {
-		const { infra, main, host, told, ending, finish } = await begun();
-		host.prompt = boosterAgentHost(() => { throw Object.assign(new Error('Command failed'), { status: 1, stderr: '2026/12/13 11:49:39 32 prompts wait in the session already\n' }); }).prompt;
-		assert.ok((await finish()).includes(' waits for session i1: its next prompt brings it (booster prompt: 32 prompts wait in the session already)'));
-		assert.deepEqual(told, [['infra', 'i1', ending.line]]);
-		assert.equal((await promptIn(infra, main, host)).context, [RESULTS_LEAD, ...ending.background].join('\n'));
 	});
 
 	test(`${name} is nothing to tell the session that ended the work itself, also when it stands in for the one that started it`, async () => {
@@ -572,7 +500,7 @@ test('a request of a main session goes on without it: a request session answers 
 		const { host, calls, sessions, told } = fakeHost([{ id: 'w1', dir: app, agent: role && 'work', role }], { 'github.com/o/infra': infra, 'github.com/o/app': app });
 		const asker: NodeJS.ProcessEnv = role ? { ...inSession(base, 'w1'), KALFA_AGENT: 'work', KALFA_AGENT_ROLE: role } : inSession(base, 'w1');
 		const asked = await request(app, asker, ['new', '--to', 'infra', '--summary', 'A database'], 'Please.', host);
-		assert.match(asked.out, /^Do not wait in this turn: a request session of Agent work answers its questions and checks the answer, and the end of the thread comes here as a later prompt\.$/m);
+		assert.match(asked.out, /^Do not wait in this turn: a request session of Agent work answers its questions and checks the answer, and the end of the thread waits here until the user's next prompt brings it\.$/m);
 		const receiver = { ...inSession(base, 'new1'), KALFA_AGENT: 'infra', KALFA_AGENT_ROLE: 'request' };
 		await request(infra, receiver, ['take', 'a-database'], '', host);
 		calls.length = 0;
@@ -589,8 +517,9 @@ test('a request of a main session goes on without it: a request session answers 
 		assert.deepEqual(told, []);
 
 		const done = await request(app, ownSide, ['done', 'a-database'], '', host);
-		assert.match(done.out, /^the end of 'a-database' waits for session w1: booster types it there as a prompt of its own once that session is free$/m);
-		assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['prompt', 'w1'], ['close', 'new2'], ['close', 'new1']]);
+		assert.match(done.out, /^the end of 'a-database' waits for session w1: its next prompt brings it$/m);
+		assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['close', 'new2'], ['close', 'new1']]);
+		assert.deepEqual(told, [['work', 'w1', 'Request a-database to Agent infra is done, its answer checked: A database']]);
 		assert.equal(
 			(await promptIn(app, asker, host)).context,
 			[RESULTS_LEAD, '- Request a-database of this Agent to Agent infra is done, its answer checked: A database', '  The thread: kalfa agents request show a-database'].join('\n'),
@@ -616,14 +545,12 @@ test("a drop comes to the Agent's main session when the asking one has ended, wi
 
 	calls.length = 0;
 	const dropped = await request(infra, inSession(base, 'new3'), ['drop', 'third', 'not ours'], '', host);
-	assert.match(dropped.out, /^the end of 'third' waits for session w2, the main session of Agent work \(no agent lives in session w1\): booster types it there as a prompt of its own once that session is free$/m);
-	const [typed] = typedInto(calls, 'w2');
-	assert.equal(typed, `kalfa request result ${waitingResults(base)[0]!.id}: Request third to Agent infra was dropped by Agent infra: Third. Read why (kalfa agents request show third) and tell the user the reason in a few lines. ${GOES_ON}`);
+	assert.match(dropped.out, /^the end of 'third' waits for session w2, the main session of Agent work \(no agent lives in session w1\): its next prompt brings it$/m);
+	assert.deepEqual(typedInto(calls, 'w2'), []);
 	assert.ok(!calls.some((c) => c[0] === 'start'), 'no session is started to read of a drop');
-	assert.deepEqual(told, []);
+	assert.deepEqual(told, [['work', 'w1', 'Request third to Agent infra was dropped by Agent infra: Third']]);
 	assert.match((await promptIn(app, main, host)).context, /^- Request third of this Agent to Agent infra was dropped by Agent infra: Third$/m);
 	assert.deepEqual(waitingResults(base), []);
-	assert.deepEqual((await promptIn(app, main, host, { prompt: typed })).stop, ['kalfa: Request third to Agent infra was dropped by Agent infra: a prompt before this one brought the result already, so this one starts no second turn.']);
 });
 
 test('a thread the main session took for the user goes on in a request session, also after a worker, and a drop tells the main session to stop its work', async () => {
@@ -649,11 +576,9 @@ test('a thread the main session took for the user goes on in a request session, 
 	assert.deepEqual(told, [], 'the request session was told, so the user has nothing to read yet');
 
 	const dropped = await request(app, asker, ['drop', 'by-hand', 'not needed'], '', host);
-	assert.match(dropped.out, /^the end of 'by-hand' waits for session i1: booster types it there as a prompt of its own once that session is free$/m);
-	assert.deepEqual(typedInto(calls, 'i1').map((text) => text.replace(/result \w+/, 'result <id>')), [
-		`kalfa request result <id>: Request by-hand from Agent work was dropped by Agent work, so its work stops: By hand. Stop its work, read why (kalfa agents request show by-hand) and tell the user the reason in a few lines. ${GOES_ON}`,
-	]);
-	assert.deepEqual(told, []);
+	assert.match(dropped.out, /^the end of 'by-hand' waits for session i1: its next prompt brings it$/m);
+	assert.deepEqual(typedInto(calls, 'i1'), []);
+	assert.deepEqual(told, [['infra', 'i1', 'Request by-hand from Agent work was dropped by Agent work, so its work stops: By hand']]);
 	assert.match((await promptIn(infra, main, host)).context, /^- Request by-hand from Agent work, which this session took, was dropped by Agent work, so its work stops: By hand$/m);
 });
 

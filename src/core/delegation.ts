@@ -10,14 +10,14 @@
 // Task's parts, and a worker starts none.
 // Which sessions the user talks to is a rule of its own here, the one
 // place that says it, for the session this runs in and for a live session of
-// the host: the agents Module types only one thing into them, the result of
-// work that ended, once the session is free (waiting-results.ts); no nudge goes
-// there. The user also talks with a worker, on its design or its plan, and
+// the host: the agents Module types nothing into them. The result of work that
+// ended waits there for the user's next prompt (waiting-results.ts), and no nudge
+// goes there. The user also talks with a worker, on its design or its plan, and
 // with an orchestrator. Results and nudges still go to these as plain prompts,
 // but the meter's idle guard (modules/meter) lets the user's words pass in
 // them as well. A conversation is a talk with the user too, but of no Agent:
-// it starts no workers, and what comes back on its requests is typed into it
-// (modules/agents/conversation.ts).
+// it starts no workers, and what comes back on its requests waits in the same
+// way (modules/agents/conversation.ts).
 import { agentHostOf, type HostAgentSession, type HostOf } from './agent-host.ts';
 import { type SessionAgent, sessionAgent, taskRoleOf } from './agents.ts';
 import { hostSessionOf } from './host-session.ts';
@@ -32,8 +32,8 @@ import { AGENT_ENV, CONVERSATION, isConversation, ROLE_ENV } from './session-env
 /** The Module that starts worker sessions. */
 const WORKER_MODULE = 'agents';
 
-/** The rule: the user talks to an Agent's main session, and to one with no role in its Agent's repository. */
-const isWithOperator = (agent: SessionAgent | undefined): boolean => agent?.role === 'main' || (!!agent && !agent.role && agent.by === 'owner');
+/** The rule: the user talks to an Agent's main session, and to one of an Agent with no role. */
+const isWithOperator = (agent: SessionAgent | undefined): boolean => !!agent && (!agent.role || agent.role === 'main');
 
 /** Whether the host of Agents runs the session this runs in. */
 function isHosted(env: NodeJS.ProcessEnv, hostOf: HostOf): boolean {
@@ -57,7 +57,13 @@ export function isOperatorHostSession(session: HostAgentSession, env: NodeJS.Pro
 	return isWithOperator(sessionAgent(placeOf(env, key).reads, given, key).agent);
 }
 
+/** Whether this session is the user's first interface to its Agent: the main session, or one with no role in the Agent's repository. */
+export function isFirstInterface(context: Pick<DispatchContext, 'project' | 'env'>, hostOf: HostOf = agentHostOf): boolean {
+	const { agent } = sessionContext(context.env, context.project);
+	return (agent?.role === 'main' || agent?.by === 'owner') && isOperatorSession(context, hostOf);
+}
+
 /** Whether this session gives its work to worker sessions instead of doing it. */
 export function delegatesWork(context: Pick<DispatchContext, 'project' | 'machine' | 'env'>, hostOf: HostOf = agentHostOf): boolean {
-	return isModuleOn(WORKER_MODULE, context) && isOperatorSession(context, hostOf);
+	return isModuleOn(WORKER_MODULE, context) && isFirstInterface(context, hostOf);
 }

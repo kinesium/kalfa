@@ -9,7 +9,7 @@ import type { Place } from '../../src/core/memory/homes.ts';
 import { oneLine } from '../../src/core/one-line.ts';
 import { CONVERSATION } from '../../src/core/session-env.ts';
 import { leaveResult, RESULT_MS } from '../../src/core/waiting-results.ts';
-import { type Left, sendLeft } from './results.ts';
+import { type Left, noticeFailure } from './results.ts';
 import { isFromConversation, type Message, type SessionRef, type Thread, type Verb } from './threads.ts';
 
 const SUMMARY_MAX = 200;
@@ -39,7 +39,7 @@ function leftOf(thread: Thread, { verb, by }: Message): Left {
 	const show = `kalfa agents request show ${thread.id}`;
 	const { how, next } = NEWS[verb]!(thread, by, show);
 	const line = `Request ${thread.id} to Agent ${thread.to} ${how}: ${oneLine(thread.summary, SUMMARY_MAX)}`;
-	return { kind: 'request', asked: thread.from.session, agent: CONVERSATION, line, turn: next, text: `${line}\n  ${next}` };
+	return { asked: thread.from.session, agent: CONVERSATION, line, text: `${line}\n  ${next}` };
 }
 
 const toldDir = (env: NodeJS.ProcessEnv): string => join(machineCacheDir(env), 'told');
@@ -64,14 +64,14 @@ function newsToTell(thread: Thread, env: NodeJS.ProcessEnv, now: number): { news
 
 export const waitsToBeTold = (thread: Thread, env: NodeJS.ProcessEnv, now = Date.now()): boolean => !!newsToTell(thread, env, now);
 
-function leaveOnce(thread: Thread, env: NodeJS.ProcessEnv, now: number): { left: Left; id: string; session: HostSession } | undefined {
+function leaveOnce(thread: Thread, env: NodeJS.ProcessEnv, now: number): { left: Left; session: HostSession } | undefined {
 	return withHomeLock(thread.home, () => {
 		const due = newsToTell(thread, env, now);
 		if (!due) return undefined;
 		const left = leftOf(thread, due.news);
-		const id = leaveResult(env, { agent: left.agent, session: due.session, text: left.text }, now);
+		leaveResult(env, { agent: left.agent, session: due.session, text: left.text }, now);
 		markTold(env, thread, due.news, now);
-		return { left, id, session: due.session };
+		return { left, session: due.session };
 	});
 }
 
@@ -83,10 +83,8 @@ export function tellConversation(thread: Thread, { host, env }: { host: AgentHos
 	try {
 		const kept = leaveOnce(thread, env, now);
 		if (!kept) return [];
-		const whom = `the conversation that asked, ${sessionWords(kept.session)}`;
-		const { sent, why, unnoticed } = sendLeft(kept.left, kept.id, kept.session.id, kept.session.host === host?.name ? host : undefined);
-		if (sent) return [`${whom}: ${host!.name} types it there as a prompt of its own once that session is free`];
-		return [`${whom}: its next prompt brings it${why ? ` (${why})` : ''}${unnoticed ? `; the user gets no notice of it (${unnoticed})` : ''}`];
+		const unnoticed = noticeFailure(kept.left, kept.session.host === host?.name ? host : undefined);
+		return [`the conversation that asked, ${sessionWords(kept.session)}: its next prompt brings it${unnoticed ? `; the user gets no notice of it (${unnoticed})` : ''}`];
 	} catch (error) {
 		if (!(error instanceof KalfaError)) throw error;
 		return [`the conversation that asked is not told yet: ${error.message}; the next kalfa agents request nudge tells it`];
@@ -94,7 +92,7 @@ export function tellConversation(thread: Thread, { host, env }: { host: AgentHos
 }
 
 export const CONVERSATION_LINE =
-	'This is a conversation: a talk with the user about one subject, of no Agent and no repository. It has no Task, no Section and no Plan; the talk and its request threads are the record. Start no workers, and change no repository or live system that an Agent owns (kalfa agents list); reading is free. Such work goes to its owner as a request, one for each Agent (kalfa agents request new --to <agent>), and only after the user said yes to it. Each question and each answer comes here as a prompt of its own ("kalfa request result <id>: …"): this conversation replies, checks the proof and says done itself; the request skill says how. What the user states to be kept goes into memory at once (kalfa memory add --layer personal).';
+	'This is a conversation: a talk with the user about one subject, of no Agent and no repository. It has no Task, no Section and no Plan; the talk and its request threads are the record. Start no workers, and change no repository or live system that an Agent owns (kalfa agents list); reading is free. Such work goes to its owner as a request, one for each Agent (kalfa agents request new --to <agent>), and only after the user said yes to it. Each question and each answer on it waits, and the user\'s next prompt brings it as background: act on that prompt first, then reply, or check the proof once at most and say done, since no other session does it; the request skill says how. What the user states to be kept goes into memory at once (kalfa memory add --layer personal).';
 
 const PLACES: Record<NonNullable<Place['kind']>, string> = {
 	shared: 'It counts as Shared: its memory and its requests go to every machine that syncs, so put nothing of a Local project into them, and open no files of one.',

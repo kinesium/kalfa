@@ -6,8 +6,8 @@
 // side), and when none of them lives it starts a new request session in the
 // Agent's store and writes it in the thread. A session the user talks to is
 // passed over, also when it asked or took the thread: the request session
-// goes on with its side, and only the end of the thread comes to it, as a prompt
-// of its own once it is free (since 2026-12-13, results.ts). So a request never
+// goes on with its side, and only the end of the thread is left for it, which the
+// user's next prompt brings (results.ts). So a request never
 // lands in a session that works on other work, the Agent's main session
 // included. A side that a session on another machine holds stays with it (ADR
 // 0004): nothing starts for it here, and the thread, which travels, tells it
@@ -213,14 +213,8 @@ export function recordDeliveries(thread: Thread, deliveries: readonly Delivery[]
 /** The most characters of a thread's summary in a result. */
 const SUMMARY_MAX = 200;
 
-/** What the turn that the end of a thread starts does first: the asking side has checked the answer before it marks the thread done, and only the session that took a dropped thread has work to stop. */
-function turnOf(thread: Thread, side: NudgeSide): string {
-	if (thread.status === 'done') return `Its answer was checked already: read it (${show(thread.id)}) and tell the user the outcome in a few lines.`;
-	return `${side === 'receiver' ? 'Stop its work, read why' : 'Read why'} (${show(thread.id)}) and tell the user the reason in a few lines.`;
-}
-
-/** How a thread that ended reads to a session on it (`text`, and `turn` in a prompt of its own), and to the user in the notice of it (`line`). */
-function endOf(thread: Thread, side: NudgeSide): { text: string; line: string; turn: string } {
+/** How a thread that ended reads to a session on it (`text`), and to the user in the notice of it (`line`). */
+function endOf(thread: Thread, side: NudgeSide): { text: string; line: string } {
 	const [what, other] = side === 'asker' ? [`of this Agent to Agent ${thread.to}`, `to Agent ${thread.to}`] : [`from ${askerWords(thread)}, which this session took,`, `from ${askerWords(thread)}`];
 	const by = thread.messages.at(-1)?.by;
 	const how = thread.status === 'done' ? 'is done, its answer checked' : `was dropped by ${by === 'operator' ? 'the user' : by === thread.from.agent ? askerWords(thread) : `Agent ${by}`}${side === 'receiver' ? ', so its work stops' : ''}`;
@@ -228,7 +222,6 @@ function endOf(thread: Thread, side: NudgeSide): { text: string; line: string; t
 	return {
 		text: [`Request ${thread.id} ${what} ${how}: ${summary}`, `  The thread: ${show(thread.id)}`].join('\n'),
 		line: `Request ${thread.id} ${other} ${how}: ${summary}`,
-		turn: turnOf(thread, side),
 	};
 }
 
@@ -243,7 +236,7 @@ function leaveEnd(thread: Thread, side: NudgeSide, actor: SessionRef | undefined
 	// Only the session that took the thread has work to stop; its Agent's main session has none.
 	if (side === 'receiver' && (!session || session.id !== asked?.id)) return undefined;
 	if (isActor(receiver, actor, host, env) || (session && takesPrompts(session, env))) return undefined;
-	return `the end of '${thread.id}' waits for ${leaveFor({ kind: 'request', asked, agent, ...endOf(thread, side) }, receiver, host, env)}`;
+	return `the end of '${thread.id}' waits for ${leaveFor({ asked, agent, ...endOf(thread, side) }, receiver, host, env)}`;
 }
 
 /**

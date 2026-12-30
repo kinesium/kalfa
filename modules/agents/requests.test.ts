@@ -609,11 +609,10 @@ test("a worker's close in a done thread is noted there, brings the result to the
 		const before = sessions.length;
 		const reported = await closeIn(worker);
 		assert.equal(reported?.notice, undefined);
-		const whom = lives ? 'session i1, the main session of Agent infra: booster types it there as a prompt of its own once that session is free' : 'the next main session of Agent infra, since none lives now: its first prompt brings it';
+		const whom = lives ? 'session i1, the main session of Agent infra: its next prompt brings it' : 'the next main session of Agent infra, since none lives now: its first prompt brings it';
 		assert.equal(reported?.context, `Task feat-bigger's close is noted in request thread ${id}.\nthe result of Task feat-bigger waits for ${whom}\n${CLOSES}`);
-		assert.deepEqual(calls.map((c) => c.slice(0, 2)), [...(lives ? [['prompt', 'i1']] : []), ['finish', 'new2']], "neither the thread's request session, which closes, nor a new one gets it");
-		if (lives) assert.match(calls[0]![2]!, /^kalfa worker result [0-9a-f]{8}: Task feat-bigger closed, Done when holds: Make the bigger change\. /);
-		assert.equal(told.length, lives ? 0 : 1, 'the user hears of a result that no session took');
+		assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['finish', 'new2']], "neither the thread's request session, which closes, nor a new one gets it");
+		assert.deepEqual(told, [['infra', undefined, 'Task feat-bigger closed, Done when holds: Make the bigger change']], 'the user hears of a result that waits');
 		assert.equal(sessions.length, before, 'no session starts');
 		const thread = readThread([memoryHome(base)], id);
 		assert.deepEqual([thread.status, thread.messages.at(-1)?.verb], ['done', 'note']);
@@ -669,7 +668,7 @@ test("kalfa agents worker gives the user's own work to a worker with no thread, 
 	const started = await worker(infra, main, ownArgs(), host);
 	assert.equal(started.error, undefined);
 	assert.match(started.out, /^Started worker session new3 of Agent infra in .*feat-own on Task feat-own\.$/m);
-	assert.match(started.out, /^Its Task close tells this session the result, as a later prompt: do not wait in this turn\.$/m);
+	assert.match(started.out, /^Its result waits here until the user's next prompt brings it: do not wait in this turn\.$/m);
 	assert.deepEqual(calls, [['start', worktree, 'infra', 'worker', workerPrompt('infra', { starter: named('i1') }, 'feat-own', 'feat/own')]]);
 	assert.ok(promptsOf(calls).every(isAgentPrompt));
 	assert.match(calls[0]![4]!, /^kalfa worker: Agent infra gives this session work the user asked for in session i1 as Task feat-own, in this worktree on branch feat\/own\. /);
@@ -732,8 +731,8 @@ test("the close of the user's own worker brings its result to the session that s
 		const starter = role ? setup.main : { ...inSession(setup.base, 'i2') };
 		const { id, closeIn, worker: own } = await ownClose(setup, starter, 'holds — merged as abc123');
 		const asked = role ? 'i1' : 'i2';
-		assert.equal((await closeIn(own))?.context, `the result of Task feat-own waits for session ${asked}: booster types it there as a prompt of its own once that session is free\n${CLOSES}`);
-		assert.deepEqual(setup.calls.map((c) => c.slice(0, 2)), [['prompt', asked], ['finish', id]], `a session with ${role ?? 'no'} role gets it as a prompt`);
+		assert.equal((await closeIn(own))?.context, `the result of Task feat-own waits for session ${asked}: its next prompt brings it\n${CLOSES}`);
+		assert.deepEqual(setup.calls.map((c) => c.slice(0, 2)), [['finish', id]], `a session with ${role ?? 'no'} role gets no prompt`);
 
 		setup.calls.length = 0;
 		assert.equal(await closeIn(starter), undefined, 'the starting session that closes the Task itself needs no report');
@@ -744,8 +743,8 @@ test("the close of the user's own worker brings its result to the session that s
 test('a worker whose Done when does not hold, or whose result has no place, stays open', async () => {
 	const notMet = ownMachine();
 	const first = await ownClose(notMet, notMet.main, 'not met — the API is missing');
-	assert.equal((await first.closeIn(first.worker))?.context, 'the result of Task feat-own waits for session i1: booster types it there as a prompt of its own once that session is free');
-	assert.deepEqual(notMet.calls.map((c) => c.slice(0, 2)), [['prompt', 'i1']]);
+	assert.equal((await first.closeIn(first.worker))?.context, 'the result of Task feat-own waits for session i1: its next prompt brings it');
+	assert.deepEqual(notMet.calls, []);
 
 	const full = ownMachine();
 	const second = await ownClose(full, full.main, 'holds — merged');
@@ -796,7 +795,7 @@ test('the session start by role: a main session and one with no role give their 
 	assert.equal(await contextFor('main', { ...hosted, KALFA_AGENT: 'infra' }, true, free), `${mainSessionLine('infra')}\n${DELEGATE_LINE}`);
 
 	assert.match(DELEGATE_LINE, /^This session is the user's first interface.* All else goes to a worker, whatever its kind \(code, research, a plan, a design, an install\): kalfa agents worker.* Say which session has it and end your turn\./);
-	assert.match(DELEGATE_LINE, /Each result comes as a prompt of its own \("kalfa … result <id>: …"\) once this session is free: read the record, check its proof once at most, tell the user in a few lines, start the next step only where they already approved it, else ask, and end the turn\./);
+	assert.match(DELEGATE_LINE, /A result starts no turn here: it waits, and the user's next prompt brings it .* Act on their prompt first, then read the record, check its proof once at most, tell the user in a few lines, and start the next step only where it has their yes already, else ask\./);
 	assert.doesNotMatch(DELEGATE_LINE, /minute|\d/, 'no limit in time or in commands');
 	assert.ok(DELEGATE_LINE.length <= 686, 'the report of every main session has it, and the cap of the harness is near');
 	assert.doesNotMatch(mainSessionLine('infra'), /small piece/);

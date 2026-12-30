@@ -60,7 +60,7 @@ export const mainSessionLine = (agent: string): string =>
 
 /** How a session that gives its work away works: an Agent's main session, or one with no role, where the session host starts workers. */
 export const DELEGATE_LINE =
-	'This session is the user\'s first interface, so keep it free and do little work: answer what you know, research a little on the matter at hand, report on the work that goes on, keep memory, Tasks and requests. All else goes to a worker, whatever its kind (code, research, a plan, a design, an install): kalfa agents worker, in the user\'s words; the worker skill says how. Say which session has it and end your turn. Each result comes as a prompt of its own ("kalfa … result <id>: …") once this session is free: read the record, check its proof once at most, tell the user in a few lines, start the next step only where they already approved it, else ask, and end the turn.';
+	'This session is the user\'s first interface, so keep it free and do little work: answer what you know, research a little on the matter at hand, report on the work that goes on, keep memory, Tasks and requests. All else goes to a worker, whatever its kind (code, research, a plan, a design, an install): kalfa agents worker, in the user\'s words; the worker skill says how. Say which session has it and end your turn. A result starts no turn here: it waits, and the user\'s next prompt brings it as background. Act on their prompt first, then read the record, check its proof once at most, tell the user in a few lines, and start the next step only where it has their yes already, else ask.';
 
 /** How a request session works its thread; the request skill has the steps. */
 export const requestSessionLine = (agent: string): string =>
