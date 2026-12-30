@@ -149,7 +149,7 @@ kalfa's files change under a lock, and with a commit each, so a screen never wri
 | Notes | `kalfa planner note list --json`, `kalfa planner note show <id> --json` | `kalfa planner note apply` |
 | Plans | `kalfa planner plan list --json` | the page itself |
 | Rules | `kalfa rules list --json` | `kalfa rules add`, `change`, `remove` |
-| Memory | `kalfa memory recent --json`, `kalfa memory list --json` | `kalfa memory add`, `undo` |
+| Memory | `kalfa memory recent --json`, `kalfa memory list --json` | `kalfa memory add`, `undo`, and `move`, the user's answer when an origin changed |
 | Modules | `kalfa setup modules --json` | `kalfa setup enable`, `disable` |
 
 `kalfa setup doctor --json` names under `watch` what to watch for a change: the settings, the Memory home, and which session has which Task.
@@ -161,6 +161,7 @@ A field can be added at any time, so read what you know and leave the rest.
 `kalfa setup import` takes in what a program kept before its user had kalfa, as one document on stdin.
 Each Task, rule, record and Note names its project by `folder`, its place on this machine, or by `project`, its key; without either it is for every project, which a Task cannot be.
 What has an id that is there already stays as it is, so the same document can come again, and `--dry-run` says what would come and writes nothing.
+What comes counts as the user's own word, also a Note that is `ready`, so an agent's shell is refused the import: the program runs it itself, after its user's yes.
 
 ```json
 { "protocol": 1, "from": "castro",

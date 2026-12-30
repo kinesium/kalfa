@@ -15,6 +15,7 @@ import { isProjectKey } from './memory/home.ts';
 import { recordId } from './memory/record.ts';
 import { cutText } from './cut-text.ts';
 import { oneLine } from './one-line.ts';
+import { fromRecordText, toRecordText } from './record-text.ts';
 import { isEmptyLive, isLivePart, type Live, LIVE_PARTS, liveLines, noLive, renderLive, stepsDone, withPart } from './task-live.ts';
 import { MACHINE_NAME } from './settings.ts';
 import { parseVersioned, type VersionedFormat } from './versioned-file.ts';
@@ -340,7 +341,7 @@ export function debriefOf(record: TaskRecord): Debrief | undefined {
 }
 
 function renderParts(parts: Parts): string {
-	return [...parts].map(([name, body]) => `**${name}:** ${body}`).join('\n\n');
+	return [...parts].map(([name, body]) => `**${name}:** ${toRecordText(body)}`).join('\n\n');
 }
 
 /** Commits that only one machine has, in words. */
@@ -364,11 +365,14 @@ function parseClosed(text: string, where: string): Omit<Section, 'title' | 'part
 	return { closedAt, ...(machine && { machine }), ...(commit && { commit, unpushed: Number(unpushed) }) };
 }
 
+const writtenParts = (body: string, isEnabled: (module: string) => boolean, path: string, known?: readonly string[]): Parts =>
+	new Map([...parseParts(body, isEnabled, path, known)].map(([name, text]) => [name, fromRecordText(text)]));
+
 /** A Section's closing time and origin, when its block starts with them, and the parts below. */
 function parseSection(title: string, body: string, isEnabled: (module: string) => boolean, path: string): Section {
 	const closed = CLOSED_LINE.exec(body)?.[1];
-	if (closed === undefined) return { title, parts: parseParts(body, isEnabled, path) };
-	return { title, ...parseClosed(closed, `${path}: Section "${title}"`), parts: parseParts(body.replace(CLOSED_LINE, ''), isEnabled, path) };
+	if (closed === undefined) return { title, parts: writtenParts(body, isEnabled, path) };
+	return { title, ...parseClosed(closed, `${path}: Section "${title}"`), parts: writtenParts(body.replace(CLOSED_LINE, ''), isEnabled, path) };
 }
 
 /** The time of writing comes last, whatever was added since it was read. */
@@ -397,11 +401,11 @@ export function parseRecord(text: string, path: string, id: string): TaskRecord 
 		const [heading = '', ...rest] = block.split('\n');
 		const body = rest.join('\n');
 		const live = heading.slice('## '.length).trim();
-		if (isLivePart(live)) record.live = withPart(record.live ?? noLive(), live, body);
+		if (isLivePart(live)) record.live = withPart(record.live ?? noLive(), live, fromRecordText(body));
 		else if (heading.startsWith(SECTION_HEADING)) {
 			record.sections.push(parseSection(heading.slice(SECTION_HEADING.length).trim(), body, anyModule, path));
 		} else if (heading.trim() === CLOSE_HEADING) {
-			record.close = parseParts(body, anyModule, path, CLOSE_PARTS);
+			record.close = writtenParts(body, anyModule, path, CLOSE_PARTS);
 		} else {
 			throw new KalfaError(`${path}: unexpected heading '${heading.trim()}'`);
 		}

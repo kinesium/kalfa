@@ -58,6 +58,7 @@ const WRITES: Record<string, Step[][]> = {
 	'memory confirm': PER_LAYER.map((layer) => [{ args: ['memory', 'confirm', own(layer, 'fact'), 'checked'] }]),
 	'memory label': PER_LAYER.map((layer) => [{ args: ['memory', 'label', own(layer, 'fact'), '--machine', 'box'] }]),
 	'memory close': PER_LAYER.map((layer) => [{ args: ['memory', 'close', own(layer, 'fact'), 'done'] }]),
+	'memory move': [[{ args: ['setup', 'import'], in: 'outside', stdin: ` ${JSON.stringify({ protocol: 1, from: 'reef', records: [{ project: 'github.com/other/old', id: 'old-fact', summary: 'An old fact', created: '2026-12-01T10:00:00Z' }] })}` }, { args: ['memory', 'move', 'github.com/other/old'] }]],
 	'rules add': [['personal'], ['project'], ['agent'], ['personal', '--path', 'src/**'], ['personal', '--skill', 'Use when moving']].map(([layer, ...form]) => [
 		{ args: ['rules', 'add', '--layer', layer!, '--summary', 'A new rule', ...form], stdin: 'Its reasons.' },
 	]),

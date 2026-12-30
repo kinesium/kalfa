@@ -32,6 +32,8 @@ const RETIRED_INSTRUCTIONS = '.claude/rules/kalfa-memory.md';
 const MEMORY_HOME = '.local/share/kalfa/memory';
 /** Which repository has its Task Records there (src/core/task-store.ts). */
 const TASK_PLACES = '.local/share/kalfa/task-places';
+/** Which repository had which key, for the question where its memory goes (src/core/known-folders.ts). */
+const KNOWN_FOLDERS = '.local/share/kalfa/folders.json';
 const FINDING = 'Smoke finding from the Task.';
 const TURN_FACT = 'Smoke fact of a turn on the first machine.';
 /** How long what runs in the background may take on a slow machine. */
@@ -534,8 +536,8 @@ const steps: Array<{ name: string; run: (world: World) => void }> = [
 			// The bin and cache folders are the user's own; kalfa leaves them, empty. Its backups stay.
 			const backup = new RegExp(`^${USER_SETTINGS.replace(/\./g, '\\.')}\\.bak-kalfa-\\S+ is new$`);
 			const userFolders = ['.local', relative(world.home, world.bin), '.cache'].map((path) => `${path} is new`);
-			// The Memory home holds the user's records, not kalfa's install: it stays, with the files of its lock and the place of each repository's Task Records in it.
-			const memory = (d: string) => MEMORY_HOME.split('/').some((_, i, parts) => d === `${parts.slice(0, i + 1).join('/')} is new`) || d.startsWith(`${MEMORY_HOME}/`) || d === `${homeLockPath(MEMORY_HOME)} is new` || d.startsWith(homeLinePath(MEMORY_HOME)) || d.startsWith(TASK_PLACES);
+			// The Memory home holds the user's records, not kalfa's install: it stays, with the files of its lock, the place of each repository's Task Records in it and the keys that each repository had.
+			const memory = (d: string) => MEMORY_HOME.split('/').some((_, i, parts) => d === `${parts.slice(0, i + 1).join('/')} is new`) || d.startsWith(`${MEMORY_HOME}/`) || d === `${homeLockPath(MEMORY_HOME)} is new` || d.startsWith(homeLinePath(MEMORY_HOME)) || d.startsWith(TASK_PLACES) || d === `${KNOWN_FOLDERS} is new`;
 			const home = differences(world.homeBefore!, snapshot(world.home)).filter((d) => !userFolders.includes(d) && d !== `${USER_SETTINGS} changed` && !backup.test(d) && !memory(d));
 			expect(!home.length, `left in HOME: ${home.join(', ')}`);
 		},

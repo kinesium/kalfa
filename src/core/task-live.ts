@@ -5,6 +5,7 @@
 // loads into every session that works on the Task.
 import { cutText } from './cut-text.ts';
 import { KalfaError } from './errors.ts';
+import { toRecordText } from './record-text.ts';
 
 export interface Step {
 	text: string;
@@ -70,7 +71,7 @@ export function checkLive(live: Live): Live {
 }
 
 /** The blocks of a Task Record, each under a heading. */
-export const renderLive = (live: Live | undefined): string[] => (live ? LIVE_PARTS.flatMap((part) => (livePart(live, part) ? [`## ${part}\n\n${livePart(live, part)}`] : [])) : []);
+export const renderLive = (live: Live | undefined): string[] => (live ? LIVE_PARTS.flatMap((part) => (livePart(live, part) ? [`## ${part}\n\n${toRecordText(livePart(live, part))}`] : [])) : []);
 
 export const stepsDone = ({ steps }: Live): string => `${steps.filter(({ done }) => done).length} of ${steps.length} done`;
 

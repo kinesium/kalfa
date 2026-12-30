@@ -24,16 +24,16 @@ interface Collected {
 	backgrounds: { module: string; background: NonNullable<HandlerResult['background']> }[];
 }
 
-/** The Core and the Modules that are on here; what is wrong with one of them is a notice. */
+/** The Core and the Modules that are on here; what is wrong with one of them is a notice, and a guard that cannot be read stops what it guards. */
 function modulesHere(event: CoreEvent, registry: Registry, context: DispatchContext, notice: string[]): ModuleDefinition[] {
-	const { modules, unknown, problems } = activeModules(registry, context);
+	const { modules, unknown, problems, guards } = activeModules(registry, context);
 	if (unknown.length) notice.push(`kalfa: kalfa.yaml or the machine settings name unknown Module(s): ${unknown.join(', ')}; check \`kalfa setup doctor\``);
 	notice.push(...problems.map((problem) => `kalfa: ${problem}`));
 	// At each session start, not with every event: the list is the user's to change when it suits them.
 	const changed = event.name === 'session.start' && !event.subagent ? listNotice([machineList(context.machine), projectList(context.project)]) : undefined;
 	if (changed) notice.push(`kalfa: ${changed}`);
 	const core = registry.get(CORE_MODULE);
-	return [...(core ? [core] : []), ...modules];
+	return [...(core ? [core] : []), ...modules, ...guards];
 }
 
 /** What the handlers of the Module get besides the event. */

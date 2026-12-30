@@ -129,7 +129,7 @@ export async function answerResources(text: string, env: NodeJS.ProcessEnv, regi
 	const project = loadProject(cwd);
 	const machine = loadSettings(env);
 	const context: DispatchContext = { project, machine, env, capabilities: harness.can, duties: harness.does };
-	const { modules, unknown, problems } = activeModules(registry, context);
+	const { modules, unknown, problems, guards } = activeModules(registry, context);
 	const sources = modules.map(({ name }) => loadModuleSource(moduleDirs, name));
 	const notice = [...problems.map((problem) => `kalfa: ${problem}`), ...(unknown.length ? [`kalfa: no Module folder holds ${unknown.join(', ')}`] : [])];
 
@@ -146,7 +146,7 @@ export async function answerResources(text: string, env: NodeJS.ProcessEnv, regi
 	return {
 		protocol: PROTOCOL,
 		modules: sources.map(({ name, manifest }) => ({ name, title: manifest.title ?? name })),
-		events: eventsOf([...(registry.has(CORE_MODULE) ? [registry.get(CORE_MODULE)!] : []), ...modules], context),
+		events: eventsOf([...(registry.has(CORE_MODULE) ? [registry.get(CORE_MODULE)!] : []), ...modules, ...guards], context),
 		skills: [...skills, ...(rulesOn ? ruleSkills(context) : [])],
 		rules: sources.flatMap(({ name: module, dir, rules }) => rules.flatMap(({ name, paths }) => (paths ? [{ name, module, paths, file: join(dir, 'rules', `${name}.md`) }] : []))),
 		commands: planApprovals(sources, { entry: (pattern) => pattern }),
