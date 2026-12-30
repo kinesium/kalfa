@@ -35,9 +35,16 @@ are still there. The user's yes for the Task holds for them too: bring each
 one here with `kalfa agents continue <part>`, which starts its worker or has the
 one of before go on. A part that it refuses waits; tell the user the reason.
 
-What only the user can decide is asked here, in this session: the session host
-shows it as waiting. Ask before the part that needs the answer starts, and let the
-other parts go on.
+In guided work, what only the user can decide is asked here, in this session: the
+session host shows it as waiting. Ask before the part that needs the answer starts,
+and let the other parts go on.
+
+When the first prompt says that the Task is autonomous, that prompt goes before this
+skill, and the user is asked nothing: where a choice is open, take your own
+recommendation and write it under **Decisions** with its alternative. The workers of
+such a Task are autonomous too, with no option for it; a request to another Agent is
+not. When a later prompt says that the user made the work guided, ask them here from
+then on. The workers, those in work and each new one, are guided then too.
 
 ## Start a part
 
@@ -72,10 +79,14 @@ wakes the session (the skill `wait-for-ci`, where there is one).
 
 - "kalfa worker result: Task <task> closed …": read its brief and check the
   proof with read-only commands; for research, that it answers the question.
-  When its Done when did not hold, start another worker for what is left.
+  When its Done when did not hold, start another worker for what is left. In an
+  autonomous Task a worker that stopped or ended at a design gets no other one after
+  it: let the other parts go on, and close with that end once nothing else is left.
 - "kalfa request <id>: Agent … asks …": answer with `kalfa agents request reply <id>`,
-  from the goal and the decisions here. Ask the user first when the answer
-  is theirs.
+  from the goal and the decisions here. When the answer is the user's, ask them
+  first. In an autonomous Task answer with your own recommendation and write the
+  decision down; where a rule wants their yes for it, that part stops, and the
+  others go on as after a worker that stopped.
 - "kalfa request <id>: Agent … answered …": check the proof (the commit is on
   the default branch, the live object holds the change), then `kalfa agents request
   done <id>`. What is missing or has to change is a `kalfa agents request reply <id>`
@@ -105,12 +116,16 @@ host's id of the session.
    build, a worker runs it in its worktree. A fault goes back to the part that
    holds it.
 3. Write each next step that waits for the user's yes as a Note with a goal, a Done
-   when and a kind (`kalfa planner note add`).
+   when and a kind (`kalfa planner note add`). An autonomous Task that stopped or
+   ends at a design writes none for the yes that it waits for: its own card is the
+   place for that.
 4. Close the Task: `kalfa planner task close`, with the proof of the whole and the commit
    of each part under **Done when**, what nobody checked (or `none`) under **Not
-   checked**, and `--next-card <id>` for each of these Notes. The result waits in the session that
-   started this one until the user's next prompt there brings it. That session
-   checks the proof once at most and tells the user, so
+   checked**, and `--next-card <id>` for each of these Notes. An autonomous Task closes
+   with one of its three ends and the whole debrief (`kalfa planner task close --help`);
+   the decisions of its parts go into it, since the user reads this close alone. The
+   result waits in the session that started this one until the user's next prompt
+   there brings it. That session checks the proof once at most and tells the user, so
    name there what it can check with read-only commands. Do the Cleanup in the
    same turn, start no new work, then end it: the session ends by itself, at the
    latest once the user has seen the result. When the Done when line cannot hold,
