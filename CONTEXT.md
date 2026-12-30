@@ -84,12 +84,16 @@ What a Note or a Task may say of its work, so that the design before the build h
 _Avoid_: type, category, size
 
 **Mode**:
-Whether the session of a Task asks the Operator (guided, which is every Task of which nobody said otherwise) or asks nothing and ends with a brief (autonomous). The Operator alone marks a Note as autonomous, in a repository that they opened to it, and the Task gets the mode from its Note.
+Whether the session of a Task asks the Operator (guided, which is every Task of which nobody said otherwise) or asks nothing and ends with a brief (autonomous). The Operator alone marks a Note as autonomous, in a repository that they opened to it, and the Task gets the mode from its Note. While it is in work the Note goes on to decide it, so the Operator can make the work guided at any time.
 _Avoid_: auto mode (another thing: it starts a fresh context between two Sections), unattended
 
 **End**:
 How an autonomous Task closed: done, at a design that waits for the Operator's yes, or stopped for one of seven reasons that need them. The close of each is a brief: what changed, the decisions with their alternatives, how to see it, the proof or what is needed, and how to undo it.
 _Avoid_: outcome, result (that of any Task)
+
+**Reply**:
+The Operator's word on an autonomous Task that has ended, with which its Note goes on as a new Task: go on, with what they want or answer, or undo, which takes back what all Tasks of the Note merged. It names the Task that it answers, and starts one Task.
+_Avoid_: answer (one case of it), mark (the yes to the first Task), feedback
 
 **Section**:
 One logical step inside a Task, recorded when it closes, with the machine it closed on, the commit that was checked out and how many commits were not pushed.

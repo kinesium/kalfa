@@ -203,6 +203,21 @@ work begins: its `task` says that it has begun. A sixth state was weighed and
 rejected, because a marked Note is still being written, and every reader of the
 states would have had to learn it.
 
+**A reply is the yes to go on after a Task has ended** (decided 2026-12-30, [ADR
+0005](0005-agents.md)). The Operator gives it in one field of a change, `reply`, and
+kalfa writes both of its parts: the mark anew, and their words with a first line that
+names the kind and the Task, such as `[go-on feat-dark-mode]`. It stands in `words`
+because a kalfa from before it refuses a file with a field that it does not know,
+and shows words as they are. The reply waits while the Note has the mark and still
+the Task that it names; the start of the next Task ends that. It is refused for a
+Task that has not ended, was guided, or is not on this machine.
+
+Words that begin with such a line and come any other way are refused, unless the Note
+has the same text with the same time already. An application sends what the Operator
+typed or pasted with the Operator's rights, and a pasted line would else start work.
+One function checks and reads the line, so nothing that passes the check is a reply.
+A change that is no reply and would have an older one wait again takes the mark away.
+
 **An old mark never starts work.** It holds only in the inbox of a project that the
 Operator opened to such work. It goes when the Note becomes ready or deferred, moves
 to another project or loses its Task. A closed Note keeps it as a fact of the past,
@@ -290,6 +305,7 @@ that one run fills it. booster runs it outside every repository with `--everywhe
       "layer": "project", "key": "github.com/example/shop", "shared": true,
       "state": "deferred",
       "mode": { "is": "autonomous", "at": "…", "machine": "laptop", "changed": "…" },
+      "reply": { "is": "go-on", "task": "feat-dark-mode", "text": "…", "written": "…" },
       "words": [{ "text": "Dark mode?", "written": "2026-01-05T09:12:44.123456789Z" }],
       "title": "Dark mode for the settings pages",
       "body": "Waits for the redesign.",
@@ -361,6 +377,12 @@ only change of its document, since no commit spans both.
   becomes `closed.result`. `mode` is the word `autonomous` or `null`; its times and
   its machine are kalfa's, as `ready`, `closed` and `made` are. A topic takes `name`, `about`, `yours`,
   `booster`, `key` and `layer`.
+- **A reply.** A `set` alone also takes `reply`, `{ "is": "go-on" | "undo", "text":
+  "…" }`, with no `mode` and no `words` beside it. A `go-on` needs its text. In the
+  answer and in a list a Note has `reply` only while it waits for its start.
+- **What to tell.** When a change makes work guided that is going on, the answer has
+  `tell`, a list of `{ "task": "…", "text": "…" }`: the caller types each text into
+  the session of that Task. Without such work there is no key.
 - **A base.** `change` and `remove` need one. A `topic` without a base makes the
   topic, and repeats as an `add` does. A topic is removed as
   `{ "remove": "topic-<id>", "base": "…" }`, and has that name in a conflict too,
