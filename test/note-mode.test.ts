@@ -37,6 +37,8 @@ async function world() {
 }
 
 const later = () => new Promise((done) => setTimeout(done, 5));
+/** A time has no zeros at its end, so as texts .12Z comes after .125Z. */
+const isAfter = (time: string, before: string) => Date.parse(time) > Date.parse(before);
 
 test('the mark needs the rights of the user, by the options and by apply, and taking it away needs none', async () => {
 	const { refusal, refused, change, shop, home, get } = await world();
@@ -77,7 +79,7 @@ test('on another machine the mark needs the user again and is given anew', async
 	assert.deepEqual((await get()).mode, first);
 	const second = (await change('--mode', 'autonomous', '--operator')).mode!;
 	assert.deepEqual([second.machine, second.changed], ['desk', second.at]);
-	assert.ok(second.at > first.at);
+	assert.ok(isAfter(second.at, first.at));
 });
 
 test('the mark holds in the inbox of a project that is open to it alone, and one refused change refuses the whole document', async () => {
@@ -130,7 +132,7 @@ test('a closed Note that is opened again loses the mark, and gets a new one only
 		assert.deepEqual(await get(), closed);
 		await later();
 		const anew = (await set({ state: 'inbox', mode: 'autonomous' })).mode!;
-		assert.deepEqual([anew.at > closed.mode!.at, anew.changed, anew.machine], [true, anew.at, mode!.machine], state);
+		assert.deepEqual([isAfter(anew.at, closed.mode!.at), anew.changed, anew.machine], [true, anew.at, mode!.machine], state);
 		await set({ state, result: 'So' });
 		assert.equal((await set({ state: 'inbox' })).mode, undefined, state);
 		await set({ mode: 'autonomous' });
@@ -146,7 +148,7 @@ test('a Task that is taken away takes the mark with it, since the start has used
 	assert.equal(await refused({ task: null, mode: 'autonomous' }, []), `${ID}: the mode autonomous is the user's alone: it needs --operator, which only they give`);
 	await later();
 	const anew = await set({ task: null, mode: 'autonomous' });
-	assert.deepEqual([anew.task, anew.mode!.at > mode!.at, anew.mode!.changed], [undefined, true, anew.mode!.at]);
+	assert.deepEqual([anew.task, isAfter(anew.mode!.at, mode!.at), anew.mode!.changed], [undefined, true, anew.mode!.at]);
 	await change('--task', 'feat-dark');
 	const without = await change('--task', '');
 	assert.deepEqual([without.task, without.mode, 'mode' in (await get())], [undefined, undefined, false]);
@@ -167,13 +169,13 @@ test('changed is the time of the last change of the text, by anyone, and of no o
 	for (const fields of moves) {
 		await later();
 		const next = (await set(fields)).mode!;
-		assert.ok(next.changed > mode!.changed, JSON.stringify(fields));
+		assert.ok(isAfter(next.changed, mode!.changed), JSON.stringify(fields));
 		assert.deepEqual({ ...next, changed: '' }, { ...mode!, changed: '' });
 		mode = next;
 	}
 	await later();
 	const byAgent = (await json(shop, ['change', ID, '--body'], 'Of an agent')).note.mode!;
-	assert.deepEqual([byAgent.at, byAgent.changed > mode!.changed], [at, true]);
+	assert.deepEqual([byAgent.at, isAfter(byAgent.changed, mode!.changed)], [at, true]);
 });
 
 test('a guided Note and the list are as they were, but for the word of a marked one', async () => {
