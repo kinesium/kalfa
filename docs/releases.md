@@ -11,7 +11,7 @@ This page has what the specification leaves to each project.
 
 ## What kalfa declares
 
-The maintainers are [stevetosak](https://github.com/stevetosak) and [todor-jovanovski](https://github.com/todor-jovanovski).
+The maintainers are the two owners of the GitHub organisation [kinesium](https://github.com/kinesium).
 
 The number is the `version` in `package.json`, and `package-lock.json` has the same one.
 
