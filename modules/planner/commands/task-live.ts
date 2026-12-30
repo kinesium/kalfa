@@ -9,7 +9,7 @@ import { branchFields, DONE_WHEN_PART, liveParts, type Parts, taskBranches, type
 import { changeRecord, taskProject } from '../../../src/core/task-store.ts';
 import { type Command, parseCommandArgs, UsageError } from '../../../src/cli/command.ts';
 import { requireProject } from '../../../src/cli/project.ts';
-import { reopenNotes } from '../note-task.ts';
+import { reopenNotes, tellNotes } from '../note-task.ts';
 import { briefOf } from '../parts.ts';
 import { namedRecord, openRecord, requireOpen, requirePlan, taskId } from './task.ts';
 
@@ -136,8 +136,8 @@ export function liveCommands(homeSyncOf?: HomeSyncOf): readonly Command[] {
 				return opened(current);
 			});
 			io.out(`Task ${id} is open again`);
-			for (const note of reopenNotes(id, taskProject(project.root, io.env), io.env)) io.out(`Note ${note} is open again with it`);
 			takeOn(io.env, project.root, id);
+			tellNotes(io, reopenNotes(id, taskProject(project.root, io.env), io.env), 'is open again with it');
 			return 0;
 		},
 	};

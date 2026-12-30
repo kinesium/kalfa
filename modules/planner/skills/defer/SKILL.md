@@ -52,14 +52,14 @@ kalfa defer add --layer project --summary "<what>" [--when "<what brings it back
 |---|---|
 | add one, in the inbox | `kalfa planner note add --title "<what>"` |
 | shape one: title, goal, Done when, kind of work, topic | `kalfa planner note change <id> --title … --goal … --done-when … --kind … --topic …` |
-| take one up as a Task, which it ends with | `kalfa planner task start --note <id> --done-when "<finish line>"` |
+| take one up as a Task, when the user asks for that work and did not defer it themselves | `kalfa planner task start --note <id> --done-when "<finish line>"` |
 | tie one to a Task that is there already | `kalfa planner note change <id> --task <task id>` |
 
 Only on the user's word:
 
 - defer one: `--state deferred [--when …]`;
-- close one that a Plan took over: `--state done --result "<the Plan it
-  became>"`; one that became a Task ends with that;
+- close one that a Plan or a Task took over: `--state done --result "<the Plan
+  it became, or what the close of the Task names>"`;
 - close one that will not be done: `--state dropped --result "<why>"`.
 
 In a home from before the Notes the two closes are `kalfa defer take <id> "<the
