@@ -1,17 +1,19 @@
-// The line at a session start on the work that has no Task yet: how many Notes
+// The line at a session start on the work that no open Task has: how many Notes
 // are in the inbox, deferred and ready, per layer (ADR 0006), or in a home from
 // before them how many deferred items are open (ADR 0002, amendment 2026-11-08;
 // ADR 0003: a count, not the list, so that the list cannot grow the session
 // report). `kalfa planner note list`, `kalfa defer list` and /kalfa-status show
 // the work itself.
+import { KalfaError } from '../../src/core/errors.ts';
 import type { HandlerContext } from '../../src/core/modules.ts';
 import type { HandlerResult } from '../../src/core/events.ts';
 import { sessionLayers } from '../../src/core/memory/session-layers.ts';
-import { isClosed, NOTE_STATES } from '../../src/core/planner/note.ts';
-import { formOf, scanNotes } from '../../src/core/planner/note-files.ts';
+import { isClosed, NOTE_STATES, type Note } from '../../src/core/planner/note.ts';
+import { formOf, type Kept, scanNotes } from '../../src/core/planner/note-files.ts';
 import { sessionPlaces } from '../../src/core/planner/note-places.ts';
 import { plural } from '../../src/core/report.ts';
 import { scanDeferred } from './deferred.ts';
+import { recordOfNote } from './note-task.ts';
 
 /** What one form of the work has to say. */
 interface Report {
@@ -40,10 +42,20 @@ function deferredReport(context: HandlerContext, isOld: (home: string) => boolea
 
 const OPEN_STATES = NOTE_STATES.filter((state) => !isClosed(state));
 
+/** Whether an open Task has the work of the Note. A record that cannot be read does not say so, and the Note is counted. */
+function isInWork(note: Kept<Note>, { project, env }: HandlerContext): boolean {
+	try {
+		return recordOfNote(note, project, env)?.header.status === 'open';
+	} catch (error) {
+		if (error instanceof KalfaError) return false;
+		throw error;
+	}
+}
+
 function notesReport(context: HandlerContext, isOld: (home: string) => boolean): Report {
 	const places = sessionPlaces(context.env, context.project).filter(({ home }) => !isOld(home));
 	const { notes, faults } = scanNotes(places);
-	const open = notes.filter(({ value }) => !isClosed(value.state) && !value.task);
+	const open = notes.filter((note) => !isClosed(note.value.state) && !isInWork(note, context));
 	const problems = faults.map(({ why }) => why);
 	if (!open.length) return { problems };
 	const perPlace = places.flatMap((place) => {
@@ -54,7 +66,8 @@ function notesReport(context: HandlerContext, isOld: (home: string) => boolean):
 		return states.length ? [`${place.layer === 'project' ? 'project' : place.label}: ${states.join(', ')}`] : [];
 	});
 	const conditions = withCondition(open.filter(({ value }) => value.state === 'deferred' && value.condition).length);
-	return { context: `Notes, work that is no Task yet: ${open.length} open (${perPlace.join('; ')}${conditions}). The list: kalfa planner note list. Work that is one of them starts from it, so the two are one: \`kalfa planner task start --note <id> --done-when "<what is true when it is done>"\`. The user alone makes one ready, and it is closed (done, dropped) on their word; ${A_CONDITION}`, open: plural(open.length, 'open Note'), problems };
+	const ended = open.filter(({ value }) => value.task).length;
+	return { context: `Notes, work that no open Task has: ${open.length} open (${perPlace.join('; ')}${conditions}${ended ? `; ${ended} whose Task is not open` : ''}). The list: kalfa planner note list. Work that is one of them starts from it, so the two are one: \`kalfa planner task start --note <id> --done-when "<what is true when it is done>"\`. The user alone makes one ready, and it is closed (done, dropped) on their word; ${A_CONDITION}`, open: plural(open.length, 'open Note'), problems };
 }
 
 /** The open work of what the session sees, and the files that are none. */
