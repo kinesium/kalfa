@@ -77,7 +77,8 @@ that works on other work.
   <id> … --here` a worker on the Task it has. Without `--here` both change
   nothing and say what is known of the other side.
 - A request session works its side of its one thread and nothing else. When
-  the thread is done or dropped, kalfa closes it once its turn has ended.
+  the thread is done or dropped, its work is over: start no new work. It ends by
+  itself, at the latest once the user has seen how the request ended.
 - A main session, or a session with no role, takes or works a thread only when
   the user asks, and the nudges of that thread still go to a request
   session. Its session start lists the Agent's threads for the user's view;

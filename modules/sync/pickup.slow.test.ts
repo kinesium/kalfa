@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { adapters } from '../../src/adapters/index.ts';
@@ -26,6 +26,7 @@ import { cloneAs, type Place, says, twoPlaces } from './code-fixtures.ts';
 import { ABOUT_FILE, CODE, MANIFEST_FILE } from './machines.ts';
 import { pickup } from './pickup.ts';
 import { KEY } from './sync-fixtures.ts';
+import { openThread, writeThread } from '../agents/threads.ts';
 import { noteState, pickupLockPath } from './sync-folder.ts';
 import { homeSync, syncView } from './view.ts';
 
@@ -151,6 +152,25 @@ test('the code of the branch of the main checkout goes to the main checkout, and
 	const { out, err } = await picks(two, ['main'], own);
 	assert.equal(err, '');
 	assert.equal(out, `app, branch main, from one as of this minute: edits, in ${two.app}\nGo on in ${two.app}`);
+	assert.equal(read(two.app, 'a.txt'), 'edited on main\n');
+});
+
+test('a finished session that still lives in a checkout is in no way of the code, but for one that has work or a turn left', async () => {
+	const { one, two } = await twoPlaces();
+	write(one.app, { 'a.txt': 'edited on main\n' });
+	await one.turn();
+	const here = (id: string) => sessionHere('booster', id, two.env);
+	task(two, two.app, 'many-parts', { status: 'closed', closed: '2026-12-30', parts: [] });
+	task(two, two.app, 'more-parts', { parts: [] });
+	for (const [id, name] of [['done', 'many-parts'], ['turn', 'many-parts'], ['open', 'more-parts']] as const) writeLine(two.env, here(id), { task: name, repo: two.app });
+	mkdirSync(join(two.home, 'requests'), { recursive: true });
+	const opened = openThread({ id: 'a-field', home: two.home, summary: 'A field', from: { agent: 'infra' }, to: 'app', text: 'x', at: new Date().toISOString() });
+	writeThread({ ...opened, status: 'done', taker: here('asked') }, 'a thread');
+	const at = (id: string, more: Partial<HostAgentSession> = {}): HostAgentSession => ({ id, dir: two.app, role: 'orchestrator', doing: 'idle', ...more });
+	const finished = [at('done'), at('asked', { role: 'request', ended: true })];
+	const refused = await picks(two, ['main'], { sessions: [...finished, at('turn', { doing: 'working' }), at('open')] });
+	assert.equal(refused.err, `booster session turn (orchestrator) and booster session open (orchestrator) work in ${two.app}, so nothing was changed there; end them first`);
+	assert.equal((await picks(two, ['main'], { sessions: finished })).err, '');
 	assert.equal(read(two.app, 'a.txt'), 'edited on main\n');
 });
 
