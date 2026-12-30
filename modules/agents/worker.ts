@@ -1,7 +1,8 @@
 // A worker session (ADR 0005): a session of an Agent that does one Task. Two
-// starts give it its work: `kalfa agents worker --for` gives the work of a taken
-// request thread, and `kalfa agents worker` gives work the user asked of the
-// session that runs it (the Agent's main session, mostly). Work whose result is
+// starts give it its work: `kalfa agents worker --for` gives the work of a
+// request thread that is taken, or answered and not done yet, and `kalfa agents
+// worker` gives work the user asked of the session that runs it (the Agent's
+// main session, mostly). Work whose result is
 // a file of the repository gets a branch, and a worktree of its own to do it in;
 // work with none (research, a diagnosis, an install) gets a name, and runs in
 // the main checkout, where it changes no file (named-start.ts). Both start the
@@ -154,21 +155,26 @@ export const startWorker = (source: WorkSource, agent: Agent, order: WorkerOrder
 /** A worktree by its folder and the one it lies in, for the text of a thread: a thread goes to the other machines, and the whole path holds on this one alone. */
 const worktreeWords = (path: string): string => join(basename(dirname(path)), basename(path));
 
-/** Starts a worker for a taken thread; returns the note of the start too, for the thread, and whether `taker`, the session that gives the work, has the receiver's side from now on, since the thread goes on here. */
-export function startThreadWorker(thread: Thread, agent: Agent, order: WorkerOrder, taker: HostSession | undefined, deps: WorkerDeps): { started: Started; note: string; moves: boolean } {
-	if (thread.status !== 'taken') throw new KalfaError(`'${thread.id}' is ${thread.status}; a worker takes over a taken thread (kalfa agents request take ${thread.id} first)`);
+/** Refuses a thread that no worker may start for; gives what is known of a session on another machine that has the receiver's side, and whether `taker`, the session that gives the work, has that side from now on, since the thread goes on here. */
+export function checkThreadStart(thread: Thread, order: WorkerOrder, taker: HostSession | undefined, deps: WorkerDeps): { notes: string[]; moves: boolean } {
+	if (thread.status !== 'taken' && thread.status !== 'answered') {
+		throw new KalfaError(`'${thread.id}' is ${thread.status}; a worker starts for a thread that is taken or answered${thread.status === 'open' ? ` (kalfa agents request take ${thread.id} first)` : ''}`);
+	}
 	const held = sideHeldBy(thread, 'receiver', deps.env);
 	if (held && !taker) throw new KalfaError(`run it in a session of ${deps.host.name}: the result of the worker's Task is for the session that has the thread`);
-	const source = { thread: thread.id };
 	const form = 'branch' in order ? `--branch ${order.branch}` : `--name ${order.name}`;
-	const notes = held ? goOnHere(heldThread(thread, held, `${commandOf(source)} ${form} --here, with the goal and --done-when of the work`), deps.here, deps.env) : [];
-	const started = startWorker(source, agent, order, deps);
-	started.notes.unshift(...notes);
+	const notes = held ? goOnHere(heldThread(thread, held, `${commandOf({ thread: thread.id })} ${form} --here, with the goal and --done-when of the work`), deps.here, deps.env) : [];
+	return { notes, moves: !!held };
+}
+
+/** Starts a worker for a taken thread; returns the note of the start too, for the thread. */
+export function startThreadWorker(thread: Thread, agent: Agent, order: WorkerOrder, deps: WorkerDeps): { started: Started; note: string } {
+	const started = startWorker({ thread: thread.id }, agent, order, deps);
 	const { session, task, dir } = started;
 	const { goal, 'done-when': doneWhen } = readRecord(dir, task, deps.env)!.header;
 	const where = 'branch' in order ? `worktree ${worktreeWords(dir)}, branch ${order.branch}` : 'in its main checkout, with no branch: it changes no file there';
 	const note = [`Worker session ${session} on Task ${task}: ${goal}`, `Done when: ${doneWhen}`, `Repository ${agent.store}, ${where}.`].join('\n');
-	return { started, note, moves: !!held };
+	return { started, note };
 }
 
 /** Whether the Task's work is done: its finish line holds. */

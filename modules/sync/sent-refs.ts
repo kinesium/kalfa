@@ -5,7 +5,9 @@
 // clean-up, while in the home every code bundle would stay for weeks.
 import { existsSync, renameSync, rmSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { freeLocks } from '../../src/core/memory/git-locks.ts';
 import { refFormatText } from '../../src/core/memory/home-format.ts';
+import { LOCK_WAIT_MS } from '../../src/core/memory/home-lock.ts';
 import { manifestText } from './code-bundle.ts';
 import { type Git, gitIn } from './git-run.ts';
 import { homeGit } from './home-git.ts';
@@ -31,7 +33,7 @@ export class SentRefs {
 	private readonly name: string;
 	private readonly git: Git;
 
-	/** `name`: the name of this machine, under which its refs are on the remote. */
+	/** `name`: the name of this machine, under which its refs are on the remote. The caller holds the lock of the machine's ref for as long as it uses this. */
 	constructor(home: string, name: string) {
 		this.dir = sentDir(home);
 		this.name = name;
@@ -41,6 +43,7 @@ export class SentRefs {
 			gitIn(dirname(made)).run(['init', '--quiet', '--bare', '--template=', made]);
 			renameSync(made, this.dir);
 		}
+		freeLocks(home, { gitDir: this.dir, all: true, waitMs: LOCK_WAIT_MS });
 		this.git = homeGit(this.dir);
 	}
 

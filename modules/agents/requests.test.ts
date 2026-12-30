@@ -21,7 +21,7 @@ import { cloned } from '../../test/space-fixtures.ts';
 import { DELEGATE_LINE, mainSessionLine, requestSessionLine, sessionStartHandler, shortIdLine, taskCloseHandler } from './handlers.ts';
 import { requestShortId } from '../../src/core/short-id.ts';
 import { RENUDGE_MS, renudgeDue } from './nudge.ts';
-import { applyVerb, readThread, type Thread, threadPath, writeThread } from './threads.ts';
+import { applyVerb, readThread, takeAnswerBack, type Thread, threadPath, writeThread } from './threads.ts';
 import { workerPrompt } from './worker.ts';
 import { putRecord } from '../../test/task-fixtures.ts';
 import { kalfaModules, raise } from '../../test/fakes.ts';
@@ -434,6 +434,73 @@ test('a worker start that the host refused runs again with the same Task and wor
 	assert.match(again.out, /^Worktree .* exists: using it$/m);
 	assert.match(again.out, /^Task feat-bigger exists for this thread: using it$/m);
 	assert.equal(readRecord(repo.main, 'feat-bigger', base)?.header.thread, id);
+});
+
+test('a worker start takes an answered thread back: it is taken again, the asker is not nudged, and its done or reply is refused with the reason until the next answer', async () => {
+	const id = 'a-bigger-change';
+	const { base, app, infra, main, host, calls, sessions } = await takenByMain('A bigger change', id);
+	sessions.push({ id: 'w1', dir: app, agent: 'work', role: 'worker' });
+	const asker = inSession(base, 'w1');
+	const thread = () => readThread([memoryHome(base)], id);
+	await request(infra, main, ['answer', id], 'The pull request is open.', host);
+	const [answered] = calls;
+	assert.deepEqual(answered?.slice(0, 2), ['prompt', 'w1']);
+	calls.length = 0;
+
+	const started = await request(infra, main, workerArgs(id), '', host);
+	assert.equal(started.error, undefined);
+	assert.match(started.out, /^'a-bigger-change' is taken again: its answer does not stand any more, so answer it again once the work is done, also when no worker starts now\.$/m);
+	assert.match(started.out, /^Started worker session \S+ of Agent infra in .*feat-bigger on Task feat-bigger; the thread notes it\.$/m);
+	assert.deepEqual(calls.map(([what, , , role]) => [what, role]), [['start', 'worker']], 'the worker starts, and nobody is nudged');
+	assert.deepEqual([thread().status, thread().messages.map((m) => m.verb)], ['taken', ['request', 'take', 'answer', 'note', 'note']]);
+	assert.equal(thread().messages.at(-2)?.text, 'The work goes on after the answer, so the thread is taken again and another answer follows. A worker starts for: Make the bigger change');
+
+	for (const verb of ['done', 'reply']) {
+		const refused = await request(app, asker, [verb, id], verb === 'reply' ? 'A part is missing.' : '', host);
+		assert.match(refused.error ?? '', /is taken; (done|reply) needs it .*answered\. the receiving Agent took its answer back, since its work goes on\. Do nothing now: its next answer comes as the first one did/, verb);
+	}
+	calls.length = 0;
+	assert.equal((await request(infra, main, ['answer', id], 'Merged as abc123.', host)).error, undefined);
+	assert.deepEqual(calls, [answered], 'the asker hears of the next answer as of the first one');
+	assert.equal((await request(app, asker, ['done', id], '', host)).error, undefined);
+	assert.equal(thread().status, 'done');
+});
+
+test('a worker starts for no thread that is open, asks a question or is done, also when the done comes just before the start takes the answer back', async () => {
+	const id = 'a-bigger-change';
+	const { base, app, infra, main, host, calls, repo } = await takenByMain('A bigger change', id);
+	const asker = inSession(base, 'w1');
+	await request(app, asker, ['new', '--to', 'infra', '--summary', 'Not taken'], 'Please.', host);
+	calls.length = 0;
+	assert.match((await request(infra, main, workerArgs('not-taken'), '', host)).error ?? '', /'not-taken' is open; a worker starts for a thread that is taken or answered \(kalfa agents request take not-taken first\)$/);
+	await request(infra, main, ['ask', id], 'Which region?', host);
+	assert.match((await request(infra, main, workerArgs(id), '', host)).error ?? '', /is question; a worker starts for a thread that is taken or answered$/);
+	await request(app, asker, ['reply', id], 'Falkenstein.', host);
+	assert.match((await request(app, asker, ['done', id], '', host)).error ?? '', /is taken; done needs it answered$/, 'a thread that a reply made taken has no answer that was taken back');
+	await request(infra, main, ['answer', id], 'The pull request is open.', host);
+	await request(app, asker, ['done', id], '', host);
+	calls.length = 0;
+	const messages = readThread([memoryHome(base)], id).messages.length;
+	assert.match((await request(infra, main, workerArgs(id), '', host)).error ?? '', /is done; a worker starts for a thread that is taken or answered$/);
+	assert.throws(() => takeAnswerBack(memoryHome(base), id, { by: 'infra', at: new Date().toISOString(), text: 'The work goes on.' }), /'a-bigger-change' is done now, so no worker starts for it/);
+	const after = readThread([memoryHome(base)], id);
+	assert.deepEqual([after.status, after.messages.length, calls], ['done', messages, []]);
+	assert.equal(readRecord(repo.main, 'feat-bigger', base), undefined, 'no Task is made');
+});
+
+test('a worker start in an answered thread that the host refused leaves the thread taken, and the same command runs again', async () => {
+	const id = 'flaky-host';
+	const { base, infra, main, host } = await takenByMain('Flaky host', id);
+	await request(infra, main, ['answer', id], 'The pull request is open.', host);
+	const refusing = { ...host, start: () => { throw new Error('the core is down'); } };
+	const failed = await request(infra, main, workerArgs(id), '', refusing);
+	assert.match(failed.error ?? '', /could not start the worker session: the core is down/);
+	assert.match(failed.out, /is taken again: .* also when no worker starts now\.$/m);
+	assert.equal(readThread([memoryHome(base)], id).status, 'taken');
+	const again = await request(infra, main, workerArgs(id), '', host);
+	assert.equal(again.error, undefined);
+	assert.doesNotMatch(again.out, /is taken again/);
+	assert.deepEqual(readThread([memoryHome(base)], id).messages.map((m) => m.verb), ['request', 'take', 'answer', 'note', 'note']);
 });
 
 test("a worker start is refused where its close could not report, or where the work is not this session's", async () => {

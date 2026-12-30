@@ -9,7 +9,7 @@ import { editSettings } from '../../src/core/settings-edit.ts';
 import { waitingResults } from '../../src/core/waiting-results.ts';
 import { as, COMMON, filled, git, LOCAL, type Machine, machine, registry, SHARED, stateOf } from '../../test/homes-fixtures.ts';
 import { machineNamed } from '../../test/helpers.ts';
-import { threadPath } from './threads.ts';
+import { takeAnswerBack, threadPath } from './threads.ts';
 
 type World = Awaited<ReturnType<typeof filled>>;
 
@@ -198,6 +198,24 @@ test('an answer that the sync brought is told by kalfa agents request nudge, onc
 	assert.match((await made.ok(made.outside, ['agents', 'request', 'nudge', THREAD])).out, /was told already/);
 	assert.deepEqual(callsOf(made).filter((call) => /^(prompt|result) /.test(call)), []);
 	assert.equal(stateOf(made.sharedHome), before, 'the mark is of this machine, so the thread keeps its format');
+});
+
+test('an answer that was taken back before the conversation heard of it is not told; the next one is', async () => {
+	const made = await world();
+	await asks(made);
+	await receives(made, 'take');
+	const two = machineNamed('two');
+	const there = { ...RECEIVER, XDG_CONFIG_HOME: two.XDG_CONFIG_HOME, XDG_CACHE_HOME: join(made.root, 'cache-two'), XDG_DATA_HOME: join(made.home, '.local', 'share') };
+	writeFileSync(join(two.XDG_CONFIG_HOME!, 'kalfa', 'config.yaml'), `schema: 1\nmachine: two\nmodules: [agents]\nsync-list: [github.com/o/${SHARED}*]\n`);
+	await made.ok(made.shared, ['agents', 'request', 'answer', THREAD], { stdin: 'The pull request is open.', session: there });
+	takeAnswerBack(made.sharedHome, THREAD, { by: SHARED, at: new Date().toISOString(), text: 'The work goes on.' });
+	callsOf(made);
+	await made.ok(made.outside, ['agents', 'request', 'nudge']);
+	assert.deepEqual(callsOf(made).filter((call) => call.startsWith('result ')), []);
+	await made.ok(made.shared, ['agents', 'request', 'answer', THREAD], { stdin: 'Merged as abc123.', session: there });
+	callsOf(made);
+	await made.ok(made.outside, ['agents', 'request', 'nudge']);
+	assert.deepEqual(callsOf(made).filter((call) => call.startsWith('result ')), ['result -session c1 Request a-wider-table to Agent heron is answered: A wider table']);
 });
 
 test('KALFA_PLACE counts for a conversation outside every repository alone', async () => {
