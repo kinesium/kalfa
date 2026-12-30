@@ -273,7 +273,11 @@ test('a Task stops on one machine and goes on on the other and back, with its me
 		last.git('push', '-q', 'origin', 'feat/nest');
 		await last.closesTask('feat-nest', 'four eggs lie in it');
 		last.kalfa(['planner', 'task', 'reconciled', '--task', 'feat-nest']);
-		assert.ok(one.calls().some((line) => line.startsWith(`prompt ${back.id} kalfa worker result `)), 'its result comes to the session that went on with it');
+		const told = one.calls();
+		assert.ok(told.some((line) => line.startsWith(`result -agent heron -session ${back.id} Task feat-nest closed`)), 'booster is told that its result waits for the session that went on with it');
+		assert.ok(!told.some((line) => line.startsWith(`prompt ${back.id} `)), 'and types nothing into that session');
+		assert.match(back.gets('Is the nest done?'), /- Task feat-nest closed by its worker: Make the nest bigger/);
+		assert.doesNotMatch(back.gets('And the eggs?'), /Task feat-nest closed by its worker/);
 		await last.turnEnds();
 		one.closes(last.id);
 		assert.equal(tip(), headOf(one));
