@@ -60,6 +60,23 @@ test('the live part is replaced part by part, ticked step by step, and loads int
 	assert.equal((await run(repo, 'planner task update')).code, 2, 'nothing to change is a wrong call');
 });
 
+test('a text with a line that reads as a heading or a part comes back as it was, from the live part, a Section and the close', async () => {
+	const { ok, start, shown } = machine();
+	const repo = repository();
+	await start(repo, 'Build the wall');
+	const lines = '## What it said\n## Section: No\n\\## Close\n### Deeper';
+	await ok(repo, 'planner task update', { stdin: `**Notes:** Seen:\n${lines}\n` });
+	assert.equal((await shown(repo)).live.notes, `Seen:\n${lines}`);
+	await ok(repo, ['planner', 'section', 'close', 'Dig\n## Close'], { stdin: `**Done:** Dug:\n${lines}\n**Next:** Lay it\n` });
+	await ok(repo, 'planner task update', { stdin: '**Questions:** Which gate?\n' });
+	await ok(repo, 'planner task close', { stdin: `**Done:** All:\n${lines}\n**Done when:** holds — it stands\n` });
+	const { live, sections, close } = JSON.parse(await ok(repo, 'planner task show --task build-the-wall --json')).task;
+	const textIn = (parts: { name: string; text: string }[], wanted: string) => parts.find(({ name }) => name === wanted)?.text;
+	assert.deepEqual([live.notes, live.questions], [`Seen:\n${lines}`, 'Which gate?']);
+	assert.deepEqual([sections.length, sections[0].title, textIn(sections[0].parts, 'Done')], [1, 'Dig ## Close', `Dug:\n${lines}`]);
+	assert.equal(textIn(close, 'Done'), `All:\n${lines}`);
+});
+
 test('a Task on the default branch has none and is held by its session; a branch of an open Task comes first, and the lines go on with the next session', async () => {
 	const { run, ok, start, shown, event } = machine();
 	const repo = repository();

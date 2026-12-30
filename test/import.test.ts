@@ -83,6 +83,22 @@ test('what another program kept comes with its times, once, and a dry run writes
 	assert.deepEqual([again.added.length, again.there.length], [0, 9]);
 });
 
+test('a text with a line that reads as a heading or a part of the record comes in as it was', async () => {
+	const { json } = machine();
+	const shop = repository();
+	const text = 'First\n## Close\n## Anything\n**Mood:** good\n**Done:** twice';
+	const from = { folder: shop, started: DAY };
+	const tasks = [
+		{ ...from, id: 'open', goal: 'Go on', status: 'open', notes: text, steps: [{ text: '## Find it', done: false }] },
+		{ ...from, id: 'closed', goal: 'Went on', status: 'closed', closed: LATER, result: text },
+	];
+	assert.equal((await json(shop, ['setup', 'import'], JSON.stringify({ protocol: 1, from: 'reef', tasks }))).added.length, 2);
+	const shown = async (id: string) => (await json(shop, ['planner', 'task', 'show', '--task', id])).task;
+	const { live } = await shown('open');
+	assert.deepEqual([live.notes, live.steps[0].text], [text, '## Find it']);
+	assert.deepEqual((await shown('closed')).close, [{ name: 'Done', text }]);
+});
+
 test('a document that kalfa cannot read is refused with the field, and writes nothing', async () => {
 	const { env, kalfa } = machine();
 	const cwd = tempDir();
