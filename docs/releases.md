@@ -57,6 +57,31 @@ Only that answer writes the result, which is then good and says `urgent: <reason
 With another answer, or without a terminal, as in the shell of an agent, it writes nothing and ends with 2, and no option or variable changes that.
 It does not stop an agent that sets out to get around it: one can make a pseudo terminal with `script` or `expect` and type the number, or write the status with `gh`, and GitHub cannot tell an agent from the person whose login it uses.
 
+## The way back to a release
+
+A machine that runs a kalfa from `develop` can go back to the newest release at any time, and shares its memory with machines that run a release ([the plan](plan-dev-and-release-builds.md)).
+So kalfa writes only what the newest release can read, and a new form of the memory comes in two changes with a release between them.
+
+1. The first change raises `HOME_FORMAT` in `src/core/memory/home-format.ts` and brings all that reads the new form, with its snapshot.
+   `WRITTEN_FORMAT` beside it stays, and kalfa refuses a write that would give a home a higher number.
+2. Once a release has that snapshot, the second change raises `WRITTEN_FORMAT`, and what is new goes into use.
+
+The CI holds every change to this with `node scripts/release-reads.ts`.
+It asks GitHub for the newest published release and for the snapshots in `test/fixtures/home-format` at its tag, and compares them with those of each number that kalfa writes.
+A release reads a number whose snapshot it has, because its own tests read a home of each one.
+A number that the release does not have is refused, and so is a snapshot that differs from the released one.
+The check needs no tag and no history in the clone.
+When GitHub does not answer it fails and says that nobody knows, and the job is run again.
+An urgent repair from `main` and the pull request of a release raise nothing that the newest release does not have, so they pass.
+
+The number covers the files of a Memory home, which are the records, the Rule packs, the Task Records, the Agent registry, the request threads, the Notes and their topics, and what a machine says in its ref of the sync: its state and its unfinished code.
+Other forms are shared as well, and the check does not see them:
+
+- **What kalfa and a session host or a harness say to each other**: the answers with `--json`, the changes to Notes that booster sends (`kalfa planner note apply`), and the `protocol` of [the contract](contract.md). The other side is another program, such as booster, so only a check there can say what its newest release reads. The tests here pin the documents, and a field that goes away raises `JSON_SCHEMA`, a number that booster refuses until it knows it.
+- **The small files beside a machine's state in the sync** (`about.yaml`, `same.yaml`, `doing.yaml`). An older kalfa passes over one that it cannot read, and nothing depends on them.
+- **The settings of the machine and of a repository** (`config.yaml`, `kalfa.yaml`, `module.yaml`). They have numbers of their own, and a release refuses a key that it does not know. Here a new key needs the same two steps, and nothing but the review looks for it.
+- **The state of one machine** (`install.yaml`, `.kalfa/`, the backups of a move, the state of a Module). Nothing compares it with a release, so a way back is proved by a trial.
+
 ## The publication
 
 The merge of `release/<number>` into `main` starts `.github/workflows/release.yml`.

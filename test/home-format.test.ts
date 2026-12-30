@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
@@ -18,8 +18,8 @@ import { readRegistry, registryFormat, registryPath } from '../src/core/agents.t
 import type { HostSession } from '../src/core/host-session.ts';
 import { commitHome, deferredDir, homeProblems, type Layer, projectLayerOfKey, recordPath, scanLayer } from '../src/core/memory/home.ts';
 import { memoryHome } from '../src/core/memory/homes.ts';
-import { BEFORE_NOTES, formatPath, formatWrites, HOME_FORMAT, homeFormat, KINDS_FORMAT, LIVE_FORMAT, MODES_FORMAT, newerFormat, NOTES_FORMAT, parseFormat, refFormatText } from '../src/core/memory/home-format.ts';
-import { FORMAT_FILE, NOTE_SCHEMA } from '../src/core/memory/home-raise.ts';
+import { BEFORE_NOTES, formatPath, formatWrites, HOME_FORMAT, homeFormat, KINDS_FORMAT, LIVE_FORMAT, MODES_FORMAT, newerFormat, NOTES_FORMAT, parseFormat, refFormatText, WRITTEN_FORMAT } from '../src/core/memory/home-format.ts';
+import { FORMAT_FILE, NOTE_SCHEMA, raisedTo } from '../src/core/memory/home-raise.ts';
 import { type MemoryRecord, recordFormat, renderMemoryRecord } from '../src/core/memory/record.ts';
 import { type Note, noteFormats, renderNote, renderTopic, type Topic } from '../src/core/planner/note.ts';
 import { notePath, scanNotes, topicPath } from '../src/core/planner/note-files.ts';
@@ -256,11 +256,16 @@ test('a file format of the Memory home changes only with a new number', () => {
 });
 
 test('a home that was not raised gets the files of its own number from this kalfa too', () => {
-	for (const format of [BEFORE_NOTES, NOTES_FORMAT, KINDS_FORMAT, MODES_FORMAT]) {
+	for (let format = BEFORE_NOTES; format < HOME_FORMAT; format++) {
 		// The format file in the ref of a machine says what its kalfa knows, whatever its home is.
 		const filesOf = ({ 'ref of a machine': { [FORMAT_FILE]: _, ...ref }, ...rest }: ReturnType<typeof formatsNow>) => ({ ...rest, ref });
 		assert.deepEqual(filesOf(formatsNow(format)), filesOf(JSON.parse(readFileSync(snapshotPath(format), 'utf8'))), `format ${format}`);
 	}
+});
+
+test('what a machine says in its ref has no higher number than a home gets, and no home gets one that this kalfa does not know', () => {
+	for (const hosts of [[], ['booster'], ['pi']]) assert.ok(parseFormat(refFormatText(hosts), 'a ref') <= WRITTEN_FORMAT, hosts.join());
+	assert.ok(WRITTEN_FORMAT <= HOME_FORMAT);
 });
 
 const kindTask = (home: string, id: string, kind = true) => ({ path: join(layerOf(home).dir, 'tasks', `${id}.md`), text: renderRecord(kind ? taskGuided : taskBefore) });
@@ -307,6 +312,16 @@ test('a home that its old cards hold takes no kind of work, and stays as it is',
 	assert.deepEqual([git(home, 'rev-parse', 'HEAD'), git(home, 'status', '--porcelain'), homeFormat(home)], [head, '', BEFORE_NOTES]);
 	commitHome(home, { write: [kindTask(home, 'feat-b', false)] }, 'no kind');
 	assert.equal(homeFormat(home), BEFORE_NOTES);
+});
+
+test('a number that is only read yet is given to no home, and one that has it takes the write', () => {
+	const home = newHome();
+	const { path, text } = kindTask(home, 'feat-b');
+	const brings = [{ path: relative(home, path), read: () => text }];
+	assert.equal(raisedTo(home, [], brings, KINDS_FORMAT), KINDS_FORMAT);
+	assert.throws(() => raisedTo(home, [], brings, NOTES_FORMAT), /was not changed: this needs its format 8, which this kalfa reads and does not write yet \(it writes up to 7\)/);
+	commitHome(home, { write: [kindTask(home, 'feat-a')] }, 'a later kalfa');
+	assert.equal(raisedTo(home, [], brings, NOTES_FORMAT), KINDS_FORMAT);
 });
 
 test('only a file that says something of autonomous work raises a home to its number: a Task Record, a Note, the registry, and a copy', () => {
