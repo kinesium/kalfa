@@ -15,7 +15,7 @@ import { Fell, Paused } from './outcome.ts';
 import { type Ran, run } from './program.ts';
 import { withThisNode } from './source.ts';
 
-const SMOKE_MS = 240_000;
+const SMOKE_MS = 360_000;
 const READ_MS = 20_000;
 const LOCAL_MS = 30_000;
 
