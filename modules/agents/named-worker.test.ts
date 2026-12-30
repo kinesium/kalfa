@@ -51,7 +51,7 @@ test('it starts in the main checkout with no branch and no worktree; its Task na
 	const before = stateOf(repo.main);
 	const { out, error } = await worker(infra, main, args(), host);
 	assert.equal(error, undefined);
-	assert.match(out, /^Task why-slow started: .*why-slow\.md\nStarted worker session new3 of Agent infra in .*\/proj on Task why-slow\.\nIts short id is \w{4}: name the session to the user by its name and this id\.\nIts Task close tells this session the result, as a later prompt: do not wait in this turn\.$/);
+	assert.match(out, /^Task why-slow started: .*why-slow\.md\nStarted worker session new3 of Agent infra in .*\/proj on Task why-slow\.\nIts short id is \w{4}: name the session to the user by its name and this id\.\nIts result waits here until the user's next prompt brings it: do not wait in this turn\.$/);
 	assert.deepEqual(calls, [['start', repo.main, 'infra', 'worker', namedWorkerPrompt('infra', { starter: named('i1') }, 'why-slow')]]);
 	const [prompt] = promptsOf(calls);
 	assert.ok(isAgentPrompt(prompt!) && !prompt!.includes('\n'), 'the host types it, and the idle guard lets it pass');
@@ -162,10 +162,9 @@ test('its close brings the answer to the session that started it and ends its se
 	const { base, root, own, host, calls } = await started();
 	const closed = await cli(host, root, own.env, ['task', 'close'], '**Done when:** holds — the build runs twice\n');
 	assert.equal(closed.error, undefined);
-	assert.match(closed.out, /^the result of Task why-slow waits for session i1: booster types it there .*\nThis worker session closes once your turn has ended: do the Cleanup of the Task in this turn, and start no new work\.$/m);
-	assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['prompt', 'i1'], ['finish', own.id]]);
-	assert.match(calls[0]![2]!, /^kalfa worker result [0-9a-f]{8}: Task why-slow closed, Done when holds: Find what is slow\. Read its record \([^)]*\), see that it answers the goal, without doing the work again, and tell the user in a few lines\. /);
-	assert.deepEqual(calls[1]!.slice(2), [own.task, 'the build runs twice']);
+	assert.match(closed.out, /^the result of Task why-slow waits for session i1: its next prompt brings it\nThis worker session closes once your turn has ended: do the Cleanup of the Task in this turn, and start no new work\.$/m);
+	assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['finish', own.id]]);
+	assert.deepEqual(calls[0]!.slice(2), [own.task, 'the build runs twice']);
 	assert.match(waitingResults(base)[0]!.text, /^Task why-slow closed by its worker: Find what is slow\n/);
 	assert.match((await cli(host, root, own.env, ['task', 'reconciled'])).out, /^Task why-slow reconciled/, 'the Cleanup runs in the same turn, still with no --task');
 	assert.deepEqual(readRecord(root, own.task, base)?.header.session, named(own.id), 'the record names it after the close too');
@@ -173,7 +172,7 @@ test('its close brings the answer to the session that started it and ends its se
 	const open = await started();
 	const notMet = await cli(open.host, open.root, open.own.env, ['task', 'close'], '**Done when:** not met — the log is gone\n');
 	assert.doesNotMatch(notMet.out, /closes once your turn/);
-	assert.deepEqual(open.calls.map((c) => c.slice(0, 2)), [['prompt', 'i1']]);
+	assert.deepEqual(open.calls, []);
 });
 
 test('an orchestrator lists it as a part, and its result comes there as a prompt', async () => {

@@ -3,7 +3,6 @@ import { chmodSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { parse } from 'yaml';
-import { isAgentPrompt } from '../../src/core/agent-host.ts';
 import { registryPath } from '../../src/core/agents.ts';
 import { twoHomes } from '../../src/core/memory/homes.ts';
 import { editSettings } from '../../src/core/settings-edit.ts';
@@ -20,7 +19,7 @@ case "$1" in
   project) cat "$KALFA_TEST_WORLD/projects.json" ;;
   list) log "$@"; cat "$KALFA_TEST_WORLD/sessions.json" ;;
   new) echo started ;;
-  prompt) log "$@"; [ ! -e "$KALFA_TEST_WORLD/refuses" ] || { echo "the conversation is closed" >&2; exit 1; } ;;
+  result) log "$@"; [ ! -e "$KALFA_TEST_WORLD/refuses" ] || { echo "no conversation has the id" >&2; exit 1; } ;;
   *) log "$@" ;;
 esac
 `;
@@ -63,40 +62,32 @@ async function hook(made: World, name: string, payload: object, session = talk('
 const say = (made: World, prompt: string, session?: NodeJS.ProcessEnv) => hook(made, 'prompt.submit', { hook_event_name: 'UserPromptSubmit', prompt }, session);
 const start = (made: World, source: string, session?: NodeJS.ProcessEnv, cwd?: string) => hook(made, 'session.start', { hook_event_name: 'SessionStart', source }, session, cwd);
 
-const GOES_ON = 'Start the next step only where the user already approved it; otherwise ask. Then end the turn: the user did not start it, and waits while it runs.';
-
-test('a conversation asks a Shared Agent; the question and the answer are typed into it once each, and it replies and says done itself', async () => {
+test('a conversation asks a Shared Agent; the question and the answer start no turn, its next prompt brings each once, and it replies and says done itself', async () => {
 	const made = await world();
 	const asked = await asks(made);
 	assert.match(asked.out, /^Thread a-wider-table: this conversation asks Agent heron \(hop 1\)\.$/m);
-	assert.match(asked.out, /each question, and the answer, comes here as a later prompt/);
+	assert.match(asked.out, /each question, and the answer, waits here until the user's next prompt brings it/);
 	const file = () => parse(readFileSync(threadPath(made.sharedHome, THREAD), 'utf8'));
 	assert.deepEqual([file().from, file().messages[0].by, file().hops], [{ agent: 'conversation', session: { host: 'booster', id: 'c1', machine: 'box' } }, 'conversation', 1]);
 	assert.ok(!existsSync(threadPath(made.localHome, THREAD)));
 
 	await receives(made, 'take');
 	callsOf(made);
-	assert.match((await receives(made, 'ask', 'How wide?')).out, /^the conversation that asked, booster session c1 on box: booster types it there as a prompt of its own once that session is free$/m);
-	const [question, ...more] = callsOf(made);
-	assert.deepEqual(more, [], 'the exit status of the prompt decides, so nothing lists the sessions first');
-	const { id } = waitingResults(made.env)[0]!;
-	const typed = `kalfa request result ${id}: Request a-wider-table to Agent heron asks a question: A wider table. Read it (kalfa agents request show a-wider-table), then answer it: kalfa agents request reply a-wider-table. When the answer is the user's to give, ask them first. ${GOES_ON}`;
-	assert.equal(question, `prompt c1 ${typed}`);
-	assert.ok(isAgentPrompt(typed));
-	assert.equal((await say(made, typed)).context, '', 'the prompt says it all');
+	assert.match((await receives(made, 'ask', 'How wide?')).out, /^the conversation that asked, booster session c1 on box: its next prompt brings it$/m);
+	assert.deepEqual(callsOf(made), ['result -session c1 Request a-wider-table to Agent heron asks a question: A wider table'], 'booster is told with no Agent, and nothing is typed or listed');
+	assert.match((await start(made, 'resume')).systemMessage ?? '', /1 result of work that ended waits/);
+	const question = await say(made, 'Good morning to you');
+	assert.match(question.context, /^What came back on the requests of this conversation while it waited[^]*check the proof of an answer once at most[^]*Start a next step only where it has the user's yes already; otherwise ask\.[^]*\n- Request a-wider-table to Agent heron asks a question: A wider table\n {2}Read it \(kalfa agents request show a-wider-table\), then answer it: kalfa agents request reply a-wider-table\. When the answer is the user's to give, ask them first\.$/);
 	assert.deepEqual(waitingResults(made.env), []);
+	assert.equal((await say(made, 'And then?')).context, '', 'it comes once');
 	await made.ok(made.outside, ['agents', 'request', 'nudge']);
 	assert.deepEqual(callsOf(made), [], 'a nudge does not tell it again');
 
 	assert.equal((await replies(made, 'reply', 'Three columns.')).code, 0);
 	callsOf(made);
 	await receives(made, 'answer', 'Merged as abc123.');
-	const [answer, ...others] = callsOf(made);
-	assert.deepEqual(others, []);
-	assert.match(answer!, /^prompt c1 kalfa request result [0-9a-f]{8}: Request a-wider-table to Agent heron is answered: A wider table\. Read the answer and check its proof \(kalfa agents request show a-wider-table\), then kalfa agents request done a-wider-table, or reply with what is missing\. Tell the user the outcome in a few lines\. Start the next step/);
-	const first = await say(made, 'How far is it?');
-	assert.match(first.context, /^What came back on the requests of this conversation while it waited[^]*\n- Request a-wider-table to Agent heron is answered: A wider table\n/);
-	assert.match((await say(made, answer!.slice('prompt c1 '.length))).stopReason ?? '', /a prompt before this one brought the result already/);
+	assert.deepEqual(callsOf(made), ['result -session c1 Request a-wider-table to Agent heron is answered: A wider table']);
+	assert.match((await say(made, 'How far is it?')).context, /\n- Request a-wider-table to Agent heron is answered: A wider table\n {2}Read the answer and check its proof \(kalfa agents request show a-wider-table\), then kalfa agents request done a-wider-table, or reply with what is missing\. Tell the user the outcome in a few lines\.$/);
 	await receives(made, 'note', 'The worker closed.');
 	assert.equal((await say(made, 'And now what?')).context, '', 'a note tells nothing');
 
@@ -148,22 +139,26 @@ test('the registry takes no Agent with the name of the asker of a conversation',
 	assert.match((await made.kalfa(made.shared, ['agents', 'request', 'new', '--to', SHARED, '--summary', 'S'], { stdin: 'x', session: talk('c1') })).err, /'conversation' is no Agent's name/);
 });
 
-test('a prompt that booster refuses keeps the result, booster is told with no Agent, and the next prompt brings it', async () => {
+test('a notice that booster refuses loses no result, and the line says so', async () => {
 	const made = await world();
 	await asks(made);
 	await receives(made, 'take');
-	callsOf(made);
 	refuse(made);
 	const { out } = await receives(made, 'ask', 'How wide?');
-	assert.match(out, /^the conversation that asked, booster session c1 on box: its next prompt brings it \(booster prompt: the conversation is closed\)$/m);
-	const [typed, told, ...more] = callsOf(made);
-	assert.match(typed!, /^prompt c1 kalfa request result /);
-	assert.equal(told, 'result -session c1 Request a-wider-table to Agent heron asks a question: A wider table');
-	assert.deepEqual(more, []);
-	assert.match((await start(made, 'resume')).systemMessage ?? '', /1 result of work that ended waits/);
-	const brought = await say(made, 'Good morning to you');
-	assert.match(brought.context, /- Request a-wider-table to Agent heron asks a question: A wider table\n {2}Read it \(kalfa agents request show a-wider-table\), then answer it: kalfa agents request reply a-wider-table\./);
+	assert.match(out, /^the conversation that asked, booster session c1 on box: its next prompt brings it; the user gets no notice of it \(booster result: no conversation has the id\)$/m);
+	assert.match((await say(made, 'Good morning to you')).context, /- Request a-wider-table to Agent heron asks a question: A wider table\n/);
 	assert.deepEqual(waitingResults(made.env), []);
+});
+
+test('a prompt that an older kalfa queued for an answer brings it once, and a late one is stopped', async () => {
+	const made = await world();
+	await asks(made);
+	await receives(made, 'take');
+	await receives(made, 'answer', 'Merged.');
+	const typed = `kalfa request result ${waitingResults(made.env)[0]!.id}: Request a-wider-table to Agent heron is answered: A wider table. Read the answer.`;
+	assert.deepEqual(await say(made, typed), { context: '' }, 'the prompt says it all');
+	assert.deepEqual(waitingResults(made.env), []);
+	assert.match((await say(made, typed)).stopReason ?? '', /a prompt before this one brought the result already/);
 });
 
 test('a drop by the other side or by the user comes to the conversation, and its own drop does not', async () => {
@@ -176,8 +171,9 @@ test('a drop by the other side or by the user comes to the conversation, and its
 		const cwd = { receiver: made.shared, operator: made.shared2, conversation: made.outside }[who];
 		const session = { receiver: RECEIVER, operator: {}, conversation: talk('c1') }[who];
 		await made.ok(cwd, ['agents', 'request', 'drop', THREAD, 'Not', 'needed'], { session });
-		const typed = callsOf(made).filter((call) => call.startsWith('prompt c1 '));
-		assert.deepEqual(typed.map((call) => /: Request a-wider-table to Agent heron was dropped by ([^:]+): /.exec(call)?.[1]), by ? [by] : [], who);
+		const calls = callsOf(made);
+		assert.deepEqual(calls.filter((call) => call.startsWith('prompt c1 ')), [], who);
+		assert.deepEqual(calls.filter((call) => call.startsWith('result ')), by ? [`result -session c1 Request a-wider-table to Agent heron was dropped by ${by}: A wider table`] : [], who);
 	}
 });
 
@@ -191,16 +187,16 @@ test('an answer that the sync brought is told by kalfa agents request nudge, onc
 	writeFileSync(join(two.XDG_CONFIG_HOME!, 'kalfa', 'config.yaml'), `schema: 1\nmachine: two\nmodules: [agents]\nsync-list: [github.com/o/${SHARED}*]\n`);
 	const answered = await made.ok(made.shared, ['agents', 'request', 'answer', THREAD], { stdin: 'Merged.', session: there });
 	assert.match(answered.out, /^booster session c1 on box, the conversation that asked, is told there once the thread has come to that machine; nothing is sent from this one$/m);
-	assert.deepEqual(callsOf(made).filter((call) => call.startsWith('prompt')), []);
+	assert.deepEqual(callsOf(made).filter((call) => /^(prompt|result) /.test(call)), []);
 	await made.ok(made.outside, ['agents', 'request', 'nudge'], { session: { ...there, KALFA_AGENT: '', KALFA_AGENT_ROLE: '' } });
-	assert.deepEqual(callsOf(made).filter((call) => call.startsWith('prompt')), [], 'the other machine never tells it');
+	assert.deepEqual(callsOf(made).filter((call) => /^(prompt|result) /.test(call)), [], 'the other machine never tells it');
 
 	const before = stateOf(made.sharedHome);
-	assert.match((await made.ok(made.outside, ['agents', 'request', 'nudge'])).out, /^a-wider-table: the conversation that asked, booster session c1 on box: booster types it there/m);
-	assert.match(callsOf(made).join('\n'), /^prompt c1 kalfa request result [0-9a-f]{8}: Request a-wider-table to Agent heron is answered: /);
+	assert.match((await made.ok(made.outside, ['agents', 'request', 'nudge'])).out, /^a-wider-table: the conversation that asked, booster session c1 on box: its next prompt brings it$/m);
+	assert.match(callsOf(made).join('\n'), /^result -session c1 Request a-wider-table to Agent heron is answered: /m);
 	await made.ok(made.outside, ['agents', 'request', 'nudge']);
 	assert.match((await made.ok(made.outside, ['agents', 'request', 'nudge', THREAD])).out, /was told already/);
-	assert.deepEqual(callsOf(made).filter((call) => call.startsWith('prompt')), []);
+	assert.deepEqual(callsOf(made).filter((call) => /^(prompt|result) /.test(call)), []);
 	assert.equal(stateOf(made.sharedHome), before, 'the mark is of this machine, so the thread keeps its format');
 });
 

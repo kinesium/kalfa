@@ -131,6 +131,10 @@ request of a large session past the prompt cache: in every session that waits
 for the Operator's words their prompt and their answer pass, and in a request
 session they do not.
 
+From 2026-12-13 to 2026-12-30 the result of work that the main session started
+reached it as a prompt, as the next paragraphs say. Since then it [starts no turn
+there](#amendment-2026-12-30-a-report-starts-no-turn).
+
 The result of work that the main session started reaches it as a prompt of its
 own: a worker's, an orchestrator's, and the end of a request it sent, done or
 dropped. The session host types that prompt once the session is free: its agent
@@ -447,8 +451,8 @@ The amendments of 2026-12-12 on the Agent per repository, the main sessions and
 the orchestrator are built in steps by the Plan [An Agent per
 repository](../plan-agent-per-repository.md). Since 2026-12-13 booster starts a
 main session when the Operator opens its Agent and keeps only those live, each
-result comes to a main session as a prompt once it is free, booster tells the
-Operator of one that no session took, and the practices of the apps are in the
+result comes to a main session as a prompt once it is free (until 2026-12-30),
+booster tells the Operator of one that waits, and the practices of the apps are in the
 Personal layer. The orchestrator is built in kalfa and booster since the same
 day: one has run with live sessions up to its result in the main session, but
 not yet with a worker or over a Reset. The registry holds one Agent per
@@ -506,7 +510,9 @@ an older kalfa on another machine refuses a thread with a field that it does not
 know. A conversation holds no taken thread, so each of its requests is the first
 of its chain, and it starts no worker and no orchestrator.
 
-**What comes back is typed into the conversation itself.** This is the exception
+**What comes back goes to the conversation itself**, at first typed into it and
+since 2026-12-30 [with the Operator's next
+prompt](#amendment-2026-12-30-a-report-starts-no-turn). This is the exception
 to the rule that no question lands in a session the Operator talks to. The rule
 is there because a request landed in the context of unrelated work. A
 conversation has one subject and the request came out of it, so it knows the
@@ -644,3 +650,47 @@ to it, while a Note that cannot be read changes nothing. The session learns it f
 the session host, to which the change gives the words to type, and otherwise at its
 next start, at a Section close or at its close. That close is the one of guided
 work, and the record is then written without the mode.
+
+## Amendment 2026-12-30: a report starts no turn
+
+The result of a worker, an orchestrator or a request is no longer typed into a
+session that the Operator talks to: an Agent's main session, one with no role, or a
+conversation. It waits there, the session host tells the Operator so, and their
+next prompt brings it once, as background. For a conversation the same holds for
+each question and each answer on its requests. This is again the way of
+2026-12-12, and it ends the decision of 2026-12-13.
+
+**Why it was typed, and why no more.** Results were typed because the work stood
+still until the Operator came back and asked. What was missing then was an owner of
+the work. Now the owner, a worker or an orchestrator, goes on with each step that
+has a yes, and its report comes when nothing is left that can go on without the
+Operator. A turn for such a report moves no work. It only puts itself between two
+sentences of a talk about something else, and the Operator waits while it runs.
+booster's design of [threads, owners and
+reports](https://github.com/kinesium/booster/blob/main/docs/design.md#threads-owners-and-reports)
+builds on this, and this is its first step.
+
+**What the session does with it.** It acts on the Operator's prompt first. Then it
+checks the proof of a closed Task once at most, tells each result in a few lines,
+and starts a next step only where it has their yes.
+
+**Sessions that go on by themselves still get prompts**: an orchestrator its
+workers' results, a request session and a worker the answers and the nudges of
+their threads. Nobody writes there, so a result that waited would stop the work.
+The role alone decides this. A session with no role counts as the Operator's also in
+a folder that no Agent owns, where the session host can name an Agent for it; one
+with no Agent starts no work and sends no request, so nothing comes back to it.
+
+A conversation whose program sleeps is no longer woken by an answer. The session
+host still knows it, takes the notice, and starts the program again with the next
+prompt, which brings the answer.
+
+The price is the one of 2026-12-12: a result can wait for hours, and a question to
+a conversation as well, until the Operator writes. The notice and the mark of the
+session host are what tells them. Where the harness has no hook for prompts nothing
+brings the result, and the Task Record or the thread holds it.
+
+A prompt that an older kalfa gave to the session host's queue is still typed after
+an upgrade, since kalfa cannot take it back. It brings its result once, and one that
+comes after a prompt of the Operator's is stopped, so the code that reads such a
+prompt stays.

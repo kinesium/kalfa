@@ -1,6 +1,6 @@
 ---
 name: request
-description: Asks another Agent for work it owns, and works the requests of this session's Agent, through kalfa request threads (ADR 0005); each thread has its own request session, which answers a small request itself and gives a larger one to a worker session. Use when a prompt starts with "kalfa request <id>" or "kalfa request result", when the session start lists request threads or names a request or main session, or when the work needs a change in a repository or live system that another Agent owns, or a decision that needs its context.
+description: Asks another Agent for work it owns, and works the requests of this session's Agent, through kalfa request threads (ADR 0005); each thread has its own request session, which answers a small request itself and gives a larger one to a worker session. Use when a prompt starts with "kalfa request <id>" or "kalfa request result", when the end of a request or what came back on one comes as background with a prompt, when the session start lists request threads or names a request or main session, or when the work needs a change in a repository or live system that another Agent owns, or a decision that needs its context.
 ---
 
 # Request threads
@@ -23,15 +23,16 @@ Proof: what the answer must show (a merged commit, the live object).
 EOF
 ```
 
-Do not wait in the turn: the answer arrives as a later prompt. Go on with other
-work, or end the turn. In a session the user talks to (a main session, or
-one with no role) no question and no answer is typed: a request session of this
-Agent answers the questions and checks the answer, and it has only the thread,
-so write down what it needs for that. Only the end of the thread comes here (the
-end of a request, below). A request made while this session works on a taken
-thread is one hop further in its chain; if the session works on more than one,
-name the one it serves with `--for <id>`. The fourth request in a chain waits for
-the user; tell the user its id, never release it.
+Do not wait in the turn: go on with other work, or end it. A worker, a request
+and an orchestrator session get the answer as a later prompt. In a session the
+user talks to (a main session, or one with no role) nothing is typed: a request
+session of this Agent answers the questions and checks the answer, and it has
+only the thread, so write down what it needs for that. Only the end of the
+thread comes here, with the user's next prompt (the end of a request, below). A
+request made while this session works on a taken thread is one hop further in
+its chain; if the session works on more than one, name the one it serves with
+`--for <id>`. The fourth request in a chain waits for the user; tell the user
+its id, never release it.
 
 An orchestrator session asks for the parts of its work that other Agents own.
 Each request becomes a part of its Task and is the first of its chain, and the
@@ -43,17 +44,17 @@ reply in the same thread, not a new request (the orchestrator skill).
 A conversation is a talk with the user that belongs to no Agent; its session
 start says so. It asks with the same command, one request for each Agent that
 owns a part, and only after the user said yes to that request. No request
-session stands in for it: each question, each answer and a drop come here, as a
-prompt "kalfa request result <id>: Request <thread> to Agent … asks a question …"
-(or "is answered", or "was dropped by …"), or as background with the user's
-next prompt.
+session stands in for it: each question, each answer and a drop wait here, and the
+user's next prompt brings them as background ("What came back on the requests of
+this conversation …"). None starts a turn. Act on the user's prompt first, then:
 
 1. Read the thread: `kalfa agents request show <thread>`.
 2. A question: answer it with `kalfa agents request reply <thread>`, the answer
    on stdin. When it is the user's to give, ask them first.
-3. An answer: check its proof yourself, then `kalfa agents request done
+3. An answer: check its proof yourself, once at most, then `kalfa agents request done
    <thread>`, or `reply` with what is still missing.
-4. Tell the user the outcome in a few lines, and end the turn.
+4. Tell the user the outcome in a few lines. Start a next step only where it has
+   their yes already; otherwise ask.
 
 Only the conversation that asked can reply, say done or drop. It starts no
 workers and takes no request.
@@ -171,16 +172,13 @@ talks to it, and that session checks no more. A question: `kalfa agents request 
 
 ## The end of a request
 
-In a session the user talks to, the end of a request it sent, done or
-dropped, comes as a prompt "kalfa request result <id>: Request <thread> to Agent
-… is done …" once the session is free. The user did not start that turn and
-waits while it runs, so keep it short: read the thread (`kalfa agents request show
-<thread>`) and tell the user the outcome in a few lines, or the reason of a
-drop. A done request needs no second check, since the request session of this
-Agent checked its proof. Start the next step only where the user already
-approved it; otherwise ask, and end the turn. A session that took a thread for
-the user learns of a drop in the same way, and stops its work first.
+In a session the user talks to, the end of a request it sent, done or dropped,
+starts no turn. It waits, and the user's next prompt brings it as background
+("Work that ended while this session waited …"). Act on their prompt first. Then
+read the thread (`kalfa agents request show <thread>`) and tell the user the
+outcome in a few lines, or the reason of a drop. A done request needs no second
+check, since the request session of this Agent checked its proof. Start the next
+step only where it has the user's yes already; otherwise ask. A session that took
+a thread for the user learns of a drop in the same way, and stops its work first.
 
-It comes once. When the user writes before that prompt, or no session lived
-to take it, their next prompt brings it as background: act on their prompt
-first. A session that marks a thread done or drops it itself is told nothing.
+It comes once. A session that marks a thread done or drops it itself is told nothing.

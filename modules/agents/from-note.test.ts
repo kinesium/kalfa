@@ -38,7 +38,7 @@ test('a named worker and an orchestrator start from a Note too', async () => {
 	const two = await marked();
 	const { out, error } = await orchestrator(two.infra, two.main, ['--note', 'aa01', '--name', 'both-tools'], two.host);
 	assert.equal(error, undefined);
-	assert.match(out, /It is autonomous, so it asks the user nothing\. Its Task close tells/);
+	assert.match(out, /It is autonomous, so it asks the user nothing\. Its result waits here/);
 	assert.deepEqual(two.calls, [['start', two.root, 'infra', 'orchestrator', orchestratorPrompt('infra', starter, 'both-tools', words)]]);
 	assert.deepEqual([(await two.get()).task, readRecord(two.root, 'both-tools', two.base)!.header.mode], [{ id: 'both-tools' }, 'autonomous']);
 });
@@ -152,11 +152,10 @@ test('a session of an autonomous Task is told so at each start, and the workers 
 });
 
 test('the result that the starter gets names the end', async () => {
-	const { base, host, root, sessions, calls, start } = await marked();
+	const { base, host, root, sessions, told, start } = await marked();
 	assert.equal((await start(['--name', 'why-slow'])).error, undefined);
 	const own = agentEnv(base, sessions.at(-1)!.id, 'worker');
-	calls.length = 0;
 	const { error } = await cli(host, root, own, ['task', 'close', '--end', 'stopped', '--reason', 'secret'], '**Done:** x\n**Decisions:** none\n**Done when:** not met — it needs a key\n');
 	assert.equal(error, undefined);
-	assert.match(JSON.stringify([calls, sessions]), /not met, stopped: secret/);
+	assert.match(told[0]![2]!, /not met, stopped: secret/);
 });
