@@ -24,7 +24,7 @@ import { KalfaError } from '../errors.ts';
 export const HOME_FORMAT = 11;
 
 /** The highest number that this kalfa gives a home. The CI refuses one that the newest release does not read (scripts/release-reads.ts), so it follows HOME_FORMAT in a later change (docs/releases.md). */
-export const WRITTEN_FORMAT = 10;
+export const WRITTEN_FORMAT = 11;
 
 /** The first number of a home in which a Task Record can have a live part and more than one branch, and in which the name of a session can have any host. */
 export const LIVE_FORMAT = 10;
