@@ -33,8 +33,21 @@ export const DONE_WHEN_PART = 'Done when';
 /** The parts that only the close of an autonomous Task has: how to see what changed, and how to undo it. */
 export const SEE_PART = 'See';
 export const UNDO_PART = 'Undo';
-const GUIDED_CLOSE_PARTS: readonly string[] = [...CORE_PARTS, DONE_WHEN_PART];
-export const CLOSE_PARTS: readonly string[] = [...GUIDED_CLOSE_PARTS, SEE_PART, UNDO_PART];
+/** The close part that says what nobody checked, or the word none. */
+export const NOT_CHECKED_PART = 'Not checked';
+/**
+ * How a record names that part, and the one with the ids of the Notes that the close gives as its next steps. Both are
+ * parts of the planner Module there, since a kalfa from before them reads any Module part and refuses another name.
+ */
+const NOT_CHECKED_KEPT = 'planner.not-checked';
+const NEXT_CARDS_KEPT = 'planner.next-cards';
+/** The names in the close of a record's file, beside those of Modules: a new one there needs a new number of the home. */
+export const CLOSE_PARTS: readonly string[] = [...CORE_PARTS, DONE_WHEN_PART, SEE_PART, UNDO_PART];
+/** The names that a close is given with. */
+const GUIDED_SPOKEN_PARTS: readonly string[] = [...CORE_PARTS, DONE_WHEN_PART, NOT_CHECKED_PART];
+const SPOKEN_PARTS: readonly string[] = [...CLOSE_PARTS, NOT_CHECKED_PART];
+/** The name of a part as a person writes and reads it. */
+export const partName = (name: string): string => (name === NOT_CHECKED_KEPT ? NOT_CHECKED_PART : name);
 const DONE_WHEN_ANSWER = /^(holds|not met)\s*[—–:-]\s*\S/i;
 const REQUIRED_PART = 'Done';
 const PART_LINE = /^\*\*([^*:]+):\*\*[ \t]*(.*)$/;
@@ -220,8 +233,23 @@ export function liveParts(text: string): Parts {
 
 /** The closing parts of the Task with this header, which may answer its finish line. */
 export function closeParts(text: string, modules: readonly string[], { mode }: Pick<TaskHeader, 'mode'>): Parts {
-	return parseParts(text, (module) => modules.includes(module), 'the Task close', mode ? CLOSE_PARTS : GUIDED_CLOSE_PARTS);
+	const parts = parseParts(text, (module) => modules.includes(module), 'the Task close', mode ? SPOKEN_PARTS : GUIDED_SPOKEN_PARTS);
+	if (parts.has(NEXT_CARDS_KEPT)) throw new KalfaError('the Task close: the next cards are given with --next-card <note id>, not as a part');
+	if (parts.has(NOT_CHECKED_KEPT) && parts.has(NOT_CHECKED_PART)) throw new KalfaError(`the Task close: the part **${NOT_CHECKED_PART}:** is given twice`);
+	return new Map([...parts].map(([name, body]) => [name === NOT_CHECKED_PART ? NOT_CHECKED_KEPT : name, body]));
 }
+
+/** What the close says that nobody checked: `none` where it says that nothing is left, and nothing where it does not say. */
+export const notCheckedOf = ({ close }: Pick<TaskRecord, 'close'>): string | undefined => close?.get(NOT_CHECKED_KEPT);
+
+/** The close with the Notes of the next steps. */
+export const withNextCards = (close: Parts | undefined, ids: readonly string[]): Parts | undefined => (ids.length ? new Map([...(close ?? []), [NEXT_CARDS_KEPT, ids.join(', ')]]) : close);
+
+/** The ids of the Notes that the close names as the next steps; none where it names no card. */
+export const nextCardsOf = ({ close }: Pick<TaskRecord, 'close'>): string[] | undefined => close?.get(NEXT_CARDS_KEPT)?.split(', ');
+
+/** The parts of a close as a person reads them; the next cards are no text of it (nextCardsOf). */
+export const spokenParts = (close: Parts): Parts => new Map([...close].flatMap(([name, body]) => (name === NEXT_CARDS_KEPT ? [] : [[partName(name), body] as const])));
 
 /** How the finish line of a guided Task is answered, and that of an autonomous one, whose session asks nobody. */
 const HOW_TO_CLOSE = [
@@ -234,7 +262,7 @@ const HOW_TO_END = [
 	`  done:    **${DONE_WHEN_PART}:** holds — <proof>, with **${SEE_PART}:** <how the user sees it, and in which version> and **${UNDO_PART}:** <how it is undone>`,
 	`  design:  --end design [--page <path>] and **${DONE_WHEN_PART}:** not met — <what the yes is needed for>`,
 	`  stopped: --end stopped --reason ${STOP_REASONS.join('|')} and **${DONE_WHEN_PART}:** not met — <what is needed and the question to the user, in one or two sentences, then the recommendation with its reason, which begins with "I recommend">`,
-	`On a branch, commit all of the work first. Each has **Done:** <what changed> and **Decisions:** with one item per decision, "- <decision> Alternative: <other>", or the word none.`,
+	`On a branch, commit all of the work first. Each has **Done:** <what changed>, **Decisions:** with one item per decision, "- <decision> Alternative: <other>", or the word none, and **${NOT_CHECKED_PART}:** with what nobody checked, or the word none.`,
 ].join('\n');
 
 /**
@@ -324,6 +352,8 @@ export interface Debrief {
 	/** Of one that ended at a design or stopped. */
 	why?: string;
 	undo?: string;
+	/** What nobody checked, or the word none; absent where the close does not say. */
+	notChecked?: string;
 }
 
 /** The debrief of a closed autonomous Task; none of any other. */
@@ -337,6 +367,7 @@ export function debriefOf(record: TaskRecord): Debrief | undefined {
 		see: close.get(SEE_PART),
 		...(verdictOf(record) === 'holds' ? { proof: reason } : { why: reason }),
 		undo: close.get(UNDO_PART),
+		notChecked: notCheckedOf(record),
 	};
 }
 

@@ -3,14 +3,18 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { StartedJson } from '../modules/agents/json.ts';
 import type { NoteJson, TaskDetailJson } from '../modules/planner/json.ts';
+import type { RefusalJson } from '../src/cli/json.ts';
 import type { AgentHost } from '../src/core/agent-host.ts';
 import { registryPath } from '../src/core/agents.ts';
 import { headCommit } from '../src/core/git.ts';
 import { commitHome } from '../src/core/memory/home.ts';
-import { memoryHome } from '../src/core/memory/homes.ts';
+import { memoryHome, placeOf } from '../src/core/memory/homes.ts';
+import { applyChanges } from '../src/core/planner/note-store.ts';
 import type { TaskRecord } from '../src/core/task-record.ts';
 import { liveOrArchivedRecord } from '../src/core/task-store.ts';
+import { tempDir } from './helpers.ts';
 import { document, runNote } from './note-fixtures.ts';
 import { agentEnv, cli, named, ownMachine, worker } from './request-fixtures.ts';
 import { git, servedAs } from './space-fixtures.ts';
@@ -43,6 +47,38 @@ export async function marked(fields: object = WORK) {
 		assert.deepEqual(await get(), before);
 	};
 	return { ...setup, root: setup.repo.main, home, apply, get, set, setRegistry, start, nothingStarted };
+}
+
+/** What `--json` prints of a start: its document, or the refusal. */
+export type StartDocument = Partial<StartedJson> & { schema: number; refused?: RefusalJson };
+
+export interface HostStart {
+	host?: AgentHost;
+	env?: NodeJS.ProcessEnv;
+	/** What the session host says to the session. */
+	text?: string;
+	command?: typeof worker;
+	json?: boolean;
+}
+
+/** The same machine with the Note in Ready in place of the mark, which the session host starts itself: from no session, outside every repository. */
+export async function ready(fields: object = WORK) {
+	const setup = await marked();
+	await setup.set({ goal: null, doneWhen: null, kind: null, ...fields, mode: null, state: 'ready' });
+	const outside = tempDir();
+	const byHost = async (args: string[], { host = setup.host, env = setup.base, text = '', command = worker, json = true }: HostStart = {}) => {
+		const { code, out, error } = await command(outside, env, ['--note', 'aa01', ...args, ...(json ? ['--json'] : [])], host, text);
+		return { code, out, error, doc: (json && out ? JSON.parse(out) : undefined) as StartDocument | undefined };
+	};
+	/** Changes the Note in the middle of a start, where nothing can be waited for; gives its new version. */
+	const setNow = (base: string, change: object): string => {
+		const outcome = applyChanges({ env: setup.base, here: placeOf(setup.base, KEY), operator: true }, [{ change: 'aa01', base, set: change }]);
+		assert.ok('notes' in outcome);
+		return outcome.notes[0]!.version;
+	};
+	const record = (id: string): TaskRecord | undefined => liveOrArchivedRecord(setup.root, id, setup.base);
+	const tasks = async (): Promise<string[]> => JSON.parse((await cli(setup.host, setup.root, setup.base, ['task', 'list', '--json', '--all'])).out).tasks.map(({ id }: { id: string }) => id);
+	return { ...setup, outside, byHost, setNow, record, tasks };
 }
 
 export const DONE = '**Done:** It is dark.\n**Decisions:** none\n**Done when:** holds — the test ran\n**See:** Open it.\n**Undo:** Revert it.\n';

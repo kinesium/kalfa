@@ -125,6 +125,8 @@ export interface RefusalJson {
 	message: string;
 	/** `live-threads`: the ids of the request threads. */
 	threads?: string[];
+	/** Of a start from a Note (`kalfa agents worker --note`): the Task that the Note has. */
+	task?: string;
 }
 
 /** `kalfa setup doctor --json`: `{ schema, version, harnesses: HarnessJson[], watch: string[] }`, where `watch` has the file and the folders whose change changes what the other documents say. The rest of the check is text only; the Modules are in `kalfa setup modules --json`. */

@@ -18,8 +18,8 @@ import type { Registry } from '../../../src/core/registry.ts';
 import { isConversation, ROLE_ENV } from '../../../src/core/session-env.ts';
 import { markWork, movedFrom, openTaskOn, ownTaskId, takeOn } from '../../../src/core/own-task.ts';
 import { loadProject, markFolder, type Project } from '../../../src/core/project.ts';
-import { type After, afterOf, afterSection, earlierTasks, withWorkAt, type WorkAt } from '../../../src/core/task-after.ts';
-import { branchFields, checkDoneWhen, checkEnd, closeParts, type Parts, type Section, sectionParts, taskBranches, type TaskEnd, type TaskHeader, type TaskRecord, taskIdOf, verdictOf, type WorkPart } from '../../../src/core/task-record.ts';
+import { type After, afterOf, afterSection, type Earlier, earlierSection, earlierTasks, withWorkAt, type WorkAt } from '../../../src/core/task-after.ts';
+import { branchFields, checkDoneWhen, checkEnd, closeParts, NOT_CHECKED_PART, notCheckedOf, type Parts, type Section, sectionParts, taskBranches, type TaskEnd, type TaskHeader, type TaskRecord, taskIdOf, verdictOf, withNextCards, type WorkPart } from '../../../src/core/task-record.ts';
 import type { NameThreadSessions } from '../../../src/core/task-migration.ts';
 import { findTask } from '../../../src/core/task-arrival.ts';
 import { taskShortId } from '../../../src/core/short-id.ts';
@@ -27,6 +27,7 @@ import { changeRecord, liveOrArchivedRecord, readRecord, taskProject } from '../
 import { slugOf } from '../../../src/core/memory/record.ts';
 import type { Live } from '../../../src/core/task-live.ts';
 import { currentHarness } from '../../../src/cli/current-harness.ts';
+import { nextCards } from '../next-cards.ts';
 import { endNotes, resultOf, tellNotes, waitingNotes, workInNote } from '../note-task.ts';
 import { briefOf, partsOf } from '../parts.ts';
 import type { WorkKind } from '../../../src/core/work-kind.ts';
@@ -82,6 +83,11 @@ export function requirePlan(project: Project, path: string): void {
 	if (!existsSync(file)) throw new KalfaError(`--plan: no file '${path}' (give the path from the repository root)`);
 	if (!parsePlan(readFileSync(file, 'utf8'), path)) throw new KalfaError(`--plan: '${path}' is not a Plan (no \`type: plan\` frontmatter)`);
 }
+
+/** A card that the user moved to Ready as it was can start a Task with no finish line, and its owner writes that one first. */
+const noFinishLine = (id: string): string => `Task ${id} came from a Note with no Done when, and it has none yet, so nothing says whether it is done; write it first, on the Task (kalfa planner task update --task ${id} --done-when "<finish line>") and on the Note (kalfa planner note change <id> --done-when "<finish line>"), then close again`;
+
+const NOT_CHECKED_MISSING = `kalfa: this close has no **${NOT_CHECKED_PART}:** part, so the user does not learn what nobody checked; give it at the next one, with the word none where nothing is left`;
 
 const ENDS = ['design', 'stopped'] as const;
 const endOptions = { end: { type: 'string' }, page: { type: 'string' }, reason: { type: 'string' } } as const;
@@ -140,6 +146,8 @@ export interface NewTask {
 	starter?: HostSession;
 	/** The Task of its card that it goes on from, which its first Section names. */
 	after?: After;
+	/** The Task that its card had before, for a guided one, which its first Section names. */
+	earlier?: Earlier;
 	/** Makes it an orchestrator's. */
 	parts?: WorkPart[];
 	/** It has a name of its own and no branch, since its session works in the main checkout, whose branch is not its own. */
@@ -158,13 +166,15 @@ export function startTask(project: Project, id: string, task: NewTask, env: Node
 	if (task.plan) requirePlan(project, task.plan);
 	const now = new Date();
 	const branches = task.branches ?? [currentBranch(project.root)].filter((branch) => branch !== undefined);
+	const { after, earlier } = task;
+	const origin = after || earlier ? { machine: thisMachine(env), ...headCommit(project.root) } : {};
 	const started = changeRecord(project.root, id, env, 'start', (existing) => {
 		refuseTaken(existing, id);
 		return {
 			id,
 			header: { schema: 1, goal: task.goal, ...branchFields(task.named ? [] : branches), plan: task.plan, 'done-when': task.doneWhen, kind: task.kind, mode: task.mode, thread: task.thread, starter: task.starter, parts: task.parts, status: 'open', started: localDay(now), 'started-at': now.toISOString() },
 			live: task.live,
-			sections: task.after ? [afterSection(task.after, now.toISOString(), { machine: thisMachine(env), ...headCommit(project.root) })] : [],
+			sections: [...(after ? [afterSection(after, now.toISOString(), origin)] : []), ...(earlier ? [earlierSection(earlier, now.toISOString(), origin)] : [])],
 		};
 	});
 	return started.path;
@@ -226,7 +236,7 @@ export function taskCommand(adapters: ReadonlyMap<string, Adapter>, registry: Re
 		},
 		async close(args, io) {
 			// --wait made the Reset wait for the user until 2026-12-11; it still parses for sessions started before then.
-			const { values } = parseCommandArgs(args, { ...taskOption, ...endOptions, wait: { type: 'boolean' } });
+			const { values } = parseCommandArgs(args, { ...taskOption, ...endOptions, 'next-card': { type: 'string', multiple: true }, wait: { type: 'boolean' } });
 			const project = requireProject(io);
 			const end = endOf(project, values);
 			const found = await openRecord(project, taskId(project, values.task, io.env), io.env, homeSyncOf);
@@ -234,6 +244,7 @@ export function taskCommand(adapters: ReadonlyMap<string, Adapter>, registry: Re
 			const key = taskProject(project.root, io.env);
 			const { header } = asInWork(found, key, io.env);
 			const { mode } = header;
+			if (header.starter && !header['done-when']) throw new KalfaError(noFinishLine(id));
 			const text = await io.stdin();
 			const check = (of: TaskHeader, close: Parts | undefined): void => {
 				checkDoneWhen(of, close);
@@ -244,8 +255,9 @@ export function taskCommand(adapters: ReadonlyMap<string, Adapter>, registry: Re
 				check(header, close);
 				return close;
 			});
+			const cards = nextCards(values['next-card'] ?? [], project, io.env);
 			const at = mode && workToClose(project.root, header, io.env);
-			const close = at && given ? withWorkAt(given, at) : given;
+			const close = withNextCards(at && given ? withWorkAt(given, at) : given, cards);
 			// First, so that a close which is cut short here runs again: the Task is still open then.
 			if (mode && afterOf(found)?.undoes && verdictOf({ ...found, close }) === 'holds') for (const note of freeNotes(id, key, io.env)) io.out(`Note ${note} has no Task any more: it is in the inbox, guided`);
 			const now = new Date();
@@ -258,6 +270,8 @@ export function taskCommand(adapters: ReadonlyMap<string, Adapter>, registry: Re
 			});
 			const { path } = closed;
 			io.out(`Task ${id} closed: ${path}`);
+			if (cards.length) io.out(`Its next steps are the Notes ${cards.join(', ')}`);
+			if (notCheckedOf(closed) === undefined) io.err(NOT_CHECKED_MISSING);
 			markWork(io.env, project.root, id);
 			report(await raise({ name: 'task.close', task: id, record: path }, project, io, adapters, registry), io);
 			// Last, since the Task is closed whatever comes of its Notes.
@@ -314,7 +328,7 @@ export function taskCommand(adapters: ReadonlyMap<string, Adapter>, registry: Re
 				run: subcommands.start,
 			},
 			...liveCommands(homeSyncOf),
-			{ name: 'close', audience: 'agent', summary: 'Close a Task, with its result', usage: ['[--task <id>]   (closing parts on stdin; **Done when:** holds — <proof> | not met — <why>)', '[--end design [--page <path>] | --end stopped --reason <reason>] [--task <id>]'], about: `Only an autonomous Task has an end that is not done, for one of these reasons: ${STOP_REASONS.join(', ')}. Its close also has **Decisions:**, one "- <decision> Alternative: <other>" each or none, and when it holds **See:** and **Undo:**.`, run: subcommands.close },
+			{ name: 'close', audience: 'agent', summary: 'Close a Task, with its result', usage: ['[--task <id>] [--next-card <note id>]...   (closing parts on stdin; **Done when:** holds — <proof> | not met — <why>; **Not checked:** <what nobody checked> | none)', '[--end design [--page <path>] | --end stopped --reason <reason>] [--task <id>]'], options: [['--next-card', "a next step that waits for the user's yes: a Note, also of another project, that has a goal, a Done when and a kind, and no Task"]], about: `Only an autonomous Task has an end that is not done, for one of these reasons: ${STOP_REASONS.join(', ')}. Its close also has **Decisions:**, one "- <decision> Alternative: <other>" each or none, and when it holds **See:** and **Undo:**.`, run: subcommands.close },
 			{ name: 'reconciled', audience: 'agent', summary: 'Note that the Cleanup of a closed Task is done', usage: '[--task <id>]   (after the Cleanup of a closed Task)', run: subcommands.reconciled },
 			removeCommand,
 			{ name: 'migrate', audience: 'agent', summary: 'Move the Task Records into the Memory home', usage: '[--back] [--dry-run]   (the records that are still in .kalfa/ go to the Memory home, with a backup; --back takes them out again)', run: subcommands.migrate },

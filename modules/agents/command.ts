@@ -19,12 +19,13 @@ import { type AgentHost, agentHostOf, type HostOf } from '../../src/core/agent-h
 import { isFirstInterface, isOperatorSession } from '../../src/core/delegation.ts';
 import { KalfaError } from '../../src/core/errors.ts';
 import type { HomeSyncOf } from '../../src/core/home-sync.ts';
-import { hostSessionOf } from '../../src/core/host-session.ts';
+import { type HostSession, hostSessionOf } from '../../src/core/host-session.ts';
 import type { Place } from '../../src/core/memory/homes.ts';
 import { withHomeLock } from '../../src/core/memory/home-lock.ts';
 import { modeInWork } from '../../src/core/mode-in-work.ts';
 import { sessionContext } from '../../src/core/memory/session-layers.ts';
 import { mainCheckout } from '../../src/core/private-dir.ts';
+import { isModuleOn } from '../../src/core/listed-modules.ts';
 import { loadProject } from '../../src/core/project.ts';
 import { CONVERSATION, isConversation } from '../../src/core/session-env.ts';
 import { loadSettings } from '../../src/core/settings.ts';
@@ -35,7 +36,9 @@ import { WORK_KINDS } from '../../src/core/work-kind.ts';
 import { choiceOf, type Command, type CommandGroup, commandGroup, parseCommandArgs, UsageError } from '../../src/cli/command.ts';
 import { listAgents } from './list.ts';
 import type { Io } from '../../src/cli/io.ts';
+import { turnOn } from '../../src/cli/help.ts';
 import { jsonOption, printJson } from '../../src/cli/json.ts';
+import { Refusal, refusedJson } from '../../src/cli/refusal.ts';
 import type { Kalfa, ModuleBranch } from '../../src/cli/module-commands.ts';
 import { firstOf, plural, printDetail, printList, say } from '../../src/cli/output.ts';
 import { isAskedBy, NO_WORKERS, tellConversation, waitsToBeTold } from './conversation.ts';
@@ -45,8 +48,8 @@ import { closeSessions, type DeliveryDeps, deliverAll, deliveryLine, goOnNudge, 
 import { listPart, partsList, startOrchestrator, taskPart } from './orchestrator.ts';
 import { applyVerb, checkWritable, heldBy, isFromConversation, isLive, newThreadId, noteStep, openThread, readThread, type SessionRef, type Side, scanThreads, type Thread, type Verb, writeThread } from './threads.ts';
 import { requestDetailJson, requestJson, threadDetail, threadItem, waitLine } from './view.ts';
-import { endEarlierSession, workOfNote } from './from-note.ts';
-import { bringTask, reportingCheckout, type StartDeps, type Started, type Work } from './start.ts';
+import { hostTextIn, isFromNoSession, type NoteCaller, type NoteOrder, type NoteStarted, startedJson, starterIn, startFromNote } from './note-start.ts';
+import { bringTask, MODULE, type StartDeps, type Started, type Work } from './start.ts';
 import { startThreadWorker, startWorker, type WorkerDeps, type WorkerOrder } from './worker.ts';
 
 interface Context {
@@ -210,8 +213,18 @@ function act(verb: Exclude<Verb, 'request'>, hostOf: HostOf) {
 const hereOption = { here: { type: 'boolean' } } as const;
 const workerOptions = { ...hereOption, branch: { type: 'string' }, base: { type: 'string' }, name: { type: 'string' }, 'done-when': { type: 'string' }, kind: { type: 'string' }, repo: { type: 'string' } } as const;
 
-const noteOption = { note: { type: 'string' } } as const;
-const noteHelp: [string, string] = ['--note', "the work of a Note that the user marked as autonomous: the goal, the Done when and the kind come from it, the same step ties it to the Task, and the session asks nothing. Refused without the mark, in a project that is closed to such work, for a Note that has a Task, and on another machine than that of the mark. A Note whose Task has ended goes on once the user has replied to that Task, as a new Task with a new --branch or --name: after a change they want in place of a part, from origin's default branch; after an answer to a stopped one, from its branch; after an undo, to take back what the card merged"];
+const noteOptions = { note: { type: 'string' }, starter: { type: 'string' }, ...jsonOption } as const;
+const noteHelp: [string, string] = ['--note', "the work of a Note with the user's yes: the goal, the Done when and the kind come from it, and the same step ties it to the Task. One in Ready is guided, and its session writes the parts that it does not have yet; one that is marked as autonomous asks nothing. Refused without either, for a Note that has a Task, on another machine than that of the yes, and for a marked one in a project that is closed to such work or with a part missing. A Note in Ready whose Task has ended starts a new one once the user moved it to Ready again after that; a marked one goes on once the user has replied to that Task, as a new Task with a new --branch or --name: after a change they want in place of a part, from origin's default branch; after an answer to a stopped one, from its branch; after an undo, to take back what the card merged"];
+
+const hostHelp: readonly [string, string][] = [
+	['--starter', "with --note, from no session, as the session host runs it: the session that gets the result; without it the Agent's main session does. The Agent is the owner of the Note's project then, and a text on stdin, at most 32,000 characters, stands in the first prompt"],
+	['--json', 'with --note: the Task and its session, or the reason of a refusal, for a program. The same command goes on after a start that was cut off'],
+];
+
+/** Refuses the options of a start from a Note beside any other. */
+function checkWithNote({ note, starter, json }: { note?: string; starter?: string; json?: boolean }): void {
+	if (note === undefined && (starter !== undefined || json)) throw new UsageError(`${starter !== undefined ? '--starter' : '--json'} goes with --note`);
+}
 
 /** Refuses what a Note says itself beside `--note`. */
 function checkNoteAlone(note: string, values: { 'done-when'?: string; kind?: string; for?: string; here?: boolean }, words: readonly string[]): void {
@@ -225,7 +238,7 @@ const kindHelp: [string, string] = ['--kind', `the kind of the work, for its Tas
 
 /** The options and the goal's words of a worker's start. */
 interface WorkerArgs {
-	values: { branch?: string; base?: string; name?: string; 'done-when'?: string; kind?: string; repo?: string; here?: boolean; note?: string };
+	values: { branch?: string; base?: string; name?: string; 'done-when'?: string; kind?: string; repo?: string; here?: boolean };
 	words: string[];
 }
 
@@ -278,7 +291,7 @@ interface Machine {
 /** What the start of a session with the role `role` needs from this session's machine; refused without a host that knows Agents. */
 function startDeps(ctx: Context, io: Io, role: TaskRole): StartDeps {
 	const host = ctx.host();
-	if (!host) throw new KalfaError(`${aRole(role)} session needs a session host with Agents, such as booster or Casterm, on this machine`);
+	if (!host) throw new Refusal('no-host', `${aRole(role)} session needs a session host with Agents, such as booster or Casterm, on this machine`);
 	return { host, env: io.env, settings: loadSettings(io.env), place: ctx.place, now: now() };
 }
 
@@ -326,38 +339,112 @@ async function threadWorker(id: string, { values, words }: WorkerArgs, io: Io, m
 
 const RESULT_WAITS = "Its result waits here until the user's next prompt brings it";
 
-/** Gives work the user asked of this session to a worker session, with no request thread. */
-async function ownWorker({ values, words }: WorkerArgs, io: Io, machine: Machine): Promise<number> {
-	const { note } = values;
-	if (note !== undefined) checkNoteAlone(note, values, words);
-	const [where, given] = [whereOf(values), note === undefined ? workOf(values, words) : undefined];
-	if (!where || (!given && note === undefined)) throw new UsageError(note === undefined ? `give ${ORDER}` : 'give --branch <name>, or --name <name> for work with no file of the repository as its result');
+/** A session that may start work for itself, with what the start needs. */
+interface Starting<Deps extends StartDeps> {
+	ctx: Context;
+	agent: Agent;
+	session: HostSession;
+	deps: Deps;
+}
+
+/** This session as one that starts workers; refused where it is none. */
+function workerStarter(io: Io, machine: Machine): Starting<WorkerDeps> {
 	const ctx = contextOf(io, machine.hostOf);
 	if (!ctx.agent) throw new KalfaError(noStarter(ctx));
 	if (ctx.role === 'request') throw new KalfaError("a request session gives its thread's work to a worker: kalfa agents worker --for <id>");
-	const deps = { ...workerDeps(ctx, io, machine.adapters), here: values.here };
+	const deps = workerDeps(ctx, io, machine.adapters);
 	if (!ctx.session) throw new KalfaError(`run it in a session of ${deps.host.name}: the result of the worker's Task is for the session that starts it`);
-	const agent = agentNamed(ctx.agents, ctx.agent, ctx.agentHome)!;
+	return { ctx, agent: agentNamed(ctx.agents, ctx.agent, ctx.agentHome)!, session: ctx.session, deps };
+}
+
+const tellsLater = (ctx: Context): string => (ctx.withOperator() ? RESULT_WAITS : 'Its Task close tells this session the result, as a later prompt');
+
+/** Gives work the user asked of this session to a worker session, with no request thread. */
+async function ownWorker({ values, words }: WorkerArgs, io: Io, machine: Machine): Promise<number> {
+	const [where, given] = [whereOf(values), workOf(values, words)];
+	if (!where || !given) throw new UsageError(`give ${ORDER}`);
+	const { ctx, agent, session, deps } = workerStarter(io, machine);
 	checkOldRepo(values.repo, agent, io);
 	const own = partsList(io.env);
-	const work: Work = given
-		? { ...given, mode: own && modeInWork(own.record, taskProject(own.repo, io.env), io.env) }
-		: workOfNote(note!, { agent, env: io.env, place: ctx.place, main: reportingCheckout(agent, 'worker', deps), git: deps.git, task: taskIdOf('branch' in where ? where.branch : where.name), onBranch: 'branch' in where, base: values.base });
-	const order: WorkerOrder = { ...where, ...work };
-	for (const line of await bringTask(agent, 'worker', order, deps, machine.homeSyncOf)) say(io, line);
-	const started = startWorker({ starter: ctx.session }, agent, order, deps);
-	const ended = endEarlierSession(work, started, deps);
-	if (ended) started.notes.push(ended);
-	printStart(io, agent, started, '', ctx.withOperator() ? RESULT_WAITS : 'Its Task close tells this session the result, as a later prompt');
+	const order: WorkerOrder = { ...where, ...given, mode: own && modeInWork(own.record, taskProject(own.repo, io.env), io.env) };
+	const goesOn = { ...deps, here: values.here };
+	for (const line of await bringTask(agent, 'worker', order, goesOn, machine.homeSyncOf)) say(io, line);
+	const started = startWorker({ starter: session }, agent, order, goesOn);
+	printStart(io, agent, started, '', tellsLater(ctx));
 	if (own) io.out(listPart(own, taskPart(own, started.task, mainCheckout(started.dir)), io.env));
 	return 0;
 }
 
+/** Runs a start from a Note; with `json` its refusal is a document too. */
+async function noteStart(order: NoteOrder, caller: NoteCaller, host: AgentHost, json: boolean | undefined, io: Io, { adapters }: Pick<Machine, 'adapters'>): Promise<NoteStarted> {
+	return startFromNote(order, caller, { env: io.env, host, settings: loadSettings(io.env), adapters, now: now(), findsSession: !!json || !('session' in caller) });
+}
+
+/** The session host starts the work of a card itself, from no session. */
+async function startByHost(order: NoteOrder, starter: string | undefined, json: boolean | undefined, io: Io, machine: Omit<Machine, 'homeSyncOf'>): Promise<number> {
+	const host = machine.hostOf(io.env);
+	if (!host) throw new Refusal('no-host', 'no session host with Agents, such as booster or Casterm, on this machine');
+	const started = await noteStart(order, { starter }, host, json, io, machine);
+	if (json) {
+		printJson(io, { ...startedJson(started, order, host, io.env) });
+		return 0;
+	}
+	for (const line of started.notes) say(io, line);
+	if (started.how === 'started') say(io, `Started ${order.role} session ${started.session} of Agent ${started.agent.name} in ${started.dir} on Task ${started.task}. Its result goes to ${starter === undefined ? `the main session of Agent ${started.agent.name}` : `session ${starter}`}.`);
+	return 0;
+}
+
+/** A session starts the work of a Note, as its own. */
+async function startByThis(order: NoteOrder, values: { json?: boolean; repo?: string }, io: Io, machine: Machine): Promise<number> {
+	const { ctx, agent, session, deps } = order.role === 'worker' ? workerStarter(io, machine) : orchestratorStarter(io, machine);
+	if (!values.json) checkOldRepo(values.repo, agent, io);
+	const own = order.role === 'worker' ? partsList(io.env) : undefined;
+	const started = await noteStart(order, { session, agent, place: ctx.place }, deps.host, values.json, io, machine);
+	const part = own && taskPart(own, started.task, mainCheckout(started.dir));
+	if (values.json) {
+		const notes = own ? [...started.notes, listPart(own, part!, io.env)] : started.notes;
+		printJson(io, { ...startedJson({ ...started, notes }, order, deps.host, io.env) });
+		return 0;
+	}
+	if (order.role === 'worker') printStart(io, agent, started, '', tellsLater(ctx));
+	else printOrchestrator(io, agent, started, started.mode);
+	if (own) io.out(listPart(own, part!, io.env));
+	return 0;
+}
+
+/** Refuses a session where the Module is off, as the CLI refuses any command of such a Module. Both commands run with it off too: the session host calls them from any folder and needs the reason as a document, and for it the repository of the work decides. */
+function requireModule({ cwd, env }: Io): void {
+	if (!isModuleOn(MODULE, { project: loadProject(cwd), machine: loadSettings(env), env })) throw new Refusal('module-off', turnOn(MODULE).join('\n'));
+}
+
+/** `--note` of both commands. */
+async function startNote(order: NoteOrder, values: { starter?: string; json?: boolean; repo?: string }, io: Io, machine: Machine): Promise<number> {
+	const byHost = isFromNoSession(io.env, machine.adapters);
+	if (!byHost && values.starter !== undefined) throw new UsageError('--starter is for a start from no session: a session is itself the starter of what it starts');
+	const starter = starterIn(values.starter);
+	const hostText = byHost ? hostTextIn(await io.stdin()) : undefined;
+	try {
+		if (!byHost) requireModule(io);
+		return byHost ? await startByHost({ ...order, hostText }, starter, values.json, io, machine) : await startByThis(order, values, io, machine);
+	} catch (error) {
+		const refused = values.json && refusedJson(error);
+		if (refused) printJson(io, { action: 'start', refused });
+		throw error;
+	}
+}
+
 /** `kalfa agents worker`: with `--for`, the work of that request, else what the user asked of this session. */
 async function giveWork(args: string[], io: Io, machine: Machine): Promise<number> {
-	const { values, positionals: words } = parseCommandArgs(args, { ...workerOptions, ...noteOption, for: { type: 'string' } }, true);
-	const { for: id, ...order } = values;
-	if (values.note !== undefined) checkNoteAlone(values.note, values, words);
+	const { values, positionals: words } = parseCommandArgs(args, { ...workerOptions, ...noteOptions, for: { type: 'string' } }, true);
+	const { for: id, note, starter, json, ...order } = values;
+	checkWithNote(values);
+	if (note !== undefined) {
+		checkNoteAlone(note, values, words);
+		const where = whereOf(values);
+		if (!where) throw new UsageError('give --branch <name>, or --name <name> for work with no file of the repository as its result');
+		return startNote({ note, role: 'worker', where }, { starter, json, repo: values.repo }, io, machine);
+	}
+	requireModule(io);
 	return id === undefined ? ownWorker({ values: order, words }, io, machine) : threadWorker(id, { values: order, words }, io, machine);
 }
 
@@ -366,34 +453,47 @@ async function threadWorkerOnce(args: string[], io: Io, machine: Machine): Promi
 	const { values, positionals } = parseCommandArgs(args, workerOptions, true);
 	const [id, ...words] = positionals;
 	if (!id) throw new UsageError(`give the request's id, and ${ORDER}`);
+	requireModule(io);
 	return threadWorker(id, { values, words }, io, machine);
 }
 
 const FOR_THE_OPERATOR = "only a session the user talks to starts an orchestrator: an Agent's main session, or one with no role in the Agent's repository";
 
-/** Gives work with several parts, which the user asked of this session, to an orchestrator session. */
-async function orchestrate(args: string[], io: Io, { hostOf, homeSyncOf }: Omit<Machine, 'adapters'>): Promise<number> {
-	const { values, positionals } = parseCommandArgs(args, { ...hereOption, ...noteOption, name: { type: 'string' }, plan: { type: 'string' }, 'done-when': { type: 'string' }, kind: { type: 'string' } }, true);
-	const { note } = values;
-	if (note !== undefined) checkNoteAlone(note, values, positionals);
-	const given = note === undefined ? workOf(values, positionals) : undefined;
-	if (!values.name || (!given && note === undefined)) throw new UsageError(note === undefined ? 'give --name <name> "<goal>" --done-when "<finish line>"' : 'give --name <name>');
+/** This session as one that starts orchestrators; refused where it is none. */
+function orchestratorStarter(io: Io, { hostOf }: Pick<Machine, 'hostOf'>): Starting<StartDeps> {
 	const ctx = contextOf(io, hostOf);
 	if (!ctx.agent) throw new KalfaError(noStarter(ctx));
 	if (ctx.role && ctx.role !== 'main') throw new KalfaError(`${FOR_THE_OPERATOR}; the role of this one is ${ctx.role}`);
-	const deps = { ...startDeps(ctx, io, 'orchestrator'), here: values.here };
+	const deps = startDeps(ctx, io, 'orchestrator');
 	if (!ctx.session || !ctx.isFirstInterface()) throw new KalfaError(`${FOR_THE_OPERATOR}, that ${deps.host.name} runs`);
-	const agent = agentNamed(ctx.agents, ctx.agent, ctx.agentHome)!;
-	const work = given ?? workOfNote(note!, { agent, env: io.env, place: ctx.place, main: reportingCheckout(agent, 'orchestrator', deps), git: deps.git, task: taskIdOf(values.name), onBranch: false });
-	const order = { name: values.name, ...work, plan: values.plan };
-	for (const line of await bringTask(agent, 'orchestrator', order, deps, homeSyncOf)) say(io, line);
-	const started = startOrchestrator(ctx.session, agent, order, deps);
-	const ended = endEarlierSession(work, started, deps);
-	if (ended) started.notes.push(ended);
+	return { ctx, agent: agentNamed(ctx.agents, ctx.agent, ctx.agentHome)!, session: ctx.session, deps };
+}
+
+function printOrchestrator(io: Io, agent: Agent, started: Started, mode: Work['mode']): void {
 	for (const note of started.notes) say(io, note);
 	say(io, `Started orchestrator session ${started.session} of Agent ${agent.name} in ${started.dir} on Task ${started.task}.`);
 	say(io, shortIdOfStart(started, io.env));
-	say(io, `${work.mode ? 'It is autonomous, so it asks the user nothing.' : 'It asks the user in its own session.'} ${RESULT_WAITS}: do not wait in this turn.`);
+	say(io, `${mode ? 'It is autonomous, so it asks the user nothing.' : 'It asks the user in its own session.'} ${RESULT_WAITS}: do not wait in this turn.`);
+}
+
+/** Gives work with several parts, which the user asked of this session, to an orchestrator session. */
+async function orchestrate(args: string[], io: Io, machine: Machine): Promise<number> {
+	const { values, positionals } = parseCommandArgs(args, { ...hereOption, ...noteOptions, name: { type: 'string' }, plan: { type: 'string' }, 'done-when': { type: 'string' }, kind: { type: 'string' } }, true);
+	const { note, name, plan } = values;
+	checkWithNote(values);
+	if (note !== undefined) {
+		checkNoteAlone(note, values, positionals);
+		if (!name) throw new UsageError('give --name <name>');
+		return startNote({ note, role: 'orchestrator', where: { name }, plan }, values, io, machine);
+	}
+	requireModule(io);
+	const given = workOf(values, positionals);
+	if (!name || !given) throw new UsageError('give --name <name> "<goal>" --done-when "<finish line>"');
+	const { agent, session, deps } = orchestratorStarter(io, machine);
+	const order = { name, ...given, plan };
+	const goesOn = { ...deps, here: values.here };
+	for (const line of await bringTask(agent, 'orchestrator', order, goesOn, machine.homeSyncOf)) say(io, line);
+	printOrchestrator(io, agent, startOrchestrator({ starter: session }, agent, order, goesOn), undefined);
 	return 0;
 }
 
@@ -504,7 +604,7 @@ export const continueCommand = (adapters: ReadonlyMap<string, Adapter>, hostOf: 
 
 /** The registry, the request threads, the workers, the orchestrators and the work of other machines. */
 export const agentsBranch = ({ adapters, homeSyncOf }: Pick<Kalfa, 'adapters' | 'homeSyncOf'>): ModuleBranch => ({
-	commands: [listAgents, addAgent, changeAgent, removeAgent, requestCommand(), workerCommand(adapters, agentHostOf, homeSyncOf), orchestratorCommand(agentHostOf, homeSyncOf), findCommand(), continueCommand(adapters)],
+	commands: [listAgents, addAgent, changeAgent, removeAgent, requestCommand(), workerCommand(adapters, agentHostOf, homeSyncOf), orchestratorCommand(adapters, agentHostOf, homeSyncOf), findCommand(), continueCommand(adapters)],
 });
 
 export function requestCommand(hostOf: HostOf = agentHostOf): CommandGroup {
@@ -546,7 +646,7 @@ export function workerCommand(adapters: ReadonlyMap<string, Adapter>, hostOf: Ho
 		usage: [
 			'--branch <name> [--base <ref>] "<goal>" --done-when "<finish line>" [--kind <kind>]',
 			'--name <name> "<goal>" --done-when "<finish line>" [--kind <kind>]',
-			'--note <id> --branch <name> [--base <ref>] | --note <id> --name <name>',
+			'--note <id> (--branch <name> [--base <ref>] | --name <name>) [--starter <session id>] [--json]',
 			'--for <request> …',
 			'--branch <name> | --name <name> --here',
 		],
@@ -556,28 +656,31 @@ export function workerCommand(adapters: ReadonlyMap<string, Adapter>, hostOf: Ho
 			['--name', 'work with no file of the repository as its result, such as research, a diagnosis or an install: no branch and no worktree; the session runs in the main checkout, changes no file there, and its result is the answer in the Task Record'],
 			kindHelp,
 			noteHelp,
+			...hostHelp,
 			['--for', 'the receiving Agent: the work of a request it took, with --branch or --name as above; its close reports in the thread'],
 			['--here', "after the user's yes: go on here with the open Task of a worker on another machine; with --for, also with a request that a session there holds"],
 		],
 		old: [{ name: 'worker' }, { name: 'request worker', run: (args, io) => threadWorkerOnce(args, io, machine) }],
+		runsOff: true,
 		run: (args, io) => giveWork(args, io, machine),
 	};
 }
 
 /** An orchestrator session for work with several parts that the user asked of this session. */
-export function orchestratorCommand(hostOf: HostOf = agentHostOf, homeSyncOf?: HomeSyncOf): Command {
+export function orchestratorCommand(adapters: ReadonlyMap<string, Adapter>, hostOf: HostOf = agentHostOf, homeSyncOf?: HomeSyncOf): Command {
 	return {
 		name: 'orchestrator',
 		audience: 'agent',
 		summary: 'Give work with several parts to an orchestrator session',
 		usage: [
 			'--name <name> [--plan <path>] "<goal>" --done-when "<finish line>" [--kind <kind>]',
-			'--note <id> --name <name> [--plan <path>]',
+			'--note <id> --name <name> [--plan <path>] [--starter <session id>] [--json]',
 			'--name <name> --here',
 		],
 		about: "For a session the user talks to. The parts are workers and requests, and the result waits in this session until the user's next prompt brings it. After a start that the host refused, the same command runs again with the same Task.",
-		options: [kindHelp, noteHelp, ['--here', "after the user's yes: go on here with the open Task of an orchestrator on another machine"]],
+		options: [kindHelp, noteHelp, ...hostHelp, ['--here', "after the user's yes: go on here with the open Task of an orchestrator on another machine"]],
 		old: [{ name: 'orchestrator' }],
-		run: (args, io) => orchestrate(args, io, { hostOf, homeSyncOf }),
+		runsOff: true,
+		run: (args, io) => orchestrate(args, io, { adapters, hostOf, homeSyncOf }),
 	};
 }
