@@ -229,10 +229,10 @@ The checks on macOS run on a Mac and not in CI, since GitHub's macOS runners
 often came late or not at all. `npm run check:macos` is every one of them: the
 types, all tests, the build, and the smoke on both Node versions and in the
 environment of an app. It works on a copy of the tree with a HOME of its own, so
-it is safe in the checkout that the machine runs kalfa from. A change made on the
-Mac passes it before the merge. A change made on Linux merges on the Linux CI
-alone, and the Mac checks it before kalfa is installed there: until then a fault
-that only macOS has can be on main, but in no kalfa that a Mac runs.
+it is safe in the checkout that the machine runs kalfa from. A change merges on
+the Linux CI alone, and the commit of each release passes the checks on a Mac
+before it goes out ([how kalfa is released](releases.md)): until then a fault that
+only macOS has can be on `develop`, but in no release.
 
 **Done when:** the tests and the clean-state smoke pass on macOS in CI, with the system's own bash; every Module either works there or says why it does not.
 

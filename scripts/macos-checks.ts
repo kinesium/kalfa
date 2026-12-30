@@ -1,8 +1,9 @@
 // Every check of kalfa on this Mac, with the system's own bash (3.2) and BSD
 // tools first on PATH. GitHub's macOS runners came late or not at all, so the CI
-// has Linux alone, and this runs on a Mac before a merge.
+// has Linux alone, and this runs on a Mac for the commit of a release
+// (scripts/release-checks.ts).
 //
-//   npm run check:macos     exit 1: a check failed, or did not run
+//   npm run check:macos     exit 1: a check failed, or did not run; 2: this machine cannot run them
 //
 // It leaves nothing out. The tree, with what is not committed, is copied to a
 // scratch folder that has a HOME of its own, so the run cannot reach the dist/
@@ -35,7 +36,7 @@ export const newest = (programs: readonly string[]): string | undefined => progr
 
 function refuse(reason: string): never {
 	console.error(`check:macos: ${reason}`);
-	process.exit(1);
+	process.exit(2);
 }
 
 function node22(): string {

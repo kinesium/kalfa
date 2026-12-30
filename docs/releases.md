@@ -1,0 +1,72 @@
+---
+type: reference
+title: How kalfa is released
+---
+
+# How kalfa is released
+
+kalfa follows the [release specification of kinesium](https://github.com/kinesium/.github/blob/main/RELEASES.md).
+Daily work is on `develop`, and `main` holds only what was released.
+This page has what the specification leaves to each project.
+
+## What kalfa declares
+
+The maintainers are the two owners of the GitHub organisation [kinesium](https://github.com/kinesium).
+
+The number is the `version` in `package.json`, and `package-lock.json` has the same one.
+
+The full checks cover the two platforms that kalfa ships for.
+On Linux they are the CI of the release commit (`.github/workflows/ci.yml`).
+On macOS they are `npm run check:macos`, on a Mac with Node 24 and Node 22: the types, every test, the build, and the built kalfa in throwaway homes.
+
+A release has three files: `kalfa-<number>.tar.gz`, which is the package, `kalfa-<number>.tar.gz.sigstore.json`, which is GitHub's signed statement of the workflow, the tag and the commit it was built from, and `install.sh`.
+
+## The review
+
+The review reads everything since the last tag as one change.
+It looks first where a fault costs the most: data that is lost or changed in the Memory home, the Notes and the Task Records; the locks and time limits of the sync; settings and files of the user that kalfa writes; and the commands and JSON that a harness or a session host reads, as [the contract](contract.md) and its `protocol` number promise them.
+A fault in one of these is bad, and so is personal content in the repository or the package.
+A fault is proved by a run in a throwaway home, never against one that is in use.
+
+## The two results
+
+Both are written for the full id of the release commit, by someone with write access and a login in `gh`:
+
+```sh
+npm run release:checks -- <commit>
+npm run release:review -- <commit> good "<one public sentence>"
+npm run release:review -- <commit> bad "<one public sentence>"
+```
+
+`release:checks` fetches the commit from GitHub into an empty folder and runs its own `check:macos` there, which takes about 20 minutes.
+It writes good only when every check passed and the CI of the commit is green, and bad when not.
+It ends with 0 after good, with 1 after bad, and with 2 when it wrote nothing, for example because the machine cannot run the checks.
+`release:review` ends with 0 when the result is written and with 2 when it is not.
+
+When a repair is urgent and the checks or the review cannot run in time, a maintainer sets the result by hand, with the reason:
+
+```sh
+npm run release:checks -- <commit> --urgent "<reason>"
+npm run release:review -- <commit> --urgent "<reason>"
+```
+
+The result is then good and says `urgent: <reason>`.
+
+## The publication
+
+The merge of `release/<number>` into `main` starts `.github/workflows/release.yml`.
+It goes on only when `main` has the same files as the release commit, both results are good on that commit, and the number is that of `package.json` and has no tag.
+Then it makes the tag `v<number>` and starts itself again at the tag, where it proves the same, builds the package, tries it, signs it and publishes it.
+A tag that someone makes starts nothing.
+
+When the publication at the tag fails on the way, the failed run is repeated on GitHub.
+
+GitHub refuses the tag from the workflow when `develop` has other files in `.github/workflows` than the release.
+So a change there waits until a release that is on its way is out.
+When one is in `develop` already, as it can be for an urgent release from `main`, a maintainer makes the tag with their own login and starts the pipeline at it, which refuses what it would refuse at `main`:
+
+```sh
+git fetch origin main
+git push origin <commit of main>:refs/tags/v<number>
+gh workflow run release.yml --repo kinesium/kalfa --ref v<number>
+```
