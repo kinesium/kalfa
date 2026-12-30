@@ -102,13 +102,12 @@ export function startNamed(kind: NamedKind, agent: Agent, order: NamedOrder, dep
 	const main = reportingCheckout(agent, role, deps);
 	const task = taskIdOf(order.name);
 	if (!task) throw new KalfaError(`--name '${order.name}' names no Task: give letters, digits or dashes`);
-	order.card?.check(main, task);
 	const earlier = earlierTask(main, task, kind, deps);
 	if (!earlier) requireWork(order, `'${task}' of ${aRole(role)}`);
 	refuseRunning(main, task, role, deps);
-	const { goal, doneWhen, kind: workKind, mode, plan, card } = order;
-	const make = () => (earlier ? reuse(main, earlier.record, source, env) : `Task ${task} started: ${startTask(loadProject(main)!, task, { goal, doneWhen, kind: workKind, mode, plan, named: true, ...source, ...(role === 'orchestrator' && { parts: [] }) }, env)}`);
-	const note = card ? card.claim(main, task, make) : make();
+	const { goal, doneWhen, kind: workKind, mode, plan, card, after } = order;
+	const make = () => (earlier ? reuse(main, earlier.record, source, env) : `Task ${task} started: ${startTask(loadProject(main)!, task, { goal, doneWhen, kind: workKind, mode, plan, after, named: true, ...source, ...(role === 'orchestrator' && { parts: [] }) }, env)}`);
+	const note = card ? card.claim(make) : make();
 	const session = startSession(main, task, wordsOf(order, earlier?.record), agent, kind, host);
 	const held = sessionHere(host.name, session, env);
 	writeLine(env, held, { task, repo: main });

@@ -14,8 +14,10 @@ import { thisMachine } from '../../src/core/machine-name.ts';
 import { projectKey, projectLayerOfKey } from '../../src/core/memory/home.ts';
 import { homeOfKey, placeOf } from '../../src/core/memory/homes.ts';
 import { oneLine } from '../../src/core/one-line.ts';
+import { asInWork } from '../../src/core/mode-in-work.ts';
 import { heldElsewhere } from '../../src/core/own-task.ts';
 import { HARNESS_SESSION_ENV } from '../../src/core/session-env.ts';
+import { afterOf } from '../../src/core/task-after.ts';
 import { briefView, nextLine, notPushed, type TaskRecord, type Verdict, verdictOf, type WorkPart } from '../../src/core/task-record.ts';
 import { taskShortId } from '../../src/core/short-id.ts';
 import { readRecord, readRecordOf, taskProject } from '../../src/core/task-store.ts';
@@ -146,8 +148,24 @@ function handoffLines({ id, sections }: TaskRecord, root: string, env: NodeJS.Pr
 
 const shortIdLine = ({ id }: TaskRecord, root: string, env: NodeJS.ProcessEnv): string => `Short id: ${taskShortId(taskProject(root, env), id)}`;
 
-/** The brief of the Task `record` of the repository at `root`: its short id, its last handoff, who has it and where its last Section was made when on another machine, and for an orchestrator's Task the state of each part. */
-export const briefOf = (record: TaskRecord, root: string, env: NodeJS.ProcessEnv): string => briefView(record, [shortIdLine(record, root, env), ...handoffLines(record, root, env), ...awayLines(record, root, env), ...partLines(partsOf(record, root, env))]);
+/** What a Task goes on from, with the user's words, each text of at most `max` characters. */
+function afterWords(record: TaskRecord, max = Number.POSITIVE_INFINITY): string[] {
+	const after = afterOf(record);
+	if (!after) return [];
+	const { task, end, closedAt, reply: { is, text }, undoes } = after;
+	const ended = end.is === 'stopped' ? `stopped: ${end.for}` : end.is;
+	const said = text && (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
+	return [
+		`Goes on from Task ${task} (${ended}, ${closedAt}) after the user's reply ${is}: kalfa planner task show --task ${task}`,
+		...(undoes ? [`Takes back the work of: ${undoes.join(', ')}`] : []),
+		...(said ? [`The user's words: ${said}`] : []),
+	];
+}
+
+const inWork = (record: TaskRecord, root: string, env: NodeJS.ProcessEnv): TaskRecord => asInWork(record, taskProject(root, env), env);
+
+/** The brief of the Task `record` of the repository at `root`: its short id, what it goes on from, its last handoff, who has it and where its last Section was made when on another machine, and for an orchestrator's Task the state of each part. */
+export const briefOf = (record: TaskRecord, root: string, env: NodeJS.ProcessEnv): string => briefView(inWork(record, root, env), [shortIdLine(record, root, env), ...afterWords(record), ...handoffLines(record, root, env), ...awayLines(record, root, env), ...partLines(partsOf(record, root, env))]);
 
 /** The least that each text of a brief keeps when it gives way to the harness's cap. */
 const BRIEF_TEXT_LEAST = 300;
@@ -165,17 +183,18 @@ function largest(least: number, most: number, fits: (n: number) => boolean): num
 
 /** The brief as a part of a hook's context: a goal and a Next of some thousand characters can pass the harness's cap, so then each text is cut and the first line sends the agent to the command that has them whole. */
 export function briefPart(record: TaskRecord, root: string, env: NodeJS.ProcessEnv): ContextPart {
-	const away = [shortIdLine(record, root, env), ...handoffLines(record, root, env), ...awayLines(record, root, env)];
+	const now = inWork(record, root, env);
+	const linesOf = (max?: number) => [shortIdLine(record, root, env), ...afterWords(record, max), ...handoffLines(record, root, env), ...awayLines(record, root, env)];
 	const parts = partsOf(record, root, env);
 	const show = `kalfa planner task show --brief --task ${record.id}`;
 	const lead = `This brief is too long for this place, so a text that ends in … is cut. Read it whole before you go on: ${show}`;
 	return {
 		kind: 'brief',
-		text: briefView(record, [...away, ...partLines(parts)]),
+		text: briefView(now, [...linesOf(), ...partLines(parts)]),
 		what: `the brief of Task ${record.id}`,
 		show,
 		shorten(room) {
-			const within = (max: number) => `${lead}\n${briefView(record, [...away, ...partLines(parts, true)], max)}`;
+			const within = (max: number) => `${lead}\n${briefView(now, [...linesOf(max), ...partLines(parts, true)], max)}`;
 			return within(largest(BRIEF_TEXT_LEAST, Math.max(BRIEF_TEXT_LEAST, room), (max) => within(max).length <= room));
 		},
 	};

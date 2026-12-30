@@ -16,7 +16,7 @@
 // again after each start how it works in a checkout that is not its own. A
 // conversation is told what it is and gets the live threads that it asked.
 import type { AgentHost, HostOf } from '../../src/core/agent-host.ts';
-import { readRegistries, type Role } from '../../src/core/agents.ts';
+import { readRegistries, type Role, type TaskRole } from '../../src/core/agents.ts';
 import { delegatesWork } from '../../src/core/delegation.ts';
 import { KalfaError } from '../../src/core/errors.ts';
 import { type ContextPart, cutList } from '../../src/core/context-fit.ts';
@@ -24,11 +24,13 @@ import type { EventOf, HandlerResult } from '../../src/core/events.ts';
 import { type HostSession, hostSessionOf, sameSession } from '../../src/core/host-session.ts';
 import type { Place } from '../../src/core/memory/homes.ts';
 import { sessionContext } from '../../src/core/memory/session-layers.ts';
+import { guidedNowLines, modeInWork } from '../../src/core/mode-in-work.ts';
 import type { HandlerContext } from '../../src/core/modules.ts';
 import { lineRecord, namedTask, ownTaskId } from '../../src/core/own-task.ts';
 import { isConversation, ROLE_ENV } from '../../src/core/session-env.ts';
 import { requestShortId, taskShortId } from '../../src/core/short-id.ts';
-import type { TaskRecord } from '../../src/core/task-record.ts';
+import { afterLines, afterOf } from '../../src/core/task-after.ts';
+import { taskBranches, type TaskRecord } from '../../src/core/task-record.ts';
 import { readRecord, taskProject } from '../../src/core/task-store.ts';
 import type { WorkMode } from '../../src/core/work-mode.ts';
 import { autonomousLines } from './autonomous.ts';
@@ -86,11 +88,13 @@ function ownTaskShortId({ project, env }: HandlerContext): string | undefined {
 	return record && (role || record.header.status === 'open') ? taskShortId(taskProject(project.root, env), record.id) : undefined;
 }
 
-/** The mode of the open Task that this session does; a record that cannot be read says none. */
-function modeOfOwnTask({ project, env }: HandlerContext): WorkMode | undefined {
+/** How the open Task that this session does goes on, and what the session is told of that; a record that cannot be read says nothing. */
+function ownWork({ project, env }: HandlerContext, role: TaskRole): { mode?: WorkMode; lines: string[] } {
 	const id = project && ownTaskId(project.root, env);
-	const header = id ? lineRecord({ repo: project.root, task: id }, env)?.header : undefined;
-	return header?.status === 'open' ? header.mode : undefined;
+	const record = id ? lineRecord({ repo: project.root, task: id }, env) : undefined;
+	if (!project || record?.header.status !== 'open') return { lines: [] };
+	const mode = modeInWork(record, taskProject(project.root, env), env);
+	return { mode, lines: [...afterLines(afterOf(record), taskBranches(record.header).length > 0), ...autonomousLines(mode, role), ...guidedNowLines(record, mode)] };
 }
 
 function requestSessionShortId(thread: Thread, env: NodeJS.ProcessEnv): string {
@@ -142,8 +146,8 @@ function agentStart(context: HandlerContext, hostOf: HostOf): HandlerResult | un
 	if (!agent) return undefined;
 	const name = agent.agent.name;
 	if (agent.role === 'worker' || agent.role === 'orchestrator') {
-		const mode = modeOfOwnTask(context);
-		const lines = [...(agent.role === 'orchestrator' ? [orchestratorSessionLine(name, mode)] : namedTask(context.env) ? [NAMED_WORKER_LINE] : []), ...autonomousLines(mode, agent.role)];
+		const own = ownWork(context, agent.role);
+		const lines = [...(agent.role === 'orchestrator' ? [orchestratorSessionLine(name, own.mode)] : namedTask(context.env) ? [NAMED_WORKER_LINE] : []), ...own.lines];
 		return lines.length ? { context: lines.join('\n') } : undefined;
 	}
 	const scan = scanThreads(place.reads);

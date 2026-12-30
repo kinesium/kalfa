@@ -4,10 +4,12 @@
 // another session is the agent's own to write, so it brings the record up to
 // date first.
 import { writeHandoff } from '../../src/core/handoff.ts';
+import { asInWork } from '../../src/core/mode-in-work.ts';
 import type { EventOf, HandlerResult } from '../../src/core/events.ts';
 import type { HandlerContext } from '../../src/core/modules.ts';
 import { ownOpenTask } from '../../src/core/own-task.ts';
 import { compactFocus } from '../../src/core/task-record.ts';
+import { taskProject } from '../../src/core/task-store.ts';
 
 /** What the agent does before it writes a handoff, which it can do as a summariser cannot. */
 const BRING_UP_TO_DATE = 'First bring the live part of its record up to date with `kalfa planner task update`: tick the steps that are done, and add the decisions with why and the open questions that it does not have.';
@@ -17,7 +19,7 @@ export function compactBefore(event: EventOf<'compact.before'>, { project, env }
 	if (event.subagent || !project) return undefined;
 	const own = ownOpenTask(project.root, env);
 	if (!own) return undefined;
-	const focus = compactFocus(own);
+	const focus = compactFocus(asInWork(own, taskProject(project.root, env), env));
 	return { context: event.trigger === 'handoff' ? `${focus}\n${BRING_UP_TO_DATE}` : focus };
 }
 

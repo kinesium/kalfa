@@ -178,6 +178,7 @@ test('kalfa agents list shows each Agent and this session\'s; --json pins the re
 			{ name: 'work', store: 'github.com/o/work', systems: [], autonomous: false },
 			{ name: 'tools', systems: [], autonomous: false },
 		],
+		replies: ['go-on', 'undo'],
 		problems: [],
 	});
 	const twice = captureIo(repo('free'), machine(TWO_OWNERS));

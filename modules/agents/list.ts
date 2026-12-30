@@ -3,6 +3,7 @@
 // checks the registry; kalfa agents add, change and remove change it (modules/agents/registry.ts).
 import { type Agent, placementProblems, readRegistries, registryPath, registryProblems, sessionAgentLine } from '../../src/core/agents.ts';
 import { sessionContext } from '../../src/core/memory/session-layers.ts';
+import { REPLIES } from '../../src/core/planner/reply.ts';
 import { loadProject } from '../../src/core/project.ts';
 import { type Command, parseCommandArgs } from '../../src/cli/command.ts';
 import { agentJson } from './json.ts';
@@ -29,7 +30,7 @@ export const listAgents: Command = {
 		const agents = readRegistries(place.reads);
 		const problems = [...registryProblems(agents), ...placementProblems(io.env, place, agents)];
 		if (values.json) {
-			printJson(io, { registry: registryPath(place.home), agents: agents.map(agentJson), problems });
+			printJson(io, { registry: registryPath(place.home), agents: agents.map(agentJson), replies: REPLIES, problems });
 			return 0;
 		}
 		printList(io, {

@@ -8,19 +8,22 @@ import { localDay } from '../../../src/core/active-days.ts';
 import { KalfaError } from '../../../src/core/errors.ts';
 import { oneLine } from '../../../src/core/one-line.ts';
 import { parsePlan } from '../../../src/core/plans.ts';
-import { currentBranch, defaultBranch, headCommit } from '../../../src/core/git.ts';
+import { branchCommit, changedFiles, checkoutsByBranch, currentBranch, defaultBranch, headCommit } from '../../../src/core/git.ts';
 import type { HomeSyncOf } from '../../../src/core/home-sync.ts';
 import type { HostSession } from '../../../src/core/host-session.ts';
 import { thisMachine } from '../../../src/core/machine-name.ts';
+import { asInWork, guidedNowLines } from '../../../src/core/mode-in-work.ts';
+import { freeNotes } from '../../../src/core/planner/note-free.ts';
 import type { Registry } from '../../../src/core/registry.ts';
 import { isConversation, ROLE_ENV } from '../../../src/core/session-env.ts';
 import { markWork, movedFrom, openTaskOn, ownTaskId, takeOn } from '../../../src/core/own-task.ts';
 import { loadProject, markFolder, type Project } from '../../../src/core/project.ts';
-import { branchFields, checkDoneWhen, checkEnd, closeParts, type Section, sectionParts, type TaskEnd, type TaskRecord, taskIdOf, type WorkPart } from '../../../src/core/task-record.ts';
+import { type After, afterOf, afterSection, earlierTasks, withWorkAt, type WorkAt } from '../../../src/core/task-after.ts';
+import { branchFields, checkDoneWhen, checkEnd, closeParts, type Parts, type Section, sectionParts, taskBranches, type TaskEnd, type TaskHeader, type TaskRecord, taskIdOf, verdictOf, type WorkPart } from '../../../src/core/task-record.ts';
 import type { NameThreadSessions } from '../../../src/core/task-migration.ts';
 import { findTask } from '../../../src/core/task-arrival.ts';
 import { taskShortId } from '../../../src/core/short-id.ts';
-import { changeRecord, readRecord, taskProject } from '../../../src/core/task-store.ts';
+import { changeRecord, liveOrArchivedRecord, readRecord, taskProject } from '../../../src/core/task-store.ts';
 import { slugOf } from '../../../src/core/memory/record.ts';
 import { currentHarness } from '../../../src/cli/current-harness.ts';
 import { briefOf, partsOf } from '../parts.ts';
@@ -98,6 +101,31 @@ function endOf(project: Project, values: { end?: string; page?: string; reason?:
 	return { is, page };
 }
 
+/** What the work of an autonomous Task is at its close, by the first of its branches, for the Task that may go on from it; refused while a checkout of one of them has something that no commit has. */
+function workToClose(root: string, header: TaskHeader, env: NodeJS.ProcessEnv): WorkAt | undefined {
+	const branches = taskBranches(header);
+	const [first] = branches;
+	if (first === undefined) return undefined;
+	const [current, checkouts] = [currentBranch(root), checkoutsByBranch(root)];
+	for (const branch of branches) {
+		const checkout = current === branch ? root : checkouts.get(branch);
+		const changed = checkout ? changedFiles(checkout) : 0;
+		if (changed) throw new KalfaError(`${checkout} has ${changed} ${changed === 1 ? 'file' : 'files'} with changes that are not committed, and what goes on from this Task starts from its commits: commit them on ${branch} or take them away, then close again`);
+	}
+	const commit = branchCommit(root, first);
+	return commit === undefined ? undefined : { commit, machine: thisMachine(env) };
+}
+
+/** Runs `check`; what it refuses also says that the work is guided now, since the session can have closed as it was told before. */
+function telling<T>(lines: readonly string[], check: () => T): T {
+	try {
+		return check();
+	} catch (error) {
+		if (!lines.length || !(error instanceof KalfaError)) throw error;
+		throw new KalfaError([...lines, error.message].join('\n'));
+	}
+}
+
 /** What a new Task starts with. */
 export interface NewTask {
 	goal: string;
@@ -108,6 +136,8 @@ export interface NewTask {
 	plan?: string;
 	thread?: string;
 	starter?: HostSession;
+	/** The Task of its card that it goes on from, which its first Section names. */
+	after?: After;
 	/** Makes it an orchestrator's. */
 	parts?: WorkPart[];
 	/** It has a name of its own and no branch, since its session works in the main checkout, whose branch is not its own. */
@@ -126,7 +156,7 @@ export function startTask(project: Project, id: string, task: NewTask, env: Node
 		return {
 			id,
 			header: { schema: 1, goal: task.goal, ...branchFields(task.named ? [] : branches), plan: task.plan, 'done-when': task.doneWhen, kind: task.kind, mode: task.mode, thread: task.thread, starter: task.starter, parts: task.parts, status: 'open', started: localDay(now), 'started-at': now.toISOString() },
-			sections: [],
+			sections: task.after ? [afterSection(task.after, now.toISOString(), { machine: thisMachine(env), ...headCommit(project.root) })] : [],
 		};
 	});
 	return started.path;
@@ -178,15 +208,32 @@ export function taskCommand(adapters: ReadonlyMap<string, Adapter>, registry: Re
 			const { values } = parseCommandArgs(args, { ...taskOption, ...endOptions, wait: { type: 'boolean' } });
 			const project = requireProject(io);
 			const end = endOf(project, values);
-			const { id, header } = await openRecord(project, taskId(project, values.task, io.env), io.env, homeSyncOf);
+			const found = await openRecord(project, taskId(project, values.task, io.env), io.env, homeSyncOf);
+			const { id } = found;
+			const key = taskProject(project.root, io.env);
+			const { header } = asInWork(found, key, io.env);
+			const { mode } = header;
 			const text = await io.stdin();
-			const close = text.trim() ? closeParts(text, project.file?.modules ?? [], header) : undefined;
+			const check = (of: TaskHeader, close: Parts | undefined): void => {
+				checkDoneWhen(of, close);
+				checkEnd(of, close, end);
+			};
+			const given = telling(guidedNowLines(found, mode), () => {
+				const close = text.trim() ? closeParts(text, project.file?.modules ?? [], header) : undefined;
+				check(header, close);
+				return close;
+			});
+			const at = mode && workToClose(project.root, header, io.env);
+			const close = at && given ? withWorkAt(given, at) : given;
+			// First, so that a close which is cut short here runs again: the Task is still open then.
+			if (mode && afterOf(found)?.undoes && verdictOf({ ...found, close }) === 'holds') for (const note of freeNotes(id, key, io.env)) io.out(`Note ${note} has no Task any more: it is in the inbox, guided`);
 			const now = new Date();
 			const { path } = changeRecord(project.root, id, io.env, 'close', (current) => {
-				const record = requireOpen(current, id);
-				checkDoneWhen(record.header, close);
-				checkEnd(record.header, close, end);
-				return { ...record, header: { ...record.header, end, status: 'closed', closed: localDay(now), 'closed-at': now.toISOString() }, close };
+				const { header: was, ...record } = requireOpen(current, id);
+				const { mode: _, ...rest } = was;
+				const as: TaskHeader = mode ? was : rest;
+				check(as, close);
+				return { ...record, header: { ...as, end, status: 'closed', closed: localDay(now), 'closed-at': now.toISOString() }, close };
 			});
 			io.out(`Task ${id} closed: ${path}`);
 			markWork(io.env, project.root, id);
@@ -213,9 +260,11 @@ export function taskCommand(adapters: ReadonlyMap<string, Adapter>, registry: Re
 			const isBrief = values.brief || values.handoff;
 			if (isBrief && values.json) throw new UsageError('--brief is text; give --brief or --json');
 			const project = requireProject(io);
-			const record = await namedRecord(project, taskId(project, values.task, io.env), io.env, homeSyncOf);
+			const read = (id: string) => liveOrArchivedRecord(project.root, id, io.env);
+			const id = taskId(project, values.task, io.env);
+			const record = read(id) ?? (await namedRecord(project, id, io.env, homeSyncOf));
 			if (values.json) {
-				printJson(io, { task: taskDetailJson(record, taskProject(project.root, io.env), partsOf(record, project.root, io.env), movedFrom(record, project.root, io.env)) });
+				printJson(io, { task: taskDetailJson(record, taskProject(project.root, io.env), partsOf(record, project.root, io.env), movedFrom(record, project.root, io.env), earlierTasks(record, read)) });
 				return 0;
 			}
 			io.out(isBrief ? briefOf(record, project.root, io.env) : `${record.path}\nShort id: ${taskShortId(taskProject(project.root, io.env), record.id)}\n\n${readFileSync(record.path, 'utf8').trimEnd()}`);
@@ -269,7 +318,8 @@ export function sectionCommand(adapters: ReadonlyMap<string, Adapter>, registry:
 			const title = positionals.join(' ').replace(/\s+/g, ' ').trim();
 			if (!title) throw new UsageError('give the Section title');
 			const project = requireProject(io);
-			const { id } = await openRecord(project, taskId(project, values.task, io.env), io.env, homeSyncOf);
+			const found = await openRecord(project, taskId(project, values.task, io.env), io.env, homeSyncOf);
+			const { id } = found;
 			const parts = sectionParts(await io.stdin(), project.file?.modules ?? []);
 			const section: Section = { title, closedAt: new Date().toISOString(), machine: thisMachine(io.env), ...headCommit(project.root), parts };
 			const { path } = changeRecord(project.root, id, io.env, `section "${oneLine(title, TITLE_IN_HISTORY)}"`, (current) => {
@@ -278,6 +328,7 @@ export function sectionCommand(adapters: ReadonlyMap<string, Adapter>, registry:
 			});
 			io.out(`Section "${title}" recorded in ${path}`);
 			if (!section.parts.has('Decisions')) io.err(NO_DECISIONS);
+			for (const line of guidedNowLines(found, asInWork(found, taskProject(project.root, io.env), io.env).header.mode)) io.err(`kalfa: ${line}`);
 			markWork(io.env, project.root, id);
 			report(await raise({ name: 'section.close', task: id, record: path, section, ...(moves && { switch: true }) }, project, io, adapters, registry), io);
 			return 0;

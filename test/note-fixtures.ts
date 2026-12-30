@@ -6,8 +6,10 @@ import { dirname, join } from 'node:path';
 import { noteCommand } from '../modules/planner/commands/note.ts';
 import type { NoteConflictJson, NoteFolderJson, NoteJson, TopicJson } from '../modules/planner/json.ts';
 import { KalfaError } from '../src/core/errors.ts';
-import { commitHome, projectLayerOfKey } from '../src/core/memory/home.ts';
+import { registryPath } from '../src/core/agents.ts';
+import { commitHome, projectKey, projectLayerOfKey } from '../src/core/memory/home.ts';
 import { BEFORE_NOTES, formatPath } from '../src/core/memory/home-format.ts';
+import { memoryHome } from '../src/core/memory/homes.ts';
 import { captureIo, machineNamed, tempDir, tempRepo } from './helpers.ts';
 import { git } from './homes-fixtures.ts';
 
@@ -78,6 +80,17 @@ export function noteMachine(projects: readonly string[] = ['github.com/o/shop'],
 export type NoteMachine = ReturnType<typeof noteMachine>;
 
 export const document = (changes: object[]): string => JSON.stringify({ schema: 2, changes });
+
+/** The marked Note `id` that names the Task `task` of the repository at `root`, whose project is opened to autonomous work: what makes a Task there an autonomous one in work. */
+export async function markedNote(root: string, env: NodeJS.ProcessEnv, task: string, id = 'aa01'): Promise<void> {
+	const key = projectKey(root);
+	const home = memoryHome(env);
+	mkdirSync(home, { recursive: true });
+	commitHome(home, { write: [{ path: registryPath(home), text: `schema: 1\nagents:\n  one:\n    store: ${key}\n    autonomous: true\n` }] }, 'a registry');
+	const add = { id, key, title: 'A card', goal: 'A goal', doneWhen: 'It is there', kind: 'small', mode: 'autonomous', task: { id: task } };
+	const { code, err } = await runNote(root, env, ['apply', '--operator'], document([{ add }]));
+	assert.equal(code, 0, err);
+}
 
 /** A card of booster with each field that its file can have. */
 export const card = {

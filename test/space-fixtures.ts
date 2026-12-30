@@ -1,7 +1,7 @@
 // Fixtures of the herdr Module's space tests: a repository with an origin, a
 // fake herdr, and machine settings with a herdr part.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gitRepo, tempDir } from './helpers.ts';
 
@@ -17,6 +17,16 @@ export function cloned(files: Record<string, string> = {}, name = 'proj') {
 	execFileSync('git', ['clone', '-q', '--bare', seed, join(dir, 'origin.git')]);
 	execFileSync('git', ['clone', '-q', join(dir, 'origin.git'), join(dir, name)]);
 	return { dir, main: join(dir, name), origin: join(dir, 'origin.git') };
+}
+
+/** Gives the clone the origin `git@github.com:<repository>.git`, and so that project key, while git still gets it from the folder `origin`: the repository's own ssh command answers for the host. */
+export function servedAs({ dir, main, origin }: ReturnType<typeof cloned>, repository: string): void {
+	const ssh = join(dir, 'ssh-of-the-test');
+	writeFileSync(ssh, `#!/bin/sh\nfor last; do :; done\nexec "\${last%% *}" '${origin}'\n`);
+	chmodSync(ssh, 0o755);
+	git(main, 'config', 'core.sshCommand', ssh);
+	git(main, 'config', 'ssh.variant', 'simple');
+	git(main, 'remote', 'set-url', 'origin', `git@github.com:${repository}.git`);
 }
 
 /** A fake herdr: records each call and answers like Herdr 0.9. */
