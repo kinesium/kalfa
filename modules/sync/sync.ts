@@ -335,10 +335,13 @@ class SyncRun {
 
 	private async steps(): Promise<'done' | 'idle'> {
 		this.step = 'home';
+		// First, since it needs no git: a sync without the time for one says it too.
+		const stop = readStop(this.home);
+		if (stop && !this.options.finish) throw stopped(stop);
 		if (!commitOf(this.git, 'HEAD')) throw new Halt('refused', { kind: 'settings' }, NO_HOME);
 		// Before the first git that changes something, so what a dead one left stops none of them.
 		changeWithin(this.home, this.lockWait(), () => freeLocks(this.home, { all: true, waitMs: this.lockWait() }));
-		this.repaired();
+		this.repaired(stop);
 		const [problem] = problemsIn(this.home);
 		if (problem) throw new Halt('refused', { kind: HOME_TROUBLE[problem.kind], files: problem.files }, problem.text);
 		commitHandEdits(this.home, this.lockWait());
@@ -363,11 +366,10 @@ class SyncRun {
 		throw new Halt('failed', { kind: 'offline' }, 'the remote moved during each try; the next sync goes on');
 	}
 
-	/** A merge that waits for a person: it stays, or its repair becomes a commit to merge. What a killed sync left goes. */
-	private repaired(): void {
-		const stop = readStop(this.home);
+	/** The repair of a merge that waited for a person becomes a commit to merge. Without one, what a killed sync left goes. */
+	private repaired(stop: Stop | undefined): void {
 		if (!stop) return clearLeftMerge(this.home, this.lockWait());
-		const finished = this.options.finish ? finishMerge(this.home, stop) : { stop };
+		const finished = finishMerge(this.home, stop);
 		if (finished === 'gone') return;
 		if ('stop' in finished) throw stopped(finished.stop);
 		this.git.run(['update-ref', REPAIRED_REF, finished.commit]);
