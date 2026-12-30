@@ -290,7 +290,18 @@ the work waited for the Operator. At first the thread refused its note then, so
 the result reached no one and the finished worker stayed open. Since 2026-12-28 a
 thread takes a note until it is dropped. In an answered one the receiver may
 answer again, which nudges the asker as before, and in a done one, whose
-sessions are closed, the result goes to the Agent's main session. `kalfa worker` (added 2026-12-12) gives the
+sessions are closed, the result goes to the Agent's main session. Since
+2026-12-31 a worker can start for an answered thread as well. Until then the
+receiver whose work went on had to answer once more and wait for a reply that
+said nothing new, which would not come from a machine that is off. The start
+takes the answer back: the thread is taken again before the worker starts, in
+one step under the lock of the home, so a done of the asker either comes first
+and stops the start, or comes later and is refused with the reason until the
+next answer. The asker gets no nudge for it, since it has nothing to do then. A
+start that fails leaves the thread taken, because the work is still to be done.
+The step is a note and no new verb, so an older kalfa on another machine reads
+the thread. Leaving the thread answered while the worker runs was rejected: the
+asker could mark as done what is still in work. `kalfa worker` (added 2026-12-12) gives the
 Operator's own work to a worker with no thread: until then a worker started only
 for a thread, so the main session did the Operator's larger work itself, or the
 Operator opened a session in the right repository by hand, which is the question
