@@ -19,7 +19,7 @@ import type { HostSession } from '../src/core/host-session.ts';
 import { commitHome, deferredDir, homeProblems, type Layer, projectLayerOfKey, recordPath, scanLayer } from '../src/core/memory/home.ts';
 import { memoryHome } from '../src/core/memory/homes.ts';
 import { BEFORE_NOTES, formatPath, formatWrites, HOME_FORMAT, homeFormat, KINDS_FORMAT, LIVE_FORMAT, MODES_FORMAT, newerFormat, NOTES_FORMAT, parseFormat, refFormatText, WRITTEN_FORMAT } from '../src/core/memory/home-format.ts';
-import { FORMAT_FILE, NOTE_SCHEMA, raisedTo } from '../src/core/memory/home-raise.ts';
+import { FORMAT_FILE, neededBy, NOTE_SCHEMA, raisedTo } from '../src/core/memory/home-raise.ts';
 import { type MemoryRecord, recordFormat, renderMemoryRecord } from '../src/core/memory/record.ts';
 import { type Note, noteFormats, renderNote, renderTopic, type Topic } from '../src/core/planner/note.ts';
 import { notePath, scanNotes, topicPath } from '../src/core/planner/note-files.ts';
@@ -260,6 +260,13 @@ test('a home that was not raised gets the files of its own number from this kalf
 		// The format file in the ref of a machine says what its kalfa knows, whatever its home is.
 		const filesOf = ({ 'ref of a machine': { [FORMAT_FILE]: _, ...ref }, ...rest }: ReturnType<typeof formatsNow>) => ({ ...rest, ref });
 		assert.deepEqual(filesOf(formatsNow(format)), filesOf(JSON.parse(readFileSync(snapshotPath(format), 'utf8'))), `format ${format}`);
+	}
+});
+
+test('the files of a number say that they need it, so a write of one cannot pass unseen', () => {
+	for (let format = NOTES_FORMAT; format <= HOME_FORMAT; format++) {
+		const { files } = JSON.parse(readFileSync(snapshotPath(format), 'utf8')) as { files: Record<string, string> };
+		assert.equal(neededBy(Object.entries(files).map(([path, text]) => ({ path, read: () => text }))), format);
 	}
 });
 
