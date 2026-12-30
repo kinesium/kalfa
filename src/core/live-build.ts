@@ -1,19 +1,20 @@
 // The guard of `npm run build` (scripts/build.ts). The machine runs kalfa from
 // the dist/ folder that `kalfa setup install` pointed it at: each harness's kalfa
 // hook, and often `kalfa` on PATH too. A build in that folder makes what is
-// checked out live for every session at once. On the default branch that is
-// how an update goes live; on any other branch it is a mistake, so the guard
+// checked out live for every session at once. On the branch of the releases that
+// is how an update goes live; on any other branch it is a mistake, so the guard
 // refuses it and names the way: build the branch in a scratch worktree, whose
 // dist/ nothing runs. KALFA_ALLOW_LIVE_BUILD=1 builds anyway, on purpose.
 import { existsSync } from 'node:fs';
 import { delimiter, isAbsolute, join, relative, sep } from 'node:path';
 import type { Adapter } from '../adapters/adapter.ts';
 import { KalfaError } from './errors.ts';
-import { currentBranch, defaultBranch } from './git.ts';
+import { branchesOf, currentBranch, defaultBranch } from './git.ts';
 import { readSettings } from './install.ts';
 import { realPath } from './same-path.ts';
 
 export const ALLOW_LIVE_BUILD = 'KALFA_ALLOW_LIVE_BUILD';
+const RELEASES = 'main';
 
 /** One way the machine runs a file of a dist/ folder: what runs it, and the file. */
 export interface LiveUse {
@@ -40,18 +41,23 @@ export function liveUses(dist: string, env: NodeJS.ProcessEnv, adapters: Iterabl
 	return uses;
 }
 
-/** Whether a build of `branch` into a dist/ folder with these live uses may go on. */
-export function buildVerdict(uses: readonly LiveUse[], branch: string | undefined, main: string, allowed: boolean): BuildVerdict {
-	if (!uses.length || branch === main) return { build: true };
+/** The branch that goes live at `root`: the one of the releases where origin has it, also beside another default branch (docs/releases.md), else the default branch. */
+const liveBranch = (root: string): string => (branchesOf(root).origin.has(RELEASES) ? RELEASES : defaultBranch(root));
+
+/** Whether a build of `branch` into a dist/ folder with these live uses may go on, where `live` is the branch that goes live. */
+export function buildVerdict(uses: readonly LiveUse[], branch: string | undefined, live: string, allowed: boolean): BuildVerdict {
+	if (!uses.length || branch === live) return { build: true };
 	const what = branch ? `the branch ${branch}` : 'a detached HEAD';
-	if (allowed) return { build: true, warning: `kalfa build: ${ALLOW_LIVE_BUILD}=1: this build makes ${what} the kalfa of every session; build ${main} here again to go back.` };
+	if (allowed) return { build: true, warning: `kalfa build: ${ALLOW_LIVE_BUILD}=1: this build makes ${what} the kalfa of every session; build ${live} here again to go back.` };
 	return {
 		build: false,
 		reason: [
 			"kalfa build: refused. This folder's dist/ is the kalfa this machine runs:",
 			...uses.map((use) => `  - ${use.by}: ${use.file}`),
-			`The checkout is on ${what}, not ${main}: a build here makes it live for every session at once.`,
-			'Build the branch in a scratch worktree instead, whose dist/ nothing runs:',
+			`The checkout is on ${what}, not ${live}: a build here makes it live for every session at once.`,
+			`To update the kalfa of this machine, build ${live} here:`,
+			`  git switch ${live} && git pull --ff-only && npm ci && npm run build`,
+			'To build what is checked out, use a scratch worktree, whose dist/ nothing runs:',
 			'  git worktree add --detach <dir> HEAD && ln -s "$PWD/node_modules" <dir>/node_modules && (cd <dir> && npm run build)',
 			`To make it live on purpose, run the build again with ${ALLOW_LIVE_BUILD}=1.`,
 		].join('\n'),
@@ -60,7 +66,7 @@ export function buildVerdict(uses: readonly LiveUse[], branch: string | undefine
 
 /** The verdict for a build at `root`, into `root`/dist. */
 export function guardBuild(root: string, env: NodeJS.ProcessEnv, adapters: Iterable<Adapter>): BuildVerdict {
-	return buildVerdict(liveUses(join(root, 'dist'), env, adapters), currentBranch(root), defaultBranch(root), env[ALLOW_LIVE_BUILD] === '1');
+	return buildVerdict(liveUses(join(root, 'dist'), env, adapters), currentBranch(root), liveBranch(root), env[ALLOW_LIVE_BUILD] === '1');
 }
 
 /** A test for "this path is in `dir`", after symbolic links; `dir` is a real path. */
