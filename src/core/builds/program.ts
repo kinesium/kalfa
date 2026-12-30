@@ -44,6 +44,7 @@ export function run(program: string, args: readonly string[], { cwd, env, limitM
 	if (alone && out.pid) endGroup(out.pid);
 	const { code, message } = (out.error ?? {}) as NodeJS.ErrnoException;
 	if (code === 'ETIMEDOUT') throw new Overran(`it did not end in ${Math.ceil(timeout / 1000)} s`);
-	if (code !== undefined) return { ok: false, stdout: '', stderr: '', why: `${program} did not run: ${message}` };
+	const endedBeforeItsInput = code === 'EPIPE' && out.status !== null;
+	if (code !== undefined && !endedBeforeItsInput) return { ok: false, stdout: '', stderr: '', why: `${program} did not run: ${message}` };
 	return { ok: out.status === 0, stdout: out.stdout, stderr: out.stderr, why: whyOf(out.stdout, out.stderr, out.status) };
 }
