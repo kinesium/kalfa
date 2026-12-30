@@ -6,6 +6,8 @@ import { test } from 'node:test';
 import type { NoteJson } from '../planner/json.ts';
 import { REGISTRY_FILE } from '../../src/core/memory/home-raise.ts';
 import { homeFormat, MODES_FORMAT } from '../../src/core/memory/home-format.ts';
+import { modeInWork } from '../../src/core/mode-in-work.ts';
+import { renderRecord, type TaskHeader, type TaskRecord } from '../../src/core/task-record.ts';
 import { tempDir } from '../../test/helpers.ts';
 import { document, putFiles, runNote } from '../../test/note-fixtures.ts';
 import { git, inProject, KEY, type Machine, twoMachines } from './sync-fixtures.ts';
@@ -70,4 +72,33 @@ test('changes of the text on both stop the sync at the mark, with the live file 
 	const note = await get(one);
 	assert.deepEqual([note.title, note.goal, note.mode?.is], ['Darker', 'Another goal', 'autonomous']);
 	assert.deepEqual(await get(two), note);
+});
+
+test('a reply on the other machine waits there and here once the Task came over, and a card made guided there is guided here', async () => {
+	const { one, two } = await marked();
+	const record = (more: Partial<TaskHeader>): TaskRecord => ({ id: 'card-one', path: '', header: { schema: 1, goal: 'A goal', status: 'open', started: '2026-01-05', updated: '2026-01-05T10:00:00.000Z', mode: 'autonomous', ...more }, sections: [] });
+	const open = record({});
+	one.write({ [inProject('tasks/card-one.md')]: renderRecord(open) });
+	await set(one, { task: { id: 'card-one' } });
+	assert.equal(modeInWork(open, KEY, one.env), 'autonomous');
+	const reply = async (machine: Machine) => runNote(outside, machine.env, ['apply', '--operator', '--json'], document([{ change: ID, base: (await get(machine)).version, set: { reply: { is: 'go-on', text: 'In blue.' } } }]));
+	await one.synced();
+	await two.synced();
+	assert.match((await reply(two)).err, /has not ended yet/);
+
+	one.write({ [inProject('tasks/card-one.md')]: renderRecord(record({ status: 'closed', closed: '2026-01-06' })) });
+	await one.synced();
+	await two.synced();
+	assert.equal((await reply(two)).code, 0);
+	await two.synced();
+	await one.synced();
+	const note = await get(one);
+	assert.deepEqual([note.reply!.is, note.reply!.task, note.mode!.machine], ['go-on', 'card-one', (await get(two)).mode!.machine]);
+	assert.deepEqual(note, await get(two));
+
+	await set(two, { mode: null });
+	await two.synced();
+	await one.synced();
+	assert.equal(modeInWork(open, KEY, one.env), undefined);
+	assert.equal(homeFormat(one.home), MODES_FORMAT);
 });

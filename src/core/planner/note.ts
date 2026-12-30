@@ -17,6 +17,7 @@ import { NOTE_SCHEMA } from '../memory/home-raise.ts';
 import { oneLine } from '../one-line.ts';
 import { AUTONOMOUS } from '../work-mode.ts';
 import { workKind } from '../work-kind.ts';
+import { replyIn } from './reply.ts';
 
 export const NOTE_STATES = ['inbox', 'deferred', 'ready', 'done', 'dropped'] as const;
 export type NoteState = (typeof NOTE_STATES)[number];
@@ -80,7 +81,7 @@ const noteSchema = z
 		 */
 		mode: z.strictObject({ is: z.literal(AUTONOMOUS), at: noteTime, machine: machine.optional(), changed: noteTime }).optional(),
 		title: line.optional(),
-		/** The user's own words, the newest first: never an agent's to write. */
+		/** The user's own words, the newest first: never an agent's to write. Their reply to a Task that ended is one of them (reply.ts). */
 		words: z.array(z.strictObject({ text, written: noteTime })).min(1).optional(),
 		/** What an agent wrote beside them; Markdown. */
 		body: longText.optional(),
@@ -120,8 +121,8 @@ const topicSchema = z.strictObject({
 
 export type Topic = z.infer<typeof topicSchema>;
 
-/** What a list calls a Note: a raw one by the user's newest words, as on the board. */
-export const nameOfNote = ({ title, words }: Pick<Note, 'title' | 'words'>): string => title ?? oneLine(words?.[0]?.text ?? '', 80);
+/** What a list calls a Note: a raw one by the user's newest words that are no reply to a Task, as on the board. */
+export const nameOfNote = ({ title, words }: Pick<Note, 'title' | 'words'>): string => title ?? oneLine(words?.find((one) => !replyIn(one))?.text ?? '', 80);
 
 /** For the snapshot of the home's formats. */
 export const noteFormats = { Note: noteSchema, topic: topicSchema };

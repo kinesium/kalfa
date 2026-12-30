@@ -100,12 +100,16 @@ What a Note or a Task may say of its work, so that the design before the build h
 _Avoid_: type, category, size
 
 **Mode**:
-Whether the session of a Task asks the user (guided, which is every Task of which nobody said otherwise) or asks nothing and ends with a Debrief (autonomous). The user alone marks a Note as autonomous, in a repository that they opened to it, and the Task gets the mode from its Note.
+Whether the session of a Task asks the user (guided, which is every Task of which nobody said otherwise) or asks nothing and ends with a Debrief (autonomous). The user alone marks a Note as autonomous, in a repository that they opened to it, and the Task gets the mode from its Note. While it is in work the Note goes on to decide it, so the user can make the work guided at any time.
 _Avoid_: auto mode (another thing: it starts a fresh context between two Sections), unattended
 
 **End**:
 How an autonomous Task closed: done, at a design that waits for the user's yes, or stopped for one of seven reasons that need them.
 _Avoid_: outcome, result (that of any Task)
+
+**Reply**:
+The user's word on an autonomous Task that has ended, with which its Note goes on as a new Task: go on, with what they want or answer, or undo, which takes back what all Tasks of the Note merged. It names the Task that it answers, and starts one Task.
+_Avoid_: answer (one case of it), mark (the yes to the first Task), feedback
 
 **Debrief**:
 The close of an autonomous Task, as the user reads it: what changed, the decisions with their alternatives, how to see it, the proof or what is needed, and how to undo it. Its JSON key is `brief`.

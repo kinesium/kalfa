@@ -595,8 +595,61 @@ prompt away. Every other rule holds, and one that wants a yes before a step is a
 reason to stop. A Task that ends at a design writes no second Note for the step that
 waits, because its own card is the place for that yes.
 
-Two things are left for later: the same Note that goes on after a design or a stop,
-and a Note that becomes guided while its Task is at work.
+Two things were left for later here: the same Note that goes on after its Task has
+ended, and a Note that becomes guided while its Task is at work. The amendment of
+2026-12-30 has both, but for a Note that goes on after its design.
+
+## Amendment 2026-12-30: a card goes on after its Task
+
+An autonomous Task ends with a debrief, and the Operator has one of three answers to
+it: they want something else in place of a part, they answer the question of a Task
+that stopped, or they want the work taken back. Each is a new Task on a new branch
+from the same Note, by the same command.
+
+**The Operator's reply starts it, and the reply names the Task that it answers**
+([ADR 0006](0006-planner-and-the-note.md)). The first plan was to start again when
+the mark is newer than the close of the Task. It was rejected: the two times can
+come from two machines, an edit of the text moves one of them, and an agent that
+ties the Note to an older Task would make an old yes look new. A name has none of
+these faults. The next Task takes the place of the answered one in the Note, and
+from then on no reply waits, so one reply starts one Task. An option for the undo at
+the start was rejected too, since an agent would then choose between the two.
+
+**Where the next Task begins** follows from how the last one ended. After a Task
+that was done, what it merged is on the default branch, and the next one begins
+there. After a stop it begins at the commit that the work had at the close, which
+kalfa writes down with the machine. When that commit is neither here nor on origin,
+the start is refused with the name of the machine that has it. So that the commit
+is all of the work, the close of an autonomous Task on a branch is refused while its
+checkout has changes that no commit has. The session of a Task that stopped stays
+open to be looked at, and ends when the card goes on; its worktree stays.
+
+**An undo takes back the whole card**, not only its last Task. kalfa writes its goal
+and its Done when, since those of the Note say what to build. It always begins at
+the default branch, because that is where the merged work is. When it is done, its
+close takes the Task and the mark off the Note, so the card is in the inbox as one
+that nobody began. One that stopped leaves the card, and an answer to it goes on
+with the undo.
+
+**The new Task says what it goes on from in its first Section**, which kalfa writes
+at the start: the Task before, the reply, and for an undo the Tasks to take back. A
+new field in the header was rejected, because an older kalfa refuses a record with
+one, and the Memory home would have needed a new number. The first prompt, each
+start of the session and a start on another machine take their words from there. What
+the Operator refused stands in the Remember part of that Section, so the Cleanup
+makes a Memory record of it and the next session does not decide the same again.
+
+A go-on after a design is refused for now. The Operator can say yes to a design or
+want another one, and nothing tells the two apart yet.
+
+**A Task in work has the mode of its Note.** Its record says how it began, and the
+Note that names it says how it goes on, so the Operator can make the work guided
+from any machine. For a worker of an orchestrator the Note of the orchestrator's
+Task decides. A Task that no Note names any more is guided, since nobody has a yes
+to it, while a Note that cannot be read changes nothing. The session learns it from
+the session host, to which the change gives the words to type, and otherwise at its
+next start, at a Section close or at its close. That close is the one of guided
+work, and the record is then written without the mode.
 
 ## Amendment 2026-12-30: a report starts no turn
 

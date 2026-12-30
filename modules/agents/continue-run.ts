@@ -18,6 +18,7 @@ import { type HostSession, isElsewhere, sessionHere, sessionWords } from '../../
 import { readLine, writeLine } from '../../src/core/line-of-work.ts';
 import { tryFileLock } from '../../src/core/memory/home-lock.ts';
 import { twoHomes } from '../../src/core/memory/homes.ts';
+import { modeInWork } from '../../src/core/mode-in-work.ts';
 import { notPushed, taskBranches } from '../../src/core/task-record.ts';
 import { changeRecord } from '../../src/core/task-store.ts';
 import { askOrigin, bringCode, type Brought, clearUnfinished, CodeStop, commitsAhead, goingOnPath, KEPT_DAYS, machinesOf, OTHER_SYNC_MS, pickupLockPath, plainWorktree, readJson, receiveHome, stopBlock, thereWords, writeJson } from '../sync/api.ts';
@@ -278,7 +279,7 @@ async function continueWork(env: NodeJS.ProcessEnv, id: string, project: string 
 	const code = branch ? await bring(away, ground, view, deps) : undefined;
 	const dir = code?.path ?? ground.main;
 	const partsAway = view.work.filter((each) => each.partOf?.record === work.record && awayOf(each, view)).map((each) => each.record.id);
-	const prompt = continuePrompt({ work: away, agent: ground.agent.name, starter: starterOf(work, ground, env), isBack: !!ground.own, code, partsAway });
+	const prompt = continuePrompt({ work: away, mode: modeInWork(work.record, work.project, env), agent: ground.agent.name, starter: starterOf(work, ground, env), isBack: !!ground.own, code, partsAway });
 	const session = goOnIn(dir, prompt, away, ground, view);
 	const { bundle, applied } = code?.brought ?? {};
 	const came = bundle && { commits: bundle.commits, edits: !!bundle.edits, files: away.offers[0]!.about?.files, untracked: bundle.untracked.names.length + bundle.untracked.more, leftOut: bundle['left-out'].length, kept: applied?.kept };

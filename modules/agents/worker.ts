@@ -23,6 +23,7 @@ import { taskWorktree, type TaskWorktreeDeps } from '../../src/cli/task-worktree
 import type { Agent, Role, TaskRole } from '../../src/core/agents.ts';
 import type { AgentHost } from '../../src/core/agent-host.ts';
 import { KalfaError } from '../../src/core/errors.ts';
+import { holdsCommit } from '../../src/core/git.ts';
 import { type HostSession, hostSessionOf, isElsewhere, sessionHere, sessionWords } from '../../src/core/host-session.ts';
 import { writeLine } from '../../src/core/line-of-work.ts';
 import { oneLine } from '../../src/core/one-line.ts';
@@ -69,7 +70,7 @@ export function workerPrompt(agent: string, source: WorkSource, task: string, br
 	return [
 		`kalfa worker: ${work} as Task ${task}, in this worktree on branch ${branch}.`,
 		readTask(task),
-		...workLines(words, 'worker'),
+		...workLines(words, 'worker', true),
 		WORKER_LINE,
 		report,
 	].join(' ');
@@ -84,7 +85,7 @@ export const NAMED_CLOSE_LINE = "Do the work under this repository's rules, and 
 /** The first prompt of a worker with a name. */
 export function namedWorkerPrompt(agent: string, source: WorkSource, task: string, words: WorkWords = {}): string {
 	const { work, report } = sourceWords(agent, source);
-	return [`kalfa worker: ${work} as Task ${task}.`, readTask(task), ...workLines(words, 'worker'), NAMED_WORKER_LINE, NAMED_CLOSE_LINE, report].join(' ');
+	return [`kalfa worker: ${work} as Task ${task}.`, readTask(task), ...workLines(words, 'worker', false), NAMED_WORKER_LINE, NAMED_CLOSE_LINE, report].join(' ');
 }
 
 /** The command that gives work of this source to a worker, up to the branch or the name. */
@@ -110,7 +111,6 @@ function earlierTask(root: string, task: string, source: WorkSource, branch: str
 function startOnBranch(source: WorkSource, agent: Agent, order: BranchOrder, deps: WorkerDeps): Started {
 	const main = reportingCheckout(agent, 'worker', deps);
 	const task = taskIdOf(order.branch);
-	order.card?.check(main, task);
 	const earlier = earlierTask(main, task, source, order.branch, deps);
 	const path = worktreePath(main, task);
 	const running = deps.host.sessions().find((s) => s.role === 'worker' && samePath(s.dir, path));
@@ -118,15 +118,17 @@ function startOnBranch(source: WorkSource, agent: Agent, order: BranchOrder, dep
 	if (!earlier) requireWork(order, `'${task}'`);
 	if (earlier?.moves && 'starter' in source) setStarter(main, earlier.record, source.starter, deps.env);
 	const worktree = taskWorktree(main, order.branch, deps, order.base);
+	const { after, base } = order;
+	if (after?.branch && base && !earlier && !holdsCommit(worktree.path, base)) throw new KalfaError(`the branch ${order.branch} exists and does not have the work of Task ${after.task}, from which this one goes on; give another --branch`);
 	const notes = [...(earlier?.notes ?? []), worktree.note];
-	const claimed = (make: () => string): string => (order.card ? order.card.claim(main, task, make) : make());
+	const claimed = (make: () => string): string => (order.card ? order.card.claim(make) : make());
 	if (earlier) {
 		notes.push(claimed(() => `Task ${task} exists for this ${'thread' in source ? 'thread' : 'work'}: using it`));
 	} else {
 		const project = loadProject(worktree.path);
 		if (!project) throw new KalfaError(`${worktree.path} is not a repository`);
 		const { goal, doneWhen, kind, mode } = order;
-		notes.push(`Task ${task} started: ${claimed(() => startTask(project, task, { goal, doneWhen, kind, mode, ...source }, deps.env))}`);
+		notes.push(`Task ${task} started: ${claimed(() => startTask(project, task, { goal, doneWhen, kind, mode, after, ...source }, deps.env))}`);
 	}
 	let session: string;
 	try {

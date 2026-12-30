@@ -6,8 +6,10 @@ import type { BoosterBlock, Note, NotePart, NoteState, Topic, TopicPart } from '
 import type { Kept } from '../../src/core/planner/note-files.ts';
 import type { NoteLayer, NotePlace } from '../../src/core/planner/note-places.ts';
 import type { Conflict } from '../../src/core/planner/note-store.ts';
+import { type Reply, type ReplyKind, waitingReply } from '../../src/core/planner/reply.ts';
 import { openAnywhere, type Plan, type PlanPart, type PlanStatus, type PlanStep, type Progress, progressOf, type StepState } from '../../src/core/plans.ts';
 import { taskShortId } from '../../src/core/short-id.ts';
+import { afterOf } from '../../src/core/task-after.ts';
 import type { Live } from '../../src/core/task-live.ts';
 import { type Debrief, debriefOf, nextLine, type Parts, taskBranches, type TaskEnd, type TaskRecord } from '../../src/core/task-record.ts';
 import { lastWrite } from '../../src/core/task-store.ts';
@@ -40,6 +42,8 @@ export interface TaskJson {
 	mode?: WorkMode;
 	/** How an autonomous Task ended that is not done; absent on one that is, and on an open one. */
 	end?: TaskEnd;
+	/** The Task of the same card that this one goes on from, and the user's reply that started it; absent on one that began anew. */
+	after?: { task: string; reply: ReplyKind };
 	/** The request thread a worker session's Task does the work of. */
 	thread?: string;
 	/** The session that started the Task's worker or orchestrator for the user's own work. For a Task that went on on another machine (`kalfa agents continue`), a session there: the main one of its Agent, whose `id` is `main` when none lived, or its orchestrator's; one with a `thread` has it only then. */
@@ -117,7 +121,16 @@ export interface SectionJson {
 	unpushed?: number;
 }
 
-/** `kalfa planner task show --json`: `{ schema, task: TaskDetailJson }`. */
+/** An earlier Task of a card. One whose record is not on this machine has its `id` alone. */
+export interface EarlierTaskJson {
+	id: string;
+	closedAt?: string;
+	/** As in TaskJson: absent on one that is done. */
+	end?: TaskEnd;
+	brief?: Debrief;
+}
+
+/** `kalfa planner task show --json`: `{ schema, task: TaskDetailJson }`; it reads an archived Task too. */
 export interface TaskDetailJson extends TaskJson {
 	/** The parts of an orchestrator's Task, in the order they started; absent for any other Task. */
 	parts?: WorkPartJson[];
@@ -126,6 +139,8 @@ export interface TaskDetailJson extends TaskJson {
 	close?: PartJson[];
 	/** The debrief of an autonomous Task that is closed: the same close as the user reads it. One that is not done has `why` in place of `proof`, and can be without `see` and `undo`. `decisions` is empty when the session took none. */
 	brief?: Debrief;
+	/** Of a Task with `after`: every earlier one of its card, the newest first, so that a debrief can cover all that the card merged. */
+	before?: EarlierTaskJson[];
 }
 
 export interface StepJson {
@@ -211,7 +226,10 @@ export const notesPlaceJson = ({ folder, key, dir, shared }: NotesPlace & { fold
  * NoteJson[], topics: TopicJson[], places: NoteFolderJson[], problems: string[] }`;
  * `show`, `add` and `change`: `{ schema, note: NoteJson }`; `apply`: `{ schema,
  * notes, topics }` with what it added or changed. `machine` is the name that this
- * machine has in `ready` and `made` of what is written here.
+ * machine has in `ready` and `made` of what is written here. `change` and `apply`
+ * give `tell` too where the change made the work of an open Task guided: `{ task,
+ * text }[]`, a line to type into the session of each Task; no key where there is
+ * nothing to tell.
  */
 export interface NoteJson {
 	id: string;
@@ -229,7 +247,9 @@ export interface NoteJson {
 	 * time of the mark, and then of the last change of its title, words, body, goal, doneWhen or kind.
 	 */
 	mode?: { is: WorkMode; at: string; machine?: string; changed: string };
-	/** The user's own words, the newest first. Each time is as it was written, also one with nine digits behind the second. */
+	/** The user's reply to the Task in `task`, which has ended, while it waits for its start; an undo can have no `text`. */
+	reply?: Reply;
+	/** The user's own words, the newest first. Each time is as it was written, also one with nine digits behind the second. A reply begins with a line `[go-on <task>]` or `[undo <task>]`. */
 	words: { text: string; written: string }[];
 	title?: string;
 	/** Markdown. */
@@ -296,7 +316,7 @@ const keptJson = ({ value, version, place }: Kept<Note | Topic>) => ({ id: value
 
 export function noteJson(kept: Kept<Note>): NoteJson {
 	const { state, mode, words = [], title, body, goal, doneWhen, kind, topic, condition, yours = [], task, ready, closed, made, booster } = kept.value;
-	return { ...keptJson(kept), state, mode, words, title, body, goal, doneWhen, kind, topic, condition, yours, task, ready, closed, made, booster };
+	return { ...keptJson(kept), state, mode, reply: waitingReply(kept.value), words, title, body, goal, doneWhen, kind, topic, condition, yours, task, ready, closed, made, booster };
 }
 
 export function topicJson(kept: Kept<Topic>): TopicJson {
@@ -312,6 +332,7 @@ const partsJson = (parts: Parts): PartJson[] => [...parts].map(([name, text]) =>
 
 export function taskJson(record: TaskRecord, project: string, moved?: TaskJson['moved']): TaskJson {
 	const { id, path, header, sections } = record;
+	const after = afterOf(record);
 	return {
 		id,
 		shortId: taskShortId(project, id),
@@ -324,6 +345,7 @@ export function taskJson(record: TaskRecord, project: string, moved?: TaskJson['
 		kind: header.kind,
 		mode: header.mode,
 		end: header.end,
+		after: after && { task: after.task, reply: after.reply.is },
 		thread: header.thread,
 		starter: header.starter,
 		session: header.session,
@@ -346,13 +368,16 @@ const liveJson = ({ steps, texts: { Decisions: decisions, Questions: questions, 
 
 const workPartJson = ({ kind, id, status, title, verdict, next, to, waits, problem }: PartState): WorkPartJson => ({ kind, id, status, title, verdict, next, to, waits, problem });
 
-export function taskDetailJson(record: TaskRecord, project: string, parts?: readonly PartState[], moved?: TaskJson['moved']): TaskDetailJson {
+const earlierTaskJson = ({ id, record }: { id: string; record?: TaskRecord }): EarlierTaskJson => ({ id, closedAt: record?.header['closed-at'], end: record?.header.end, brief: record && debriefOf(record) });
+
+export function taskDetailJson(record: TaskRecord, project: string, parts?: readonly PartState[], moved?: TaskJson['moved'], before: readonly { id: string; record?: TaskRecord }[] = []): TaskDetailJson {
 	return {
 		...taskJson(record, project, moved),
 		parts: parts?.map(workPartJson),
 		sections: record.sections.map(({ title, parts, machine, commit, unpushed }) => ({ title, parts: partsJson(parts), machine, commit, unpushed })),
 		close: record.close && partsJson(record.close),
 		brief: debriefOf(record),
+		before: before.length ? before.map(earlierTaskJson) : undefined,
 	};
 }
 

@@ -6,14 +6,16 @@
 import { existsSync } from 'node:fs';
 import { closedToAutonomous, readRegistry } from '../agents.ts';
 import { KalfaError } from '../errors.ts';
-import { commitHome, type HomeChange } from '../memory/home.ts';
+import { commitHome, type HomeChange, projectLayerOfKey } from '../memory/home.ts';
 import { withHomeLock } from '../memory/home-lock.ts';
 import { homeOfKey, isShared, type Place } from '../memory/homes.ts';
 import { thisMachine } from '../machine-name.ts';
+import { liveOrArchivedRecordOf } from '../task-store.ts';
 import { changedNote, changedTopic, type HomeName, isRepeated, newNote, type NoteChange, type NoteSet, type TopicSet, type Writer } from './note-changes.ts';
 import { type Kept, type NoteScan, notePath, notesRefused, projectOf, scanNotes, topicPath } from './note-files.ts';
 import { type Note, renderNote, renderTopic, type Topic, TOPIC_PREFIX, versionOf } from './note.ts';
 import { everyPlace, machinePlace, type NotePlace, personalPlace, projectPlace } from './note-places.ts';
+import type { ReplyKind } from './reply.ts';
 
 export interface ChangeRun {
 	env: NodeJS.ProcessEnv;
@@ -37,7 +39,8 @@ export interface Conflict {
 	topic?: Kept<Topic>;
 }
 
-export type Outcome = { conflicts: Conflict[] } | { notes: Kept<Note>[]; topics: Kept<Topic>[] };
+/** `unmarked` are the Tasks, by their project, of which a Note does not say any more that they are autonomous. */
+export type Outcome = { conflicts: Conflict[] } | { notes: Kept<Note>[]; topics: Kept<Topic>[]; unmarked: { id: string; key: string }[] };
 
 type Work = Note | Topic;
 
@@ -51,6 +54,8 @@ interface Step {
 	next?: { value: Work; text?: string; place: NotePlace; path: string };
 	/** Whether the caller said which version it has seen. */
 	isBased: boolean;
+	/** The user replies with it to the Task of the Note. */
+	reply?: ReplyKind;
 }
 
 const isTopicName = (name: string): boolean => name.startsWith(TOPIC_PREFIX);
@@ -99,6 +104,7 @@ class Changes {
 		return {
 			notes: kept.flatMap(({ name, kept }) => (isTopicName(name) ? [] : [kept as Kept<Note>])),
 			topics: kept.flatMap(({ name, kept }) => (isTopicName(name) ? [kept as Kept<Topic>] : [])),
+			unmarked: steps.flatMap(unmarkedBy),
 		};
 	}
 
@@ -138,7 +144,7 @@ class Changes {
 			const { value, place } = was as Kept<Note>;
 			const to = this.destination(change.set, place, value.key);
 			const note = changedNote(value, change.set, this.writer, projectOf({ value, place }) !== (to.place.key ?? to.key));
-			return { name, verb: 'change', was, isBased, next: this.noteAt(note, to) };
+			return { name, verb: 'change', was, isBased, next: this.noteAt(note, to), reply: change.set.reply?.is };
 		}
 		return this.topicStep(name, change, was as Kept<Topic> | undefined);
 	}
@@ -192,7 +198,7 @@ class Changes {
 		if (touched.size > 1 && steps.length > 1) throw new KalfaError('these changes are in two homes, and no commit spans both: a move between them goes alone, and other changes one home at a time');
 	}
 
-	private checkStep({ name, was, next, isBased }: Step, steps: readonly Step[]): void {
+	private checkStep({ name, was, next, isBased, reply }: Step, steps: readonly Step[]): void {
 		if (!next) return;
 		const movesHome = was !== undefined && was.place.home !== next.place.home;
 		if (movesHome && !this.run.operator) throw new KalfaError(`${name}: a move between the Shared home and this machine is the user's alone: it needs --operator, which only they give`);
@@ -201,6 +207,7 @@ class Changes {
 		if (next.path !== was?.path && existsSync(next.path)) throw new KalfaError(`${name}: another file is at its place in ${next.place.label}`);
 		if (!('state' in next.value)) return;
 		if (next.value.mode && next.value.mode.at !== (was?.value as Note | undefined)?.mode?.at) this.refuseClosed(name, projectOf({ value: next.value, place: next.place }));
+		if (reply) this.checkReply(name, reply, next.value, projectOf({ value: next.value, place: next.place }));
 		const { topic } = next.value;
 		const isNew = topic !== undefined && (movesHome || topic !== (was?.value as Note | undefined)?.topic);
 		if (isNew && !this.hasTopic(topic, next.place.home, steps)) throw new KalfaError(`${name}: no topic ${topic} in the home where the Note lies`);
@@ -211,6 +218,20 @@ class Changes {
 		if (key === undefined) throw new KalfaError(`${name}: a Note of no project cannot be autonomous`);
 		const closed = closedToAutonomous(readRegistry(homeOfKey(this.run.env, key)), key);
 		if (closed) throw new KalfaError(`${name}: ${closed}`);
+	}
+
+	/** Refuses a reply to a Task of the project `key` that did not end as one with which its card can go on. */
+	private checkReply(name: string, reply: ReplyKind, { task }: Note, key: string | undefined): void {
+		const refuse = (why: string): never => {
+			throw new KalfaError(`${name}: its Task ${task!.id} ${why}`);
+		};
+		if (key === undefined || (task!.key !== undefined && task!.key !== key)) return refuse(`is of ${task!.key ?? 'no project'}, and a card goes on in its own project alone`);
+		const record = liveOrArchivedRecordOf(projectLayerOfKey(homeOfKey(this.run.env, key), key), task!.id);
+		if (!record) return refuse('is not on this machine (kalfa sync now)');
+		const { status, mode, end } = record.header;
+		if (status === 'open') refuse('has not ended yet, so there is nothing to reply to');
+		if (!mode) refuse('was guided, so it goes on in guided work');
+		if (reply === 'go-on' && end?.is === 'design') refuse('ended at a design, and to go on after a design is not possible yet');
 	}
 
 	private refuseLocalKeys(name: string, value: Work): void {
@@ -267,6 +288,13 @@ const writesOf = (steps: readonly Step[]) => steps.flatMap(({ next }) => (next?.
 
 /** Whether the step writes something: a change can say what is there already. */
 const isDifferent = ({ was, next }: Step): boolean => !next || (next.text !== undefined && (next.path !== was?.path || versionOf(next.text) !== was.version));
+
+/** The Task of an autonomous Note that is not autonomous after the step, or has another Task then. */
+function unmarkedBy({ was, next }: Step): { id: string; key: string }[] {
+	const [before, now] = [was?.value, next?.value].map((value) => (value && 'state' in value && value.mode ? value.task : undefined));
+	const key = before && (before.key ?? projectOf(was!));
+	return key === undefined || now?.id === before!.id ? [] : [{ id: before!.id, key }];
+}
 
 /** Names ids and places, never a text. */
 function messageOf(steps: readonly Step[]): string {

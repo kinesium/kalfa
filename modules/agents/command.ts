@@ -22,12 +22,14 @@ import type { HomeSyncOf } from '../../src/core/home-sync.ts';
 import { hostSessionOf } from '../../src/core/host-session.ts';
 import type { Place } from '../../src/core/memory/homes.ts';
 import { withHomeLock } from '../../src/core/memory/home-lock.ts';
+import { modeInWork } from '../../src/core/mode-in-work.ts';
 import { sessionContext } from '../../src/core/memory/session-layers.ts';
 import { mainCheckout } from '../../src/core/private-dir.ts';
 import { loadProject } from '../../src/core/project.ts';
 import { CONVERSATION, isConversation } from '../../src/core/session-env.ts';
 import { loadSettings } from '../../src/core/settings.ts';
 import { SHORT_ID_FORM, taskShortId } from '../../src/core/short-id.ts';
+import { taskIdOf } from '../../src/core/task-record.ts';
 import { taskProject } from '../../src/core/task-store.ts';
 import { WORK_KINDS } from '../../src/core/work-kind.ts';
 import { choiceOf, type Command, type CommandGroup, commandGroup, parseCommandArgs, UsageError } from '../../src/cli/command.ts';
@@ -43,8 +45,8 @@ import { closeSessions, type DeliveryDeps, deliverAll, deliveryLine, goOnNudge, 
 import { listPart, partsList, startOrchestrator, taskPart } from './orchestrator.ts';
 import { applyVerb, checkWritable, heldBy, isFromConversation, isLive, newThreadId, noteStep, openThread, readThread, type SessionRef, type Side, scanThreads, type Thread, type Verb, writeThread } from './threads.ts';
 import { requestDetailJson, requestJson, threadDetail, threadItem, waitLine } from './view.ts';
-import { workOfNote } from './from-note.ts';
-import { bringTask, type StartDeps, type Started, type Work } from './start.ts';
+import { endEarlierSession, workOfNote } from './from-note.ts';
+import { bringTask, reportingCheckout, type StartDeps, type Started, type Work } from './start.ts';
 import { startThreadWorker, startWorker, type WorkerDeps, type WorkerOrder } from './worker.ts';
 
 interface Context {
@@ -209,7 +211,7 @@ const hereOption = { here: { type: 'boolean' } } as const;
 const workerOptions = { ...hereOption, branch: { type: 'string' }, base: { type: 'string' }, name: { type: 'string' }, 'done-when': { type: 'string' }, kind: { type: 'string' }, repo: { type: 'string' } } as const;
 
 const noteOption = { note: { type: 'string' } } as const;
-const noteHelp: [string, string] = ['--note', "the work of a Note that the user marked as autonomous: the goal, the Done when and the kind come from it, the same step ties it to the Task, and the session asks nothing. Refused without the mark, in a project that is closed to such work, for a Note that has a Task, and on another machine than that of the mark"];
+const noteHelp: [string, string] = ['--note', "the work of a Note that the user marked as autonomous: the goal, the Done when and the kind come from it, the same step ties it to the Task, and the session asks nothing. Refused without the mark, in a project that is closed to such work, for a Note that has a Task, and on another machine than that of the mark. A Note whose Task has ended goes on once the user has replied to that Task, as a new Task with a new --branch or --name: after a change they want in place of a part, from origin's default branch; after an answer to a stopped one, from its branch; after an undo, to take back what the card merged"];
 
 /** Refuses what a Note says itself beside `--note`. */
 function checkNoteAlone(note: string, values: { 'done-when'?: string; kind?: string; for?: string; here?: boolean }, words: readonly string[]): void {
@@ -338,10 +340,14 @@ async function ownWorker({ values, words }: WorkerArgs, io: Io, machine: Machine
 	const agent = agentNamed(ctx.agents, ctx.agent, ctx.agentHome)!;
 	checkOldRepo(values.repo, agent, io);
 	const own = partsList(io.env);
-	const work = given ? { ...given, mode: own?.record.header.mode } : workOfNote(note!, { agent, env: io.env, place: ctx.place });
+	const work: Work = given
+		? { ...given, mode: own && modeInWork(own.record, taskProject(own.repo, io.env), io.env) }
+		: workOfNote(note!, { agent, env: io.env, place: ctx.place, main: reportingCheckout(agent, 'worker', deps), git: deps.git, task: taskIdOf('branch' in where ? where.branch : where.name), onBranch: 'branch' in where, base: values.base });
 	const order: WorkerOrder = { ...where, ...work };
 	for (const line of await bringTask(agent, 'worker', order, deps, machine.homeSyncOf)) say(io, line);
 	const started = startWorker({ starter: ctx.session }, agent, order, deps);
+	const ended = endEarlierSession(work, started, deps);
+	if (ended) started.notes.push(ended);
 	printStart(io, agent, started, '', ctx.withOperator() ? RESULT_WAITS : 'Its Task close tells this session the result, as a later prompt');
 	if (own) io.out(listPart(own, taskPart(own, started.task, mainCheckout(started.dir)), io.env));
 	return 0;
@@ -378,10 +384,12 @@ async function orchestrate(args: string[], io: Io, { hostOf, homeSyncOf }: Omit<
 	const deps = { ...startDeps(ctx, io, 'orchestrator'), here: values.here };
 	if (!ctx.session || !ctx.isFirstInterface()) throw new KalfaError(`${FOR_THE_OPERATOR}, that ${deps.host.name} runs`);
 	const agent = agentNamed(ctx.agents, ctx.agent, ctx.agentHome)!;
-	const work = given ?? workOfNote(note!, { agent, env: io.env, place: ctx.place });
+	const work = given ?? workOfNote(note!, { agent, env: io.env, place: ctx.place, main: reportingCheckout(agent, 'orchestrator', deps), git: deps.git, task: taskIdOf(values.name), onBranch: false });
 	const order = { name: values.name, ...work, plan: values.plan };
 	for (const line of await bringTask(agent, 'orchestrator', order, deps, homeSyncOf)) say(io, line);
 	const started = startOrchestrator(ctx.session, agent, order, deps);
+	const ended = endEarlierSession(work, started, deps);
+	if (ended) started.notes.push(ended);
 	for (const note of started.notes) say(io, note);
 	say(io, `Started orchestrator session ${started.session} of Agent ${agent.name} in ${started.dir} on Task ${started.task}.`);
 	say(io, shortIdOfStart(started, io.env));

@@ -45,6 +45,12 @@ export function remoteDefault(git: GitRun, main: string): string {
 	}
 }
 
+/** The first of `refs` that names a commit of the repository at `main`, else of what origin has now. */
+export function commitHere(main: string, refs: readonly string[], git: GitRun = gitRun): string | undefined {
+	const found = () => refs.find((ref) => succeeds(git, main, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]));
+	return found() ?? (succeeds(git, main, ['fetch', '--quiet', 'origin']) ? found() : undefined);
+}
+
 export interface Worktree {
 	path: string;
 	/** What was done, for the user. */

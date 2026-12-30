@@ -2,54 +2,20 @@
 // and the first prompt get from it, how the Note is tied to the Task, what is
 // refused with nothing started, and what an autonomous session is told.
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { UsageError } from '../../src/cli/command.ts';
-import type { NoteJson } from '../planner/json.ts';
 import type { AgentHost } from '../../src/core/agent-host.ts';
 import { KalfaError } from '../../src/core/errors.ts';
 import type { CoreEvent } from '../../src/core/events.ts';
-import { commitHome } from '../../src/core/memory/home.ts';
-import { memoryHome } from '../../src/core/memory/homes.ts';
-import { registryPath } from '../../src/core/agents.ts';
 import { settingsPath } from '../../src/core/settings.ts';
 import { readRecord } from '../../src/core/task-store.ts';
-import { document, runNote } from '../../test/note-fixtures.ts';
-import { agentEnv, cli, handlerContext, HERE, named, orchestrator, ownArgs, ownMachine, promptsOf, worker } from '../../test/request-fixtures.ts';
+import { marked, starter, WORK } from '../../test/card-fixtures.ts';
+import { agentEnv, cli, handlerContext, HERE, orchestrator, ownArgs, promptsOf, worker } from '../../test/request-fixtures.ts';
 import { autonomousLines } from './autonomous.ts';
 import { sessionStartHandler } from './handlers.ts';
 import { orchestratorPrompt } from './orchestrator.ts';
 import { NAMED_WORKER_LINE, namedWorkerPrompt, workerPrompt } from './worker.ts';
-
-const KEY = 'github.com/o/infra';
-const WORK = { goal: 'Make it\n dark', doneWhen: 'It is dark', kind: 'small' };
-const starter = named('i1');
-
-/** The machine of Agent infra, whose repository is open to autonomous work, with the marked Note aa01 of it. */
-async function marked(fields: object = WORK) {
-	const setup = ownMachine();
-	const home = memoryHome(setup.base);
-	const path = registryPath(home);
-	const setRegistry = (change: (text: string) => string) => commitHome(home, { write: [{ path, text: change(readFileSync(path, 'utf8')) }] }, 'the registry');
-	const apply = async (...changes: object[]): Promise<NoteJson[]> => {
-		const { code, out, err } = await runNote(setup.infra, setup.base, ['apply', '--operator', '--json'], document(changes));
-		assert.equal(code, 0, err);
-		return JSON.parse(out).notes;
-	};
-	const get = async (id = 'aa01'): Promise<NoteJson> => JSON.parse((await runNote(setup.infra, setup.base, ['show', id, '--json'])).out).note;
-	const set = async (change: object, id = 'aa01') => (await apply({ change: id, base: (await get(id)).version, set: change }))[0]!;
-	await apply({ add: { id: 'aa01', key: KEY, title: 'Dark', ...fields } });
-	setRegistry((text) => text.replace(`store: ${KEY}\n`, `store: ${KEY}\n    autonomous: true\n`));
-	await set({ mode: 'autonomous' });
-	const start = (args: string[], host: AgentHost = setup.host) => worker(setup.infra, setup.main, ['--note', 'aa01', ...args], host);
-	const nothingStarted = async (before: NoteJson) => {
-		assert.deepEqual(setup.calls, []);
-		assert.equal(existsSync(join(setup.repo.dir, 'proj.worktrees')), false);
-		assert.deepEqual(await get(), before);
-	};
-	return { ...setup, root: setup.repo.main, home, apply, get, set, setRegistry, start, nothingStarted };
-}
 
 test('a worker with a branch gets the goal, the Done when, the kind and the mode from the Note, which is tied to the Task and stays in the inbox', async () => {
 	const { base, calls, get, root, start, worktree } = await marked();
@@ -80,7 +46,7 @@ test('a named worker and an orchestrator start from a Note too', async () => {
 test('the first prompt says what does not hold, in one line, and a guided one is as it was', () => {
 	const prompt = workerPrompt('infra', { starter }, 'feat-own', 'feat/own', { mode: 'autonomous', card: { id: 'aa01' } });
 	assert.ok(!prompt.includes('\n'));
-	for (const says of [/kalfa planner note show aa01/, /Ask them nothing/, /--end design/, /--end stopped --reason <reason>/, /payment, infrastructure, install, secret, data-loss, unclear-goal, failed/, /in the skill worker/, /in the skill design-by-kind/, /in the rules/, /writes no second Note/, /Alternative:/]) assert.match(prompt, says);
+	for (const says of [/kalfa planner note show aa01/, /Ask them nothing/, /--end design/, /--end stopped --reason <reason>/, /payment, infrastructure, install, secret, data-loss, unclear-goal, failed/, /in the skill worker/, /in the skill design-by-kind/, /in the rules/, /writes no second Note/, /Alternative:/, /first what is needed and the question to the user, in one or two sentences, and then the recommendation with its reason, which begins with "I recommend"/, /commit all of the work before the close/]) assert.match(prompt, says);
 	assert.match(orchestratorPrompt('infra', starter, 'both', { mode: 'autonomous' }), /in the skill orchestrator .* Every other rule holds/);
 	assert.deepEqual(autonomousLines(undefined, 'worker'), []);
 	assert.doesNotMatch(workerPrompt('infra', { starter }, 'feat-own', 'feat/own'), /autonomous|planner note show/);
