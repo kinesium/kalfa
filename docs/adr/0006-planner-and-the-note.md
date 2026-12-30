@@ -612,3 +612,21 @@ Note, Words and Topic, and loses Deferred item.
 
 [ADR 0008](0008-environments-and-modules.md) ends the core Module: `planner` is a recommended one, and can be off.
 A Task has a live part above its Sections, any number of branches, and needs no repository.
+
+## Amendment (2026-12-30): a guided Task from a Note
+
+A harness on its own could start a Task and had to tie the Note to it by hand, so most work was there twice: as a Note that nobody had closed, and as a Task.
+The user wants one list of work, whatever shows it and also where nothing does.
+
+- **`kalfa planner task start --note <id>` makes the Task from the Note and ties the two in one step**, under the lock of the home, as the start of an autonomous one does.
+  The goal, the Done when, the kind and the text come from the Note, and what the command line names comes first.
+  A Note that the user marked as autonomous is refused: a worker starts that one.
+- **The Note keeps its state**, since its Task says how far the work is.
+  One that was deferred goes to the inbox, also where the user put it off: they are the one who has it taken up now.
+- **The Note ends with a guided Task.**
+  It opens again when the Task is reopened, and has no Task any more when that is removed.
+  It stays open where the finish line was not met, because the work is still to be done.
+  It also stays open after a worker or an autonomous Task, whose result waits for the user: a Task that has ended and a Note that has not say exactly that.
+- **The session start counts only the Notes that have no Task**, and says how one is taken up.
+
+To close the Note as its Task starts, as Castro did, was rejected: a Task that ended without its result left nothing to do on any list.

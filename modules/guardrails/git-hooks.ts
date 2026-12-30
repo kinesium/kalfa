@@ -82,7 +82,7 @@ name=$1
 shift
 here=$(cd "$(dirname "$0")" && pwd -P)
 own_dir=$(GIT_CONFIG_COUNT=0 git config --type=path core.hooksPath)
-[ -n "$own_dir" ] || own_dir="$(git rev-parse --git-common-dir)/hooks"
+[ -n "$own_dir" ] || own_dir="$(git rev-parse --git-common-dir 2>/dev/null)/hooks"
 own="$own_dir/$name"
 # kalfa's own folder as the repository's hooks path would run this script again.
 if [ -d "$own_dir" ] && [ "$(cd "$own_dir" && pwd -P)" = "$here" ]; then own=; fi

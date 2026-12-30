@@ -99,13 +99,15 @@ test('the session start counts the Notes by state and layer, and names a file th
 	const { env, shop, home, outside } = await withNotes();
 	assert.deepEqual(await startIn(env, shop), {
 		context:
-			'Notes, work that is no Task yet: 4 open (personal: 1 deferred; project: 1 inbox, 1 deferred, 1 ready; 1 with a condition). The list: kalfa planner note list. The user alone makes one ready, and it is closed (done, dropped) on their word; a condition is only something to report, it never starts the work.',
+			'Notes, work that is no Task yet: 4 open (personal: 1 deferred; project: 1 inbox, 1 deferred, 1 ready; 1 with a condition). The list: kalfa planner note list. Work that is one of them starts from it, so the two are one: `kalfa planner task start --note <id> --done-when "<what is true when it is done>"`. The user alone makes one ready, and it is closed (done, dropped) on their word; a condition is only something to report, it never starts the work.',
 		notice: 'kalfa: planner: 4 open Notes',
 	});
 	putFiles(home, { [inProject(KEY, 'notes/cc01.json')]: '{' });
 	assert.match((await startIn(env, shop))?.notice ?? '', /\nkalfa: Notes left out: .*cc01\.json: not valid JSON$/);
 	await ok(env, outside, ['planner', 'note', 'add', '--title', 'Of no project']);
 	assert.match((await startIn(env, shop))?.context ?? '', /; this machine: 1 inbox; /);
+	await ok(env, shop, ['planner', 'note', 'change', 'aa01', '--task', 'feat-tusk']);
+	assert.match((await startIn(env, shop))?.context ?? '', /; project: 1 deferred, 1 ready; /, 'one that has a Task is counted as that');
 });
 
 test('the memory search finds Notes, the open ones before the closed, and no topic', async () => {

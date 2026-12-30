@@ -110,7 +110,7 @@ function fieldsOf(values: FieldValues): NoteSet {
 
 function noteLine({ value, place }: Kept<Note>, withLayer = false): string {
 	const about = [value.state, value.made.at.slice(0, 10), ...(value.kind ? [`kind ${value.kind}`] : []), ...(value.mode ? [value.mode.is] : []), ...(withLayer ? [place.label] : [])].join(', ');
-	return `- ${value.id} (${about}): ${nameOfNote(value)}${value.condition ? `\n  when: ${value.condition}` : ''}`;
+	return `- ${value.id} (${about}): ${nameOfNote(value)}${value.task ? `\n  Task: ${value.task.id}${value.task.key ? ` (${value.task.key})` : ''}` : ''}${value.condition ? `\n  when: ${value.condition}` : ''}`;
 }
 
 /** The whole Note, for a person. What only the board knows is named and not shown: no one but booster reads it. */
