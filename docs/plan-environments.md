@@ -194,7 +194,8 @@ On 2026-12-29, on a copy of kalfa 3c2d1a4 and with pi 1.12.0 and a scripted mode
 **Done when:** a Mac without kalfa has it after one command, and an install for one harness leaves every other harness's settings byte for byte as they were.
 
 - [x] `kalfa setup install --harness <name>`, a release with one file and its provenance, and `install.sh`.
-- [ ] A licence, and the first release. Both are the owners' to do.
+- [x] A licence: MIT.
+- [ ] The first release, the owners' to do.
 
 ## 2. The contract
 
