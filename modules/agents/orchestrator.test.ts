@@ -52,7 +52,7 @@ test('a main session, and one with no role, starts an orchestrator in the main c
 		assert.match(out, /^Started orchestrator session new3 of Agent infra in .*\/proj on Task both-tools\.$/m);
 		assert.match(out, /Its result waits here until the user's next prompt brings it: do not wait in this turn\.$/m);
 		const ref = named(starter);
-		assert.deepEqual(calls, [['start', repo.main, 'infra', 'orchestrator', orchestratorPrompt('infra', ref, 'both-tools')]]);
+		assert.deepEqual(calls, [['start', repo.main, 'infra', 'orchestrator', orchestratorPrompt('infra', { starter: ref }, 'both-tools')]]);
 		assert.ok(promptsOf(calls).every((p) => isAgentPrompt(p) && !p.includes('\n')), 'the host types it, and the idle guard lets it pass');
 		const { header } = readRecord(repo.main, 'both-tools', base)!;
 		assert.deepEqual([header.goal, header['done-when'], header.starter, header.parts, header.branch, header.status], ['Change both tools', 'both are merged and work together', ref, [], undefined, 'open']);

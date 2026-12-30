@@ -18,7 +18,7 @@ import type { Registry } from '../../../src/core/registry.ts';
 import { isConversation, ROLE_ENV } from '../../../src/core/session-env.ts';
 import { markWork, movedFrom, openTaskOn, ownTaskId, takeOn } from '../../../src/core/own-task.ts';
 import { loadProject, markFolder, type Project } from '../../../src/core/project.ts';
-import { type After, afterOf, afterSection, earlierTasks, withWorkAt, type WorkAt } from '../../../src/core/task-after.ts';
+import { type After, afterOf, afterSection, type Earlier, earlierSection, earlierTasks, withWorkAt, type WorkAt } from '../../../src/core/task-after.ts';
 import { branchFields, checkDoneWhen, checkEnd, closeParts, NOT_CHECKED_PART, notCheckedOf, type Parts, type Section, sectionParts, taskBranches, type TaskEnd, type TaskHeader, type TaskRecord, taskIdOf, verdictOf, withNextCards, type WorkPart } from '../../../src/core/task-record.ts';
 import type { NameThreadSessions } from '../../../src/core/task-migration.ts';
 import { findTask } from '../../../src/core/task-arrival.ts';
@@ -146,6 +146,8 @@ export interface NewTask {
 	starter?: HostSession;
 	/** The Task of its card that it goes on from, which its first Section names. */
 	after?: After;
+	/** The Task that its card had before, for a guided one, which its first Section names. */
+	earlier?: Earlier;
 	/** Makes it an orchestrator's. */
 	parts?: WorkPart[];
 	/** It has a name of its own and no branch, since its session works in the main checkout, whose branch is not its own. */
@@ -164,13 +166,15 @@ export function startTask(project: Project, id: string, task: NewTask, env: Node
 	if (task.plan) requirePlan(project, task.plan);
 	const now = new Date();
 	const branches = task.branches ?? [currentBranch(project.root)].filter((branch) => branch !== undefined);
+	const { after, earlier } = task;
+	const origin = after || earlier ? { machine: thisMachine(env), ...headCommit(project.root) } : {};
 	const started = changeRecord(project.root, id, env, 'start', (existing) => {
 		refuseTaken(existing, id);
 		return {
 			id,
 			header: { schema: 1, goal: task.goal, ...branchFields(task.named ? [] : branches), plan: task.plan, 'done-when': task.doneWhen, kind: task.kind, mode: task.mode, thread: task.thread, starter: task.starter, parts: task.parts, status: 'open', started: localDay(now), 'started-at': now.toISOString() },
 			live: task.live,
-			sections: task.after ? [afterSection(task.after, now.toISOString(), { machine: thisMachine(env), ...headCommit(project.root) })] : [],
+			sections: [...(after ? [afterSection(after, now.toISOString(), origin)] : []), ...(earlier ? [earlierSection(earlier, now.toISOString(), origin)] : [])],
 		};
 	});
 	return started.path;

@@ -5,7 +5,7 @@
 // what is known; with it, it says the same, starts the work here, and the Task
 // Record or the thread names the session here from then on. `kalfa agents
 // continue` (continue.ts) does the same for a Task and brings its code first.
-import { KalfaError } from '../../src/core/errors.ts';
+import { Refusal } from '../../src/cli/refusal.ts';
 import { type HostSession, isElsewhere, sessionWords } from '../../src/core/host-session.ts';
 import { projectKey } from '../../src/core/memory/home.ts';
 import { withHomeLock } from '../../src/core/memory/home-lock.ts';
@@ -51,7 +51,7 @@ const otherSide = (work: HeldWork, env: NodeJS.ProcessEnv): string[] => [knownLi
 export function goOnHere(work: HeldWork, here: boolean | undefined, env: NodeJS.ProcessEnv): string[] {
 	const known = otherSide(work, env);
 	if (here) return [`${work.what} was held by ${sessionWords(work.by)}; it goes on here.`, ...known];
-	throw new KalfaError([`${work.what} is held by ${sessionWords(work.by)}, another machine, so nothing starts for it here.`, ...known, `Tell the user. To go on with it on this machine, after their yes: ${work.command}`].join('\n'));
+	throw new Refusal('other-machine', [`${work.what} is held by ${sessionWords(work.by)}, another machine, so nothing starts for it here.`, ...known, `Tell the user. To go on with it on this machine, after their yes: ${work.command}`].join('\n'));
 }
 
 /** The session on another machine that has the Task: `named`, the one in its record, else one that its machine says is in work on it. */

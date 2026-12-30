@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { orchestratorCommand, requestCommand, workerCommand } from '../modules/agents/command.ts';
 import { sessionStartHandler, taskCloseHandler } from '../modules/agents/handlers.ts';
 import { adapters } from '../src/adapters/index.ts';
-import type { Command } from '../src/cli/command.ts';
+import { type Command, UsageError } from '../src/cli/command.ts';
 import { sectionCommand, taskCommand } from '../modules/planner/commands/task.ts';
 import type { AgentHost, HostAgentSession, HostOf } from '../src/core/agent-host.ts';
 import { registryPath } from '../src/core/agents.ts';
@@ -99,20 +99,20 @@ export function handlerContext(cwd: string, env: NodeJS.ProcessEnv): HandlerCont
 }
 
 /** A command that starts a session, run in `cwd`. */
-const starts = (command: (hostOf: HostOf) => Command) => async (cwd: string, env: NodeJS.ProcessEnv, args: string[], host?: AgentHost) => {
-	const io = captureIo(cwd, env, '');
+const starts = (command: (hostOf: HostOf) => Command) => async (cwd: string, env: NodeJS.ProcessEnv, args: string[], host?: AgentHost, stdin = '') => {
+	const io = captureIo(cwd, env, stdin);
 	try {
 		const code = await command(() => host).run(args, io);
 		return { code, out: io.stdout.join('\n'), error: undefined as string | undefined };
 	} catch (error) {
-		if (error instanceof KalfaError) return { code: 1, out: io.stdout.join('\n'), error: error.message };
+		if (error instanceof KalfaError) return { code: error instanceof UsageError ? 2 : 1, out: io.stdout.join('\n'), error: error.message };
 		throw error;
 	}
 };
 
 /** `kalfa agents worker` and `kalfa agents orchestrator`, run in `cwd`. */
 export const worker = starts((hostOf) => workerCommand(adapters, hostOf, loadHomeSync));
-export const orchestrator = starts((hostOf) => orchestratorCommand(hostOf, loadHomeSync));
+export const orchestrator = starts((hostOf) => orchestratorCommand(adapters, hostOf, loadHomeSync));
 
 export const ownArgs = (branch = 'feat/own') => ['--branch', branch, 'Make', 'my change', '--done-when', 'it is merged'];
 
