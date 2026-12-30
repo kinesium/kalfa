@@ -5,7 +5,7 @@
 import { type BoosterExec, boosterCli } from '../../src/core/booster.ts';
 import { boosterSession, herdrSession, type HostName, type HostSession } from '../../src/core/host-session.ts';
 import { onPath } from '../../src/core/path-lookup.ts';
-import { errorText, herdrCli, type HerdrExec, inHerdr } from '../herdr/launcher.ts';
+import { errorText, herdrCli, type HerdrExec, inHerdr } from '../herdr/api.ts';
 
 export type { HostName, HostSession };
 

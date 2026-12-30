@@ -1,7 +1,7 @@
 // A worktree that can be made by a command that is killed. git leaves a
 // worktree that is not whole then: locked, half filled, and refused by the next
 // try. A note stands while one is made, so the next run takes such a one away;
-// one that the Operator made is never touched.
+// one that the user made is never touched.
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { z } from 'zod';
@@ -13,7 +13,7 @@ import { makingPath, readJson, writeJson } from './sync-folder.ts';
 
 const makingSchema = z.object({ main: z.string(), path: z.string() });
 
-/** git as `make` has to run it: in plain words, since what it writes into a lock is in the language of the Operator. */
+/** git as `make` has to run it: in plain words, since what it writes into a lock is in the language of the user. */
 export const PLAIN = { LC_ALL: 'C' };
 
 /** Whether git has the lock on a worktree itself, which it has until the worktree is whole; one of a person says something else. */

@@ -25,21 +25,22 @@ import type { HomeSyncOf } from '../../core/home-sync.ts';
 import { hookNodeLine } from '../../core/hook-node.ts';
 import { readInstallState } from '../../core/install.ts';
 import { allLayers, homeProblems, type Layer, oldFormFiles, projectKey, scanLayer } from '../../core/memory/home.ts';
-import { isShared, type Place, placeOfProject, readsProjectAt, twoHomes } from '../../core/memory/homes.ts';
+import { allHomes, isShared, type Place, placeOfProject, readsProjectAt, twoHomes } from '../../core/memory/homes.ts';
 import { isLeftBehind, isPersonalLeftBehind, PERSONAL_LEFT_BEHIND } from '../../core/memory/share.ts';
+import { linesDir } from '../../core/line-of-work.ts';
 import { machineName } from '../../core/machine-name.ts';
 import { homeFormat } from '../../core/memory/home-format.ts';
 import { holdsHere, machinesNamed, recordsHere } from '../../core/memory/on-machine.ts';
 import { sessionContext, sessionLayers } from '../../core/memory/session-layers.ts';
-import type { MachineStep } from '../../core/machine-step.ts';
 import { type ModuleDirs, moduleDirOrigin } from '../../core/module-dirs.ts';
-import { currentNames, defaultsOn, listNotice, machineList, projectList } from '../../core/listed-modules.ts';
-import { coreIn, loadModuleSource, MODULE_FILE, moduleFolders, type ModuleManifest, machineModulesOn, modulesOn } from '../../core/module-source.ts';
+import { activeModules, listNotice, machineList, machineModules, projectList } from '../../core/listed-modules.ts';
+import { holding, loadModuleSource, moduleFolders } from '../../core/module-source.ts';
 import { findPlans, isOpenPlan } from '../../core/plans.ts';
 import { AGENTS_FILE, loadProject, type Project, PROJECT_FILE } from '../../core/project.ts';
 import { OLD_NAME_DAYS, type OldNameUse, oldNamesUsed } from '../../core/old-names.ts';
 import { onPath } from '../../core/path-lookup.ts';
 import { mainCheckout, statePath } from '../../core/private-dir.ts';
+import { FolderModules } from '../../core/registry.ts';
 import { planProjectFiles, staleFiles } from '../../core/rules/files.ts';
 import { type PackRule, SKILL_FILE, scanPack } from '../../core/rules/pack.ts';
 import { applyUserRules, planUserRules } from '../../core/rules/user-files.ts';
@@ -49,7 +50,6 @@ import { installedSkills, skillRefs } from '../../core/skill-refs.ts';
 import { strayFiles } from '../../core/task-migration.ts';
 import { knownCheckouts, MOVE_RECORDS, outsideLayer } from '../../core/task-checkouts.ts';
 import { checkoutStore, isInCheckout, markdownIn, readPlace, tasksLayer } from '../../core/task-store.ts';
-import { coreNeeds } from '../../modules/core.ts';
 import { type Command, parseCommandArgs, UsageError } from '../command.ts';
 import type { Io } from '../io.ts';
 import { type HarnessJson, jsonOption, printJson } from '../json.ts';
@@ -57,7 +57,7 @@ import { plural, printFacts, printTitle } from '../output.ts';
 import { runSmoke } from '../smoke.ts';
 import { version } from '../version.ts';
 import { buildProject } from './build.ts';
-import { installWants, pendingInstall } from './install.ts';
+import { installWants, type MachineModules, machineModules as machineModulesHere, pendingInstall } from './install.ts';
 import { LINKED, linkTarget } from './link.ts';
 
 /** How wide the names of the parts are: each is printed as soon as it is known. */
@@ -85,15 +85,15 @@ function installMode(env: NodeJS.ProcessEnv, packageRoot: string): string {
 }
 
 /** Per harness, whether its user settings are what `kalfa setup install` writes, and the changes it would make. */
-function userSettingLines(adapters: ReadonlyMap<string, Adapter>, env: NodeJS.ProcessEnv, moduleDirs: ModuleDirs, packageRoot: string, steps: ReadonlyMap<string, MachineStep>): string[] {
-	const lines = pendingInstall(adapters, env, installWants(env, moduleDirs, packageRoot, steps)).flatMap(({ harness, changes }) =>
+function userSettingLines(adapters: ReadonlyMap<string, Adapter>, env: NodeJS.ProcessEnv, machine: MachineModules, packageRoot: string): string[] {
+	const lines = pendingInstall(adapters, env, installWants(env, machine, packageRoot)).flatMap(({ harness, changes }) =>
 		changes.length ? [`${harness}: ${changes.length} change(s) waiting; run kalfa setup install`, ...changes.map((c) => `  ${c}`)] : [`${harness}: up to date`],
 	);
 	return ['', ...lines];
 }
 
 /** Per harness, whether kalfa is installed there and what an install would change. */
-function harnessesJson(adapters: ReadonlyMap<string, Adapter>, env: NodeJS.ProcessEnv, moduleDirs: ModuleDirs, packageRoot: string, steps: ReadonlyMap<string, MachineStep>): HarnessJson[] {
+function harnessesJson(adapters: ReadonlyMap<string, Adapter>, env: NodeJS.ProcessEnv, machineOf: () => MachineModules, packageRoot: string): HarnessJson[] {
 	const { HOME } = env;
 	if (!HOME) throw new KalfaError('HOME is not set');
 	const state = readInstallState(env);
@@ -101,7 +101,7 @@ function harnessesJson(adapters: ReadonlyMap<string, Adapter>, env: NodeJS.Proce
 		if (!adapter.user) return [];
 		const harness = { name: adapter.name, settings: join(HOME, adapter.user.settings), installed: state.harnesses[adapter.name] !== undefined };
 		try {
-			const changes = pendingInstall(new Map([[adapter.name, adapter]]), env, installWants(env, moduleDirs, packageRoot, steps)).flatMap((pending) => pending.changes);
+			const changes = pendingInstall(new Map([[adapter.name, adapter]]), env, installWants(env, machineOf(), packageRoot)).flatMap((pending) => pending.changes);
 			return [{ ...harness, changes }];
 		} catch (error) {
 			if (!(error instanceof KalfaError)) throw error;
@@ -119,14 +119,13 @@ function hookProgramLines(adapters: ReadonlyMap<string, Adapter>, env: NodeJS.Pr
 }
 
 /** Per machine Module that is on and has a step, what its install would do now (a dry run). */
-function machineStepLines(env: NodeJS.ProcessEnv, moduleDirs: ModuleDirs, steps: ReadonlyMap<string, MachineStep>): string[] {
+function machineStepLines(env: NodeJS.ProcessEnv, { sources, steps }: MachineModules): string[] {
 	const lines: string[] = [];
-	const dirs = moduleDirs(env);
-	for (const name of machineModulesOn(dirs, loadSettings(env))) {
+	for (const { name, dir } of sources) {
 		const step = steps.get(name);
 		if (!step) continue;
 		try {
-			const report = step.install({ env, moduleDir: loadModuleSource(dirs, name).dir, dryRun: true });
+			const report = step.install({ env, moduleDir: dir, dryRun: true });
 			lines.push(...report.map((line) => `${name}: ${line}`));
 		} catch (error) {
 			lines.push(`${name}: problem: ${(error as Error).message}`);
@@ -135,11 +134,10 @@ function machineStepLines(env: NodeJS.ProcessEnv, moduleDirs: ModuleDirs, steps:
 	return lines.length ? ['', ...lines] : ['none'];
 }
 
-function capabilityLines(project: Project | undefined, adapters: ReadonlyMap<string, Adapter>, dirs: readonly string[]): string[] {
-	const needs: Array<{ owner: string } & ModuleManifest['needs'][number]> = coreNeeds.map((need) => ({ owner: 'core', ...need }));
-	for (const name of modulesOn(dirs, project?.file?.modules ?? [])) {
-		needs.push(...loadModuleSource(dirs, name).manifest.needs.map((need) => ({ owner: name, ...need })));
-	}
+/** What the Modules that are on here lose on each harness. */
+function capabilityLines(project: Project | undefined, adapters: ReadonlyMap<string, Adapter>, dirs: readonly string[], env: NodeJS.ProcessEnv): string[] {
+	const { modules } = activeModules(new FolderModules(dirs), { project, machine: loadSettings(env), env });
+	const needs = modules.flatMap(({ name, manifest }) => (manifest?.needs ?? []).map((need) => ({ owner: name, ...need })));
 	const lines: string[] = [];
 	for (const adapter of adapters.values()) {
 		const off = needs.filter((need) => !adapter.capabilities.has(need.capability));
@@ -156,7 +154,7 @@ function moduleFolderLines(dirs: readonly string[], env: NodeJS.ProcessEnv): str
 		const names = moduleFolders([dir]);
 		return `${dir} (${moduleDirOrigin(i, env)}): ${names.length ? names.join(', ') : 'no Modules'}`;
 	});
-	const twice = moduleFolders(dirs).filter((name) => dirs.filter((dir) => existsSync(join(dir, name, MODULE_FILE))).length > 1);
+	const twice = moduleFolders(dirs).filter((name) => holding(dirs, name).length > 1);
 	return [`${dirs.length} (kalfa setup modules says what each Module does)`, ...lines, ...twice.map((name) => `problem: Module '${name}' is in more than one folder`)];
 }
 
@@ -350,12 +348,24 @@ function agentLines(env: NodeJS.ProcessEnv, project: Project | undefined, projec
 }
 
 /** What to change in the `modules:` lists; settings that cannot be read have their problem in the part on them. */
-function listedNotice(env: NodeJS.ProcessEnv, project: Project | undefined, moduleDirs: ModuleDirs): string | undefined {
+function listedNotice(env: NodeJS.ProcessEnv, project: Project | undefined): string | undefined {
 	try {
-		return listNotice([machineList(loadSettings(env)), projectList(project)], coreIn(moduleDirs(env)));
+		return listNotice([machineList(loadSettings(env)), projectList(project)]);
 	} catch (error) {
 		if (error instanceof KalfaError) return undefined;
 		throw error;
+	}
+}
+
+/** The Modules of the machine for the parts of the report that need them; what stops an install is told by each of them. */
+async function readMachine(env: NodeJS.ProcessEnv, moduleDirs: ModuleDirs): Promise<() => MachineModules> {
+	try {
+		const machine = await machineModulesHere(env, moduleDirs(env), []);
+		return () => machine;
+	} catch (error) {
+		return () => {
+			throw error;
+		};
 	}
 }
 
@@ -369,9 +379,8 @@ export function doctorCommand(
 	adapters: ReadonlyMap<string, Adapter>,
 	moduleDirs: ModuleDirs,
 	packageRoot: () => string,
-	steps: ReadonlyMap<string, MachineStep> = new Map(),
-	projects: () => BoosterProject[] | undefined = boosterProjects,
 	homeSyncOf?: HomeSyncOf,
+	projects: () => BoosterProject[] | undefined = boosterProjects,
 ): Command {
 	return {
 		name: 'doctor',
@@ -387,27 +396,27 @@ export function doctorCommand(
 			const { values } = parseCommandArgs(args, { ...jsonOption, smoke: { type: 'boolean' } });
 			if (values.smoke && values.json) throw new UsageError('--smoke has no --json');
 			if (values.smoke) return runSmoke(packageRoot(), io);
+			const machine = await readMachine(io.env, moduleDirs);
 			if (values.json) {
-				printJson(io, { version, harnesses: harnessesJson(adapters, io.env, moduleDirs, packageRoot(), steps) });
+				printJson(io, { version, harnesses: harnessesJson(adapters, io.env, machine, packageRoot()), watch: [settingsPath(io.env), ...allHomes(io.env), linesDir(io.env)] });
 				return 0;
 			}
 			printTitle(io, `kalfa ${version} · ${packageRoot()}`);
 			const fact = (name: string, value: string) => printFacts(io, [[name, value]], NAMES);
 			part(io, 'install', () => [installMode(io.env, packageRoot())]);
-			part(io, 'user settings', () => userSettingLines(adapters, io.env, moduleDirs, packageRoot(), steps));
+			part(io, 'user settings', () => userSettingLines(adapters, io.env, machine(), packageRoot()));
 			part(io, 'hook programs', () => hookProgramLines(adapters, io.env));
-			part(io, 'machine steps', () => machineStepLines(io.env, moduleDirs, steps));
+			part(io, 'machine steps', () => machineStepLines(io.env, machine()));
 			const path = settingsPath(io.env);
 			part(io, 'machine settings', () => {
 				const settings = loadSettings(io.env);
-				const byDefault = defaultsOn(settings).filter((name) => !currentNames(settings.modules).includes(name));
-				const lists = [`Modules: ${settings.modules.length ? settings.modules.join(', ') : 'none'}`, ...(byDefault.length ? [`on by default: ${byDefault.join(', ')}`] : []), ...(settings['modules-off']?.length ? [`turned off: ${settings['modules-off'].join(', ')}`] : [])];
-				return [`${path}${existsSync(path) ? '' : ' (not found, defaults)'}; ${lists.join('; ')}`];
+				const names = machineModules(settings, new FolderModules(moduleDirs(io.env)), io.env);
+				return [`${path}${existsSync(path) ? '' : ' (not found, defaults)'}; Modules: ${names.length ? names.join(', ') : 'none'}${settings.modules ? '' : ' (nobody chose yet: the ones that kalfa recommends)'}`];
 			});
 			part(io, 'Module folders', () => moduleFolderLines(moduleDirs(io.env), io.env));
 
 			const project = loadProject(io.cwd);
-			const listed = listedNotice(io.env, project, moduleDirs);
+			const listed = listedNotice(io.env, project);
 			if (listed) part(io, 'Module names', () => [listed]);
 			const uses = oldNamesUsed(io.env);
 			if (uses.length) part(io, 'old command names', () => oldNameLines(uses));
@@ -423,7 +432,7 @@ export function doctorCommand(
 			}
 			part(io, 'rules', () => ruleLines(project, adapters, io.env));
 			fact('project', project.root);
-			if (!project.file) fact('project file', `none (no ${PROJECT_FILE}, so the core Modules only)`);
+			if (!project.file) fact('project file', `none (no ${PROJECT_FILE}, so the machine's Modules only)`);
 			else {
 				const { file } = project;
 				fact('project file', `${PROJECT_FILE} schema ${file.schema}; Modules: ${file.modules.length ? file.modules.join(', ') : 'none'}`);
@@ -434,7 +443,7 @@ export function doctorCommand(
 					});
 				}
 			}
-			part(io, 'Capabilities', () => capabilityLines(project, adapters, moduleDirs(io.env)));
+			part(io, 'Capabilities', () => capabilityLines(project, adapters, moduleDirs(io.env), io.env));
 			part(io, 'session context', () => {
 				const sizes = Object.entries(contextSizes(io.env, project.root));
 				return sizes.length ? ['', ...sizes.map(([harness, size]) => contextSizeLine(harness, size))] : ['no session start recorded in this repository yet'];
@@ -443,8 +452,7 @@ export function doctorCommand(
 			if (project.file) {
 				part(io, 'build', () => {
 					const run = buildProject(project, adapters, moduleDirs(io.env), io.env, { dryRun: true, offline: true });
-					if (!run.changes) return ['up to date', ...run.notes];
-					return [`${run.changes} change(s) waiting; run kalfa setup build`, ...run.report, ...run.notes];
+					return run.changes ? [`${run.changes} change(s) waiting; run kalfa setup build`, ...run.report] : ['up to date'];
 				});
 			}
 			return 0;

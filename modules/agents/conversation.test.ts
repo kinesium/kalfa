@@ -63,7 +63,7 @@ async function hook(made: World, name: string, payload: object, session = talk('
 const say = (made: World, prompt: string, session?: NodeJS.ProcessEnv) => hook(made, 'prompt.submit', { hook_event_name: 'UserPromptSubmit', prompt }, session);
 const start = (made: World, source: string, session?: NodeJS.ProcessEnv, cwd?: string) => hook(made, 'session.start', { hook_event_name: 'SessionStart', source }, session, cwd);
 
-const GOES_ON = 'Start the next step only where the Operator already approved it; otherwise ask. Then end the turn: the Operator did not start it, and waits while it runs.';
+const GOES_ON = 'Start the next step only where the user already approved it; otherwise ask. Then end the turn: the user did not start it, and waits while it runs.';
 
 test('a conversation asks a Shared Agent; the question and the answer are typed into it once each, and it replies and says done itself', async () => {
 	const made = await world();
@@ -80,7 +80,7 @@ test('a conversation asks a Shared Agent; the question and the answer are typed 
 	const [question, ...more] = callsOf(made);
 	assert.deepEqual(more, [], 'the exit status of the prompt decides, so nothing lists the sessions first');
 	const { id } = waitingResults(made.env)[0]!;
-	const typed = `kalfa request result ${id}: Request a-wider-table to Agent heron asks a question: A wider table. Read it (kalfa agents request show a-wider-table), then answer it: kalfa agents request reply a-wider-table. When the answer is the Operator's to give, ask them first. ${GOES_ON}`;
+	const typed = `kalfa request result ${id}: Request a-wider-table to Agent heron asks a question: A wider table. Read it (kalfa agents request show a-wider-table), then answer it: kalfa agents request reply a-wider-table. When the answer is the user's to give, ask them first. ${GOES_ON}`;
 	assert.equal(question, `prompt c1 ${typed}`);
 	assert.ok(isAgentPrompt(typed));
 	assert.equal((await say(made, typed)).context, '', 'the prompt says it all');
@@ -93,7 +93,7 @@ test('a conversation asks a Shared Agent; the question and the answer are typed 
 	await receives(made, 'answer', 'Merged as abc123.');
 	const [answer, ...others] = callsOf(made);
 	assert.deepEqual(others, []);
-	assert.match(answer!, /^prompt c1 kalfa request result [0-9a-f]{8}: Request a-wider-table to Agent heron is answered: A wider table\. Read the answer and check its proof \(kalfa agents request show a-wider-table\), then kalfa agents request done a-wider-table, or reply with what is missing\. Tell the Operator the outcome in a few lines\. Start the next step/);
+	assert.match(answer!, /^prompt c1 kalfa request result [0-9a-f]{8}: Request a-wider-table to Agent heron is answered: A wider table\. Read the answer and check its proof \(kalfa agents request show a-wider-table\), then kalfa agents request done a-wider-table, or reply with what is missing\. Tell the user the outcome in a few lines\. Start the next step/);
 	const first = await say(made, 'How far is it?');
 	assert.match(first.context, /^What came back on the requests of this conversation while it waited[^]*\n- Request a-wider-table to Agent heron is answered: A wider table\n/);
 	assert.match((await say(made, answer!.slice('prompt c1 '.length))).stopReason ?? '', /a prompt before this one brought the result already/);
@@ -105,7 +105,7 @@ test('a conversation asks a Shared Agent; the question and the answer are typed 
 	assert.deepEqual([file().status, file().messages.at(-1).by], ['done', 'conversation']);
 });
 
-test('only the conversation that asked acts as the asker, and none acts as the Operator or as an Agent', async () => {
+test('only the conversation that asked acts as the asker, and none acts as the user or as an Agent', async () => {
 	const made = await world();
 	await asks(made);
 	await receives(made, 'take');
@@ -117,8 +117,8 @@ test('only the conversation that asked acts as the asker, and none acts as the O
 		assert.match(other.err, /this session is a conversation, and it did not ask 'a-wider-table'; only the session that asked acts as the asker/);
 	}
 	const foreign = await made.kalfa(made.outside, ['agents', 'request', 'drop', `the-${SHARED}-${COMMON}-request`, 'Not', 'needed'], { session: talk('c1') });
-	assert.match(foreign.err, /it did not ask/, "a drop outside every repository is not the Operator's here");
-	assert.match((await replies(made, 'release')).err, /only the Operator may release/);
+	assert.match(foreign.err, /it did not ask/, "a drop outside every repository is not the user's here");
+	assert.match((await replies(made, 'release')).err, /only the user may release/);
 	assert.match((await replies(made, 'take')).err, /only the receiving Agent may take/);
 	assert.equal((await made.kalfa(made.shared, ['agents', 'request', 'done', THREAD], { session: as(`${SHARED}-two`, 'main') })).code, 1);
 	assert.equal(stateOf(made.sharedHome), before);
@@ -166,8 +166,8 @@ test('a prompt that booster refuses keeps the result, booster is told with no Ag
 	assert.deepEqual(waitingResults(made.env), []);
 });
 
-test('a drop by the other side or by the Operator comes to the conversation, and its own drop does not', async () => {
-	for (const [who, by] of [['receiver', 'Agent heron'], ['operator', 'the Operator'], ['conversation', undefined]] as const) {
+test('a drop by the other side or by the user comes to the conversation, and its own drop does not', async () => {
+	for (const [who, by] of [['receiver', 'Agent heron'], ['operator', 'the user'], ['conversation', undefined]] as const) {
 		const made = await world();
 		await asks(made);
 		await receives(made, 'take');
@@ -252,7 +252,7 @@ test('the start of a conversation says what it is and names its live requests af
 		settings.setIn(['settings', 'meter', 'auto'], true);
 	});
 	const empty = await start(made, 'startup');
-	assert.match(empty.context, /This is a conversation: a talk with the Operator about one subject, of no Agent and no repository\./);
+	assert.match(empty.context, /This is a conversation: a talk with the user about one subject, of no Agent and no repository\./);
 	assert.match(empty.context, /It counts as Shared: /);
 	assert.doesNotMatch(empty.context, /live requests/);
 	await asks(made);

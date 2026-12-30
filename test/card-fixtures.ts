@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { NoteJson, TaskDetailJson } from '../src/cli/json.ts';
+import type { NoteJson, TaskDetailJson } from '../modules/planner/json.ts';
 import type { AgentHost } from '../src/core/agent-host.ts';
 import { registryPath } from '../src/core/agents.ts';
 import { headCommit } from '../src/core/git.ts';

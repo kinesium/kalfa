@@ -27,23 +27,23 @@ test('the first Section says what the Task goes on from, and gives it back as it
 	assert.equal(afterOf(record('anew')), undefined);
 });
 
-test('what the Operator refused is in the Remember part, for the Cleanup to keep; an answer and an undo with no words refuse nothing in words', () => {
+test('what the user refused is in the Remember part, for the Cleanup to keep; an answer and an undo with no words refuse nothing in words', () => {
 	const remember = (after: After) => record('next', after).sections[0]!.parts.get('Remember');
-	assert.equal(remember({ ...change, reply: { ...change.reply, text: 'A switch\nin place of the link.' } }), '- The Operator refused a part of Task card-one (kalfa planner task show --task card-one) and says: "A switch in place of the link."');
-	assert.match(remember({ ...undo, reply: { ...undo.reply, text: 'It broke the search.' } })!, /^- The Operator refused the work of Task card-two \(.*\) and says: "It broke the search\."$/);
+	assert.equal(remember({ ...change, reply: { ...change.reply, text: 'A switch\nin place of the link.' } }), '- The user refused a part of Task card-one (kalfa planner task show --task card-one) and says: "A switch in place of the link."');
+	assert.match(remember({ ...undo, reply: { ...undo.reply, text: 'It broke the search.' } })!, /^- The user refused the work of Task card-two \(.*\) and says: "It broke the search\."$/);
 	assert.deepEqual([remember(answer), remember(undo)], [undefined, undefined]);
 });
 
 test('the lines of the first prompt', () => {
 	const plain = { ...change, reply: { ...change.reply, text: 'A switch in place of the link.' } };
 	assert.deepEqual(afterLines(plain, true), [
-		`This card goes on from Task card-one, which was done on ${AT}: read its close first (kalfa planner task show --task card-one). The Operator refused a part of it and wants: "A switch in place of the link.". Where their words and the goal differ, their words hold. What it merged stays until yours is merged, and See and Undo of your close cover all that the card merged.`,
+		`This card goes on from Task card-one, which was done on ${AT}: read its close first (kalfa planner task show --task card-one). The user refused a part of it and wants: "A switch in place of the link.". Where their words and the goal differ, their words hold. What it merged stays until yours is merged, and See and Undo of your close cover all that the card merged.`,
 	]);
 	assert.deepEqual(afterLines(answer, true), [
-		`This card goes on from Task card-one, which stopped (secret) on ${AT}: read its close first (kalfa planner task show --task card-one). The Operator answers: "Take the free one.". Where their words and the goal differ, their words hold. Its work is on this branch already, from feat/one. When your pull request replaces an open one of it, close that one.`,
+		`This card goes on from Task card-one, which stopped (secret) on ${AT}: read its close first (kalfa planner task show --task card-one). The user answers: "Take the free one.". Where their words and the goal differ, their words hold. Its work is on this branch already, from feat/one. When your pull request replaces an open one of it, close that one.`,
 	]);
 	assert.match(afterLines(answer, false)[0]!, /Its work is on the branch feat\/one\./);
-	const back = 'The Operator wants the work of this card undone: Tasks card-two, card-one. Read the close of each (kalfa planner task show --task card-two; kalfa planner task show --task card-one). Take back what they merged by a pull request, close their open ones, and build nothing in its place.';
+	const back = 'The user wants the work of this card undone: Tasks card-two, card-one. Read the close of each (kalfa planner task show --task card-two; kalfa planner task show --task card-one). Take back what they merged by a pull request, close their open ones, and build nothing in its place.';
 	assert.deepEqual(afterLines(undo, true), [back]);
 	assert.deepEqual(afterLines({ ...undo, reply: { ...undo.reply, text: 'It broke the search.' } }, true), [`${back} They say: "It broke the search.".`]);
 	assert.equal(afterLines({ ...answer, undoes: ['card-two', 'card-one'] }, true)[1], back, 'an answer to an undo that stopped goes on with the undo');

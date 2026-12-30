@@ -3,9 +3,10 @@
 // and the deferred items become Notes, and only their move (`kalfa planner note
 // migrate`) does that to a home that has some. So the first write of a newer
 // kalfa raises a home only where nothing is in the old form. It raises a home to
-// 8 only with the first file that names a kind of work, and to 9 only with the
-// first one that says something of autonomous work, since an older kalfa takes in
-// nothing of a home with a number that it does not know. Another machine
+// 8 only with the first file that names a kind of work, to 9 only with the first
+// one that says something of autonomous work, and to 10 with the first Task that
+// has a live part, since an older kalfa takes in nothing of a home with a number
+// that it does not know. Another machine
 // that shares the home holds nothing up: one with an older kalfa keeps its last
 // state, works on there, and joins when it is upgraded.
 import { spawnSync } from 'node:child_process';
@@ -14,7 +15,7 @@ import { basename, dirname, join } from 'node:path';
 import { parse } from 'yaml';
 import { KalfaError } from '../errors.ts';
 import { filesBelow } from '../files-below.ts';
-import { BEFORE_NOTES, homeFormat, KINDS_FORMAT, MODES_FORMAT, NOTES_FORMAT, parseKnown } from './home-format.ts';
+import { BEFORE_NOTES, FIRST_HOSTS, homeFormat, KINDS_FORMAT, LIVE_FORMAT, MODES_FORMAT, NOTES_FORMAT, parseKnown } from './home-format.ts';
 
 /** The refs of the machines in a home, as they were at the last fetch; the sync brings them (modules/sync/machines.ts). */
 export const KNOWN_MACHINES = 'refs/remotes/kalfa/machines/';
@@ -82,7 +83,7 @@ function bringsOld({ path, read }: Brought): boolean {
 	return holds !== undefined && isOldIn({ dir: dirname(path), holds }, path, read);
 }
 
-/** The number that a Note needs: by its mode, and by its kind of work or that the Operator gave it. */
+/** The number that a Note needs: by its mode, and by its kind of work or that the user gave it. */
 function noteNeeds(text: string): number {
 	if (isOldNote(text)) return NOTES_FORMAT;
 	const { kind, mode, yours } = JSON.parse(text) as { kind?: unknown; mode?: unknown; yours?: unknown };
@@ -90,8 +91,15 @@ function noteNeeds(text: string): number {
 	return kind !== undefined || (Array.isArray(yours) && yours.includes('kind')) ? KINDS_FORMAT : NOTES_FORMAT;
 }
 
-/** The number that a Task Record needs, by the fields of its header. */
+/** A heading of the live part of a Task, or a second branch in its header. */
+const LIVE = /^(?:## (?:Steps|Decisions|Questions|Files|Notes)|branches:)\s*$/m;
+/** The host of a session, wherever a file names one. */
+const HOSTS = /^\s*(?:- )?host: "?([a-z0-9]+)"?\s*$/gm;
+const namesLaterHost = (text: string): boolean => [...text.matchAll(HOSTS)].some(([, host]) => !FIRST_HOSTS.has(host!));
+
+/** The number that a Task Record needs, by its live part and the fields of its header. */
 function taskNeeds(text: string): number {
+	if (LIVE.test(text) || namesLaterHost(text)) return LIVE_FORMAT;
 	const header = /^---\r?\n([\s\S]*?)\n---/.exec(text)?.[1] ?? '';
 	if (/^(?:mode|end):/m.test(header)) return MODES_FORMAT;
 	return /^kind:/m.test(header) ? KINDS_FORMAT : NOTES_FORMAT;
@@ -111,7 +119,8 @@ function neededFor({ path, read }: Brought): number {
 	if (path === REGISTRY_FILE) return registryNeeds(read());
 	const folder = folderOf(path);
 	if (folder === 'notes' && path.endsWith('.json')) return noteNeeds(read());
-	return folder === 'tasks' && path.endsWith('.md') ? taskNeeds(read()) : NOTES_FORMAT;
+	if (folder === 'tasks' && path.endsWith('.md')) return taskNeeds(read());
+	return folder === 'requests' && path.endsWith('.md') && namesLaterHost(read()) ? LIVE_FORMAT : NOTES_FORMAT;
 }
 
 /** The lowest number of a home with Notes in which these files can be read. */
@@ -144,11 +153,18 @@ export function isHeld(home: string, folders: readonly WorkFolder[], brings: rea
 	return (homeFormat(home) ?? 0) < NOTES_FORMAT && (folders.some(holdsOld) || brings.some(bringsOld));
 }
 
-/** The number that a write gives a home, when the home has a lower one. Refused for a kind of work, and for what is said of autonomous work, in a home that its old cards hold at a number without them. */
+/** What a home with a lower number cannot hold, with what to do until it has a higher one. */
+const NOT_BEFORE: readonly [format: number, what: string, until: string][] = [
+	[LIVE_FORMAT, 'no steps, decisions or questions of a Task', 'leave them out'],
+	[MODES_FORMAT, 'no autonomous work', 'leave the mode out'],
+	[KINDS_FORMAT, 'no kind of work', 'leave the kind out'],
+];
+
+/** The number that a write gives a home, when the home has a lower one. Refused for what a home cannot hold that its old cards keep at a lower number. */
 export function raisedTo(home: string, folders: readonly WorkFolder[], brings: readonly Brought[]): number {
 	const needed = neededBy(brings);
 	if (!isHeld(home, folders, brings)) return needed;
-	const [what, out] = needed >= MODES_FORMAT ? ['no autonomous work', 'leave the mode out'] : ['no kind of work', 'leave the kind out'];
-	if (needed > NOTES_FORMAT) throw new KalfaError(`${home} takes ${what} yet: its cards and deferred items are in the form from before the Notes, which only their move ends (kalfa planner note migrate); ${out} until then`);
+	const refused = NOT_BEFORE.find(([format]) => needed >= format);
+	if (refused) throw new KalfaError(`${home} takes ${refused[1]} yet: its cards and deferred items are in the form from before the Notes, which only their move ends (kalfa planner note migrate); ${refused[2]} until then`);
 	return BEFORE_NOTES;
 }

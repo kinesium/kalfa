@@ -3,12 +3,12 @@
 // Overlay next to the upstream skill (see the APM spike Log), so kalfa composes
 // the skill itself. The cache never changes a commit's content; the build
 // state records each skill's hash, so a cache changed on disk is refused.
-import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readTree, type SkillBundle } from './build.ts';
 import { KalfaError } from './errors.ts';
+import { checkoutsOf, fetchAt } from './git-source.ts';
 import type { ModuleSource, ThirdPartySkill } from './module-source.ts';
 
 export function cacheRoot(env: NodeJS.ProcessEnv): string {
@@ -17,32 +17,12 @@ export function cacheRoot(env: NodeJS.ProcessEnv): string {
 	return join(base, 'kalfa');
 }
 
-function git(args: string[], cwd: string): string {
-	const out = spawnSync('git', args, { cwd, encoding: 'utf8' });
-	if (out.status !== 0) throw new KalfaError(`git ${args.join(' ')}: ${out.stderr.trim() || `status ${out.status}`}`);
-	return out.stdout.trim();
-}
-
 /** The checkout of `source` at `commit` in the cache; fetched once, never when `offline`. */
 export function checkoutAt(cache: string, source: string, commit: string, offline = false): string {
-	const dir = join(cache, 'sources', createHash('sha256').update(source).digest('hex').slice(0, 16), commit);
+	const dir = join(checkoutsOf(cache, source), commit);
 	if (existsSync(dir)) return dir;
 	if (offline) throw new KalfaError(`${source} at ${commit.slice(0, 12)} is not fetched yet; run kalfa setup build`);
-	const work = `${dir}.partial-${process.pid}`;
-	rmSync(work, { recursive: true, force: true });
-	mkdirSync(work, { recursive: true });
-	try {
-		git(['init', '-q'], work);
-		git(['fetch', '-q', '--depth', '1', '--', source, commit], work);
-		const fetched = git(['rev-parse', 'FETCH_HEAD'], work);
-		if (fetched !== commit) throw new KalfaError(`${source}: fetched ${fetched}, not the pinned ${commit}`);
-		git(['-c', 'advice.detachedHead=false', 'checkout', '-q', 'FETCH_HEAD'], work);
-		rmSync(join(work, '.git'), { recursive: true, force: true });
-		renameSync(work, dir);
-	} catch (error) {
-		rmSync(work, { recursive: true, force: true });
-		throw error;
-	}
+	fetchAt(dir, source, commit);
 	return dir;
 }
 

@@ -6,11 +6,12 @@ import { homeLockPath } from '../../src/core/memory/home-lock.ts';
 import { loadSettings } from '../../src/core/settings.ts';
 import type { TaskHeader, TaskRecord } from '../../src/core/task-record.ts';
 import { DAYS, header, homeLog, KEY, PLACES, setup } from '../../test/short-term-fixtures.ts';
-import { memoryModule, sourceScope } from './handlers.ts';
+import { sourceScope } from './handlers.ts';
 import { tierOf } from './ranking.ts';
 import { openIndex } from './search.ts';
-import { memorySettings } from './settings.ts';
+import type { MemorySettings } from './settings.ts';
 import { archiveOutsideWindow, namesTask, stayReason, type WindowFacts } from './window.ts';
+import { defaultsOf, raise } from '../../test/fakes.ts';
 
 // A zone east of UTC, as in the Active days tests: the days are local ones.
 process.env.TZ = 'Europe/Skopje';
@@ -53,7 +54,7 @@ test('a Task id is named only as a whole word', () => {
 });
 
 for (const place of PLACES) {
-	test(`the records outside the window move with their Checkpoints to the archive in one commit; the others stay (${place})`, () => {
+	test(`the records outside the window move with their handoffs to the archive in one commit; the others stay (${place})`, () => {
 		const { env, home, project, write, checkpoint, recordOf, checkpointsOf, archive } = setup('', place);
 		write('feat-old');
 		checkpoint('feat-old', '2026-03-01T10:00:00.000Z');
@@ -80,7 +81,7 @@ for (const place of PLACES) {
 		const written = homeLog(home).length;
 		assert.deepEqual(homeLog(home).slice(0, 1), [`archive 3 Task Records (${KEY}): feat-old, feat-plan-done, feat-plan-gone`]);
 		for (const id of ['feat-old', 'feat-plan-done', 'feat-plan-gone']) assert.ok(!existsSync(recordOf(id)), `${id} left the repository`);
-		assert.ok(!existsSync(checkpointsOf('feat-old')), 'its Checkpoints left with it');
+		assert.ok(!existsSync(checkpointsOf('feat-old')), 'its handoffs left with it');
 		for (const id of ['feat-recent', 'feat-unreconciled', 'feat-planned', 'feat-plan-broken', 'feat-named', 'feat-now']) assert.ok(existsSync(recordOf(id)), `${id} stays`);
 		assert.deepEqual(archiveOutsideWindow(project, 5, env), [], 'a second run finds nothing to move');
 		assert.equal(homeLog(home).length, written);
@@ -99,12 +100,12 @@ for (const place of PLACES) {
 const closeEvent = ({ root, recordOf }: ReturnType<typeof setup>, task: string) => ({ name: 'task.close' as const, harness: 'fake', cwd: root, task, record: recordOf(task) });
 
 for (const place of PLACES) {
-	test(`task close moves the records outside the window by the window-days setting and names them in its notice (${place})`, () => {
+	test(`task close moves the records outside the window by the window-days setting and names them in its notice (${place})`, async () => {
 		const world = setup('settings:\n  memory:\n    window-days: 4\n', place);
 		const { env, home, project, write, recordOf } = world;
 		write('feat-four', { closed: '2026-03-02' });
 		write('feat-now', { reconciled: undefined });
-		const result = memoryModule.handlers['task.close'](closeEvent(world, 'feat-now'), { project, settings: loadSettings(env), env, capabilities: new Set() });
+		const result = await raise('memory', closeEvent(world, 'feat-now'), { project, machine: loadSettings(env), env, capabilities: new Set() });
 		assert.match(result?.notice ?? '', /1 closed Task Record left the Short-term window for the archive in the Memory home: feat-four$/m);
 		assert.ok(!existsSync(recordOf('feat-four')));
 		assert.ok(existsSync(recordOf('feat-now')), 'the Task just closed waits for its Cleanup');
@@ -113,18 +114,18 @@ for (const place of PLACES) {
 	});
 }
 
-test('a Task close that cannot take the lock of the Memory home says what was not written, and still gives its Cleanup', () => {
+test('a Task close that cannot take the lock of the Memory home says what was not written, and still gives its Cleanup', async () => {
 	const world = setup('', 'checkout');
 	const { env, home, project, write } = world;
 	write('feat-now', { reconciled: undefined });
 	mkdirSync(homeLockPath(home), { recursive: true });
-	const result = memoryModule.handlers['task.close'](closeEvent(world, 'feat-now'), { project, settings: loadSettings(env), env, capabilities: new Set() });
+	const result = await raise('memory', closeEvent(world, 'feat-now'), { project, machine: loadSettings(env), env, capabilities: new Set() });
 	assert.match(result?.notice ?? '', /the Task Record is not copied to the Memory home; it stays in \.kalfa until its move to the archive \(.*the lock .* cannot be taken/);
 	assert.match(result?.context ?? '', /Cleanup of Task feat-now/);
 });
 
 for (const place of PLACES) {
-	test(`a failed move keeps every file in the repository, and the close still gives its Cleanup (${place})`, () => {
+	test(`a failed move keeps every file in the repository, and the close still gives its Cleanup (${place})`, async () => {
 		const world = setup('', place);
 		const { env, layer, project, write, checkpoint, recordOf, checkpointsOf, archive } = world;
 		write('feat-old');
@@ -132,7 +133,7 @@ for (const place of PLACES) {
 		write('feat-now', { reconciled: undefined });
 		mkdirSync(dirname(archive.checkpoints), { recursive: true });
 		writeFileSync(archive.checkpoints, 'a file where the folder goes');
-		const result = memoryModule.handlers['task.close'](closeEvent(world, 'feat-now'), { project, settings: loadSettings(env), env, capabilities: new Set() });
+		const result = await raise('memory', closeEvent(world, 'feat-now'), { project, machine: loadSettings(env), env, capabilities: new Set() });
 		assert.match(result?.notice ?? '', /the move to the archive failed, so the closed Task Records stay where they are: /);
 		assert.ok(existsSync(recordOf('feat-old')));
 		assert.equal(readdirSync(checkpointsOf('feat-old')).length, 1);
@@ -144,7 +145,7 @@ for (const place of PLACES) {
 	test(`search ranks a Task Record in the repository as Short-term and its copy in the archive with the archive (${place})`, () => {
 		const { env, project, write, archive } = setup('', place);
 		write('feat-old');
-		const settings = memorySettings.parse({});
+		const settings = defaultsOf<MemorySettings>('memory');
 		const hitOf = () => openIndex(sourceScope(project, settings, env)).search('zeppelin feat-old', 5).find((hit) => hit.task === 'feat-old');
 		assert.equal(tierOf(hitOf()!), 'short-term');
 		assert.deepEqual(archiveOutsideWindow(project, 5, env), ['feat-old']);

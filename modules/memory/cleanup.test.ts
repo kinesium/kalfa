@@ -34,7 +34,7 @@ test('rememberFindings takes each Section in order, then the closing parts, and 
 
 test('the Cleanup lists each finding on one line, the Task as the source, and ends with the reconciled command', () => {
 	const steps = cleanupSteps(TASK, [{ from: 'First', text: 'one\n  more of one' }], []).split('\n');
-	assert.match(steps[0]!, /^Cleanup of Task feat-x \(ADR 0003\).*do not ask the Operator\.$/);
+	assert.match(steps[0]!, /^Cleanup of Task feat-x \(ADR 0003\).*do not ask the user\.$/);
 	assert.ok(steps.includes('- First: one more of one'), steps.join('\n'));
 	assert.ok(steps.some((l) => l.includes('--source "Task feat-x (github.com/someone/project)"')));
 	assert.ok(steps.some((l) => l.includes('kalfa rules add')), 'a finding that is a rule goes to its Rule pack');

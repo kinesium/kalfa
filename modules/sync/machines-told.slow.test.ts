@@ -1,5 +1,5 @@
 // What a session start, `kalfa setup doctor` and `kalfa sync machines` say of the
-// Operator's other machines (ADR 0004): the last sync of each, what is in work
+// user's other machines (ADR 0004): the last sync of each, what is in work
 // there, who has a Task, and the Tasks that closed there since the last session
 // here. Nothing of it asks the remote, and a machine that knows no other one
 // says nothing.
@@ -84,7 +84,7 @@ test('a session start and doctor name each other machine with its last sync and 
 	assert.deepEqual(aboutOthers((await kalfa(two, here, ['setup', 'doctor'])).out), [line]);
 });
 
-test('the Tasks of workers and orchestrators that closed on the other machine are told once, at the next session that the Operator talks to', async () => {
+test('the Tasks of workers and orchestrators that closed on the other machine are told once, at the next session that the user talks to', async () => {
 	const { one, two } = await twoMachines();
 	const [there, here] = [checkout(), checkout()];
 	one.write({ 'agents.yaml': `schema: 1\nagents:\n  app:\n    store: ${KEY}\n` });
@@ -102,7 +102,7 @@ test('the Tasks of workers and orchestrators that closed on the other machine ar
 	for (const name of ['worker', 'request', 'orchestrator']) assert.deepEqual(news(await start(two, here, { session: role(name) })), [], `not told to a session with the role ${name}, nor used up by it`);
 	const told = await start(two, here, { session: role('main') });
 	assert.deepEqual(news(told), ['- feat-done on one (Done when holds): The goal of feat-done', '- many-parts on one (Done when holds): The goal of many-parts']);
-	assert.match(told, /^Closed on another machine since the last session here \(kalfa planner task show --handoff --task <id>\):$/m);
+	assert.match(told, /^Closed on another machine since the last session here \(kalfa planner task show --brief --task <id>\):$/m);
 	assert.deepEqual(news(await start(two, here)), [], 'once');
 
 	task(one, there, 'feat-done', { ...closed, starter: named('m1'), goal: 'Another word in a Task that was closed' });
@@ -114,7 +114,7 @@ test('the Tasks of workers and orchestrators that closed on the other machine ar
 	assert.doesNotMatch(later, /Another word/);
 });
 
-test('an open Task that a session on the other machine has says so at the session start and in its Handoff, with how it goes on here', async () => {
+test('an open Task that a session on the other machine has says so at the session start and in its brief, with how it goes on here', async () => {
 	const { one, two } = await twoMachines();
 	const [there, here] = [checkout(), checkout()];
 	task(one, there, 'feat-x', { branch: 'feat/x', starter: named('m1') });
@@ -126,7 +126,7 @@ test('an open Task that a session on the other machine has says so at the sessio
 	assert.ok(report.includes(`- feat-x: The goal of feat-x\n  ${own}\n`), report);
 	assert.ok(report.includes('- many-parts: The goal of many-parts\n  Held on one, another machine: booster session o1 there works on it'), report);
 	assert.match(report, /- feat-mine: The goal of feat-mine\n {2}Not here: /);
-	assert.equal(report.split('goes on here only when the Operator says so').length, 2, 'the way once for all of them');
+	assert.equal(report.split('goes on here only when the user says so').length, 2, 'the way once for all of them');
 
 	git(here, 'checkout', '-q', '-b', 'feat/x');
 	assert.ok((await start(two, here)).includes(`- feat-x: The goal of feat-x (0 Section(s))\n  ${own}\n`));
@@ -146,7 +146,7 @@ test('a Task that went on elsewhere stays there when the orchestrator that had i
 	task(one, there, 'many-parts', { starter: named('m2', two.name), session: named('o2', two.name), parts: [] });
 	markWork(env, there, 'many-parts');
 	assert.deepEqual(inRecord(), named('o2', 'two'));
-	assert.match(await start(one, there, { source: 'compact', session }), /Held on two, another machine: booster session o2 there works on it\. A Task that is held on another machine goes on here only when the Operator says so/);
+	assert.match(await start(one, there, { source: 'compact', session }), /Held on two, another machine: booster session o2 there works on it\. A Task that is held on another machine goes on here only when the user says so/);
 });
 
 test('kalfa sync machines names the machines, the one in use and the work on each, also as JSON, and asks no remote', async () => {

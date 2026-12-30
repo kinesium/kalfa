@@ -32,7 +32,7 @@ const state = (bare: string, name: string) => parse(git(bare, 'cat-file', 'blob'
 const commitAt = (bare: string, name: string) => git(bare, 'for-each-ref', '--format=%(objectname)', `${MACHINES}${name}`);
 const send = async (machine: Machine, options: Partial<MachineSend> = {}) => (await sendMachine(machine.env, { hostOf: none, ...options })).outcome;
 
-/** The Operator's prompt on a machine, this many minutes ago. */
+/** The user's prompt on a machine, this many minutes ago. */
 function types(machine: Machine, minutesAgo = 0): string {
 	openPromptNote(machine.home);
 	gets(machine.env, 'hello');
@@ -51,7 +51,7 @@ function checkout(url: string): string {
 	return dir;
 }
 
-test('a machine says of itself when it last synced and when the Operator typed; the other one has it with its next sync, in one connection', async () => {
+test('a machine says of itself when it last synced and when the user typed; the other one has it with its next sync, in one connection', async () => {
 	const { one, two, bare, calls } = await overSsh();
 	const prompt = types(one);
 	one.write({ [one.path('from-one')]: recordText('From one') });
@@ -91,7 +91,7 @@ test('it goes out only when the prompt or the work changed or the branch went ou
 	assert.equal(git(bare, 'for-each-ref', '--format=%(refname)', MACHINES), `${MACHINES}one\n${MACHINES}two`);
 });
 
-test('the prompt that the Operator typed last marks the machine in use, at once and with no remote; a prompt that nobody typed does not', async () => {
+test('the prompt that the user typed last marks the machine in use, at once and with no remote; a prompt that nobody typed does not', async () => {
 	const { one, two, bare } = await twoMachines();
 	openPromptNote(one.home);
 	assert.equal(machinesOf(one.env)!.inUse, 'one', 'alone, and with no prompt yet');

@@ -194,7 +194,7 @@ export function planStepProblems(plan: Plan): string[] {
 	return problems;
 }
 
-/** A person reads a Plan whole while it has at most this many open steps, each with at most this many words (Operator, 2026-12-22). */
+/** A person reads a Plan whole while it has at most this many open steps, each with at most this many words (the user, 2026-12-22). */
 export const OPEN_STEPS_MAX = 7;
 export const STEP_WORDS_MAX = 40;
 
@@ -209,7 +209,7 @@ export function planLengthNotes(plan: Plan): string[] {
 	];
 }
 
-/** From this day on a Plan tells its design as statements (Operator, 2026-12-25). */
+/** From this day on a Plan tells its design as statements (the user, 2026-12-25). */
 export const STATEMENTS_SINCE = '2026-12-25';
 
 /** The advice for an open Plan without statements; none when nobody knows the day it was made, so an old Plan is never named by mistake. `firstDay` is asked only for a page with no `created`. */

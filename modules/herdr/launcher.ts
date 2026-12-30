@@ -1,4 +1,4 @@
-// Starts the next session in a new Herdr tab, so the Operator sees it live
+// Starts the next session in a new Herdr tab, so the user sees it live
 // instead of attaching to a background session. The tab goes into the
 // project's workspace (its label is the repository's folder name), is named
 // after the Task, and gets focus. Every id comes from Herdr's JSON answers: a
@@ -118,7 +118,7 @@ export function focus(exec: HerdrExec, opened: Pick<Opened, 'workspace'> & Parti
 /**
  * Starts the harness `kind` as a Herdr agent in the pane of `opened`; Herdr's
  * names for harnesses match kalfa's Adapters. `taken` holds the agent names
- * in use, and gets the new one. Returns what happened, for the Operator;
+ * in use, and gets the new one. Returns what happened, for the user;
  * `where` names the tab in that text.
  */
 export function startAgent(exec: HerdrExec, opened: Opened, kind: string, session: SessionLaunch, start: SessionStart, where: string, taken: Set<string>): string {

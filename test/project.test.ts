@@ -3,7 +3,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { z } from 'zod';
-import { isModuleOn, moduleSettings } from '../src/core/modules.ts';
+import { moduleSettings } from '../src/core/modules.ts';
+import { DEFAULT_SETTINGS, type Settings } from '../src/core/settings.ts';
 import { loadProject, repoRootOf } from '../src/core/project.ts';
 import { tempDir, tempRepo } from './helpers.ts';
 
@@ -38,7 +39,7 @@ test('the nearest repository wins over an outer one', () => {
 const refusals: Array<[string, string, RegExp]> = [
 	['no schema number', 'modules: []\n', /needs `schema: 1`/],
 	['a newer schema', 'schema: 2\n', /newer than this kalfa reads \(1\); upgrade kalfa/],
-	['an older schema', 'schema: 0\n', /run `kalfa migrate`/],
+	['an older schema', 'schema: 0\n', /older than this kalfa reads/],
 	['an unknown key', 'schema: 1\nmodule: [docs]\n', /not valid:[\s\S]*module/],
 	['a Module listed twice', 'schema: 1\nmodules: [docs, docs]\n', /listed twice/],
 	['a bad Module name', 'schema: 1\nmodules: [Docs]\n', /lower-case/],
@@ -58,7 +59,7 @@ for (const [what, text, message] of refusals) {
 test('a Module reads its own settings, with defaults, and a wrong value names the Module', () => {
 	const schema = z.object({ branches: z.array(z.string()).default(['main']) });
 	const module = { name: 'gate', handlers: {}, settings: schema };
-	const project = (settings: Record<string, unknown>) => ({ root: '/r', file: { schema: 1 as const, modules: ['gate'], plans: [], settings } });
+	const project = (settings: Record<string, unknown>) => ({ project: { root: '/r', file: { schema: 1 as const, modules: ['gate'], plans: [], settings } }, machine: DEFAULT_SETTINGS });
 	assert.deepEqual(moduleSettings(module, project({})), { branches: ['main'] });
 	assert.deepEqual(moduleSettings(module, project({ gate: { branches: ['trunk'] } })), { branches: ['trunk'] });
 	assert.throws(() => moduleSettings(module, project({ gate: { branches: 'trunk' } })), /settings\.gate \(kalfa\.yaml or the machine settings\): branches: /);
@@ -68,10 +69,7 @@ test('a Module setting from the machine settings applies, and kalfa.yaml overrid
 	const schema = z.object({ branches: z.array(z.string()).default(['main']), strict: z.boolean().default(false) });
 	const module = { name: 'gate', handlers: {}, settings: schema };
 	const project = (settings: Record<string, unknown>) => ({ root: '/r', file: { schema: 1 as const, modules: [], plans: [], settings } });
-	const machine = { schema: 1 as const, modules: ['gate'], settings: { gate: { branches: ['trunk'], strict: true } } };
-	assert.deepEqual(moduleSettings(module, undefined, machine), { branches: ['trunk'], strict: true });
-	assert.deepEqual(moduleSettings(module, project({ gate: { strict: false } }), machine), { branches: ['trunk'], strict: false });
-	assert.equal(isModuleOn('gate', project({}), machine, {}), true);
-	assert.equal(isModuleOn('gate', project({}), { schema: 1, modules: [] }, {}), false);
-	assert.equal(isModuleOn('planner', project({}), { schema: 1, modules: [] }, {}), true, 'a core Module is on with no list');
+	const machine: Settings = { schema: 2, modules: ['gate'], settings: { gate: { branches: ['trunk'], strict: true } } };
+	assert.deepEqual(moduleSettings(module, { project: undefined, machine }), { branches: ['trunk'], strict: true });
+	assert.deepEqual(moduleSettings(module, { project: project({ gate: { strict: false } }), machine }), { branches: ['trunk'], strict: false });
 });

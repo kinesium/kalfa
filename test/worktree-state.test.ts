@@ -3,8 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { taskCommand } from '../src/cli/commands/task.ts';
-import { writeCheckpoint } from '../src/core/checkpoint.ts';
+import { taskCommand } from '../modules/planner/commands/task.ts';
+import { writeHandoff } from '../src/core/handoff.ts';
 import { activeDays, daysIn, layerDaysDir, localDay, markActiveDay } from '../src/core/active-days.ts';
 import { thisMachine } from '../src/core/machine-name.ts';
 import { mainCheckout } from '../src/core/private-dir.ts';
@@ -14,8 +14,7 @@ import { memoryHome } from '../src/core/memory/homes.ts';
 import { listRecords, readRecord } from '../src/core/task-store.ts';
 import { setWake, wakePath } from '../src/core/wake.ts';
 import { coreModule } from '../src/modules/core.ts';
-import { plannerModule } from '../modules/planner/handlers.ts';
-import { fakeAdapter, registry } from './fakes.ts';
+import { fakeAdapter, ownModule, registry } from './fakes.ts';
 import { captureIo, gitRepo, otherNames, tempDir } from './helpers.ts';
 import { putOldRecord } from './task-fixtures.ts';
 
@@ -31,10 +30,10 @@ function repoWithWorktree() {
 }
 
 const env = { HOME: tempDir() };
-const task = taskCommand(new Map([['fake', fakeAdapter]]), registry(coreModule, plannerModule));
+const task = taskCommand(new Map([['fake', fakeAdapter]]), registry(coreModule, ownModule('planner')));
 const CHECKPOINT = { task: 'feat-side', trigger: 'manual', at: '2026-11-13T10:00:00.000Z', summary: 'Where it stood.' };
 
-test('a worktree and its main checkout have the same Task Records, Checkpoints and Active days, in their layer, and the same session stamp', async () => {
+test('a worktree and its main checkout have the same Task Records, handoffs and Active days, in their layer, and the same session stamp', async () => {
 	const { main, worktree } = repoWithWorktree();
 	assert.equal(mainCheckout(worktree), main);
 	assert.equal(mainCheckout(main), main);
@@ -44,7 +43,7 @@ test('a worktree and its main checkout have the same Task Records, Checkpoints a
 	assert.equal(readRecord(main, 'feat-side', env)?.path, join(layer.dir, 'tasks/feat-side.md'));
 	assert.deepEqual(listRecords(worktree, env).map((r) => r.id), ['feat-side'], 'the worktree reads the same records');
 
-	const checkpoint = writeCheckpoint(worktree, CHECKPOINT, env);
+	const checkpoint = writeHandoff(worktree, CHECKPOINT, env);
 	assert.ok(checkpoint.startsWith(join(layer.dir, 'checkpoints/feat-side/')), checkpoint);
 
 	markActiveDay(worktree, env);
@@ -63,7 +62,7 @@ test('a worktree of a repository that still has its Task Records writes them to 
 	await task.run(['start', '--done-when', 'it works', 'Side work'], captureIo(worktree, env));
 	assert.equal(readRecord(main, 'feat-side', env)?.path, join(main, '.kalfa/tasks/feat-side.md'));
 	assert.deepEqual(listRecords(worktree, env).map((r) => r.id), ['feat-side', 'old']);
-	const checkpoint = writeCheckpoint(worktree, CHECKPOINT, env);
+	const checkpoint = writeHandoff(worktree, CHECKPOINT, env);
 	assert.ok(checkpoint.startsWith(join(main, '.kalfa/checkpoints/feat-side/')), checkpoint);
 	markActiveDay(worktree, env);
 	assert.deepEqual(daysIn(join(main, '.kalfa/active-days')), [localDay(new Date())]);

@@ -1,6 +1,6 @@
 // What the sync keeps of its own: a folder beside the Shared home, which no
 // commit of the home ever holds. Its lock, so that one sync runs at a time; what
-// it last did; the hosts it has met; when the Operator last typed here, and what
+// it last did; the hosts it has met; when the user last typed here, and what
 // tells this machine's ref from another's; and, while a merge waits for a person,
 // the worktree of that merge with a note of what is to be joined.
 import { randomUUID } from 'node:crypto';
@@ -19,7 +19,7 @@ export const waiterPath = (home: string): string => join(folder(home), 'waiter')
 export const workPath = (home: string): string => join(folder(home), 'work');
 /** The lock of the one process that sends the state of this machine (machine-ref.ts). A session start takes the one above, so it never waits for that. */
 export const machineLockPath = (home: string): string => join(folder(home), 'machine');
-/** Its time says when the Operator last typed a prompt on this machine. The shim writes it, and only where it is there (src/cli/kalfa-hook.sh). */
+/** Its time says when the user last typed a prompt on this machine. The shim writes it, and only where it is there (src/cli/kalfa-hook.sh). */
 export const typedPath = (home: string): string => join(folder(home), 'typed');
 export const knownHostsPath = (home: string): string => join(folder(home), 'known_hosts');
 /** The worktree a merge is made in. It is there after a sync only when that merge waits for a person. */
@@ -28,7 +28,7 @@ export const mergeDir = waitingMergeDir;
 export const exportDir = (home: string): string => join(folder(home), 'export');
 /** Where `kalfa sync init` makes a home before it is the live one. */
 export const newHomeDir = (home: string): string => join(folder(home), 'new');
-/** What a session that the Operator talks to had of a project, by its key (news.ts). */
+/** What a session that the user talks to had of a project, by its key (news.ts). */
 export const seenPath = (home: string, key: string): string => join(folder(home), 'seen', encodeURIComponent(key));
 /** A folder for each checkout with unfinished code (checkout-store.ts). */
 export const codeDir = (home: string): string => join(folder(home), 'code');

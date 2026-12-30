@@ -1,15 +1,16 @@
 // `kalfa setup install` / `uninstall`: kalfa's entries in each harness's user
-// settings, next to the Operator's own and other tools'. The hooks and the
+// settings, next to the user's own and other tools'. The hooks and the
 // status-tap are kalfa's by the program they run; the approvals are kalfa's
 // only when `install.yaml` in the machine config folder says kalfa added them,
-// so an entry the Operator wrote is never taken away. The same holds for the
+// so an entry the user wrote is never taken away. The same holds for the
 // settings kalfa sets (the Adapter's `owned` list): kalfa owns one only when it
 // changed it, and puts back the earlier value. The entries a machine step
 // wants in the environment of the agent's commands are such settings too,
 // named `agent-env:<variable>`. A changed settings file
 // is backed up next to itself before kalfa writes it. The folder of the
-// Personal layer's rules is kalfa's by its name; its skill links are kalfa's
-// when `install.yaml` records them (core/rules/user-files.ts). The instruction
+// Personal layer's rules is kalfa's by its name (core/rules/user-files.ts); the
+// links to its skills, and to the skills and rules of the machine's Modules, are
+// kalfa's when `install.yaml` records them (core/user-links.ts). The instruction
 // file an earlier kalfa wrote with the Personal layer's index retired with
 // ADR 0003: install and uninstall remove the one `install.yaml` records.
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -23,7 +24,8 @@ import type { CoreEventName } from './events.ts';
 import { machineConfigDir } from './machine-paths.ts';
 import type { Approvals } from './module-source.ts';
 import type { PlannedRules } from './rules/files.ts';
-import { applyUserRules } from './rules/user-files.ts';
+import { applyUserRules, removeIfEmpty } from './rules/user-files.ts';
+import { applyLinks, type PlannedLink } from './user-links.ts';
 import { readVersioned, type VersionedFormat } from './versioned-file.ts';
 
 const entries = z.array(z.string()).default([]);
@@ -42,14 +44,16 @@ const harnessStateSchema = z
 		instructions: z.string().optional(),
 		/** The Personal layer's rules folder and skill links kalfa wrote, relative to HOME. */
 		rules: z.strictObject({ dir: z.string(), skills: z.array(z.string()).default([]) }).optional(),
+		/** The links to the skills and the rules of the machine's Modules, relative to HOME. */
+		links: z.array(z.string()).optional(),
 		/** Before the `settings` map: the harness's own memory setting. Read, never written. */
 		'native-memory': settingStateSchema.optional(),
 	})
 	.transform(({ 'native-memory': memory, ...state }) => (memory ? { ...state, settings: { 'native-memory': memory, ...state.settings } } : state));
 
 const installStateSchema = z.strictObject({
-	schema: z.literal(1),
-	/** Per harness, what kalfa wrote into its user settings. */
+	schema: z.literal(2),
+	/** Per harness that kalfa was installed for, what it wrote into its user settings: nothing for one that speaks the contract. */
 	harnesses: z.record(z.string(), harnessStateSchema).default({}),
 	/** The Modules whose machine step (MachineStep) kalfa setup install ran; uninstall undoes only these. */
 	steps: z.array(z.string()).default([]),
@@ -59,11 +63,12 @@ export type InstallState = z.infer<typeof installStateSchema>;
 /** What kalfa owns in one harness's user settings. */
 export type HarnessState = z.output<typeof harnessStateSchema>;
 
-const installStateFormat: VersionedFormat<InstallState> = { name: 'install.yaml', current: 1, schema: installStateSchema };
+// 2 (2026-12-29): `links`. A state of 1 has none.
+const installStateFormat: VersionedFormat<InstallState> = { name: 'install.yaml', current: 2, schema: installStateSchema, older: { 1: (state) => state } };
 
 export const installStatePath = (env: NodeJS.ProcessEnv) => join(machineConfigDir(env), 'install.yaml');
 
-export const readInstallState = (env: NodeJS.ProcessEnv): InstallState => readVersioned(installStatePath(env), installStateFormat) ?? { schema: 1, harnesses: {}, steps: [] };
+export const readInstallState = (env: NodeJS.ProcessEnv): InstallState => readVersioned(installStatePath(env), installStateFormat) ?? { schema: 2, harnesses: {}, steps: [] };
 
 /** Writes the state; with no harness and no step left in it, the file goes. */
 export function writeInstallState(env: NodeJS.ProcessEnv, state: InstallState): void {
@@ -81,10 +86,12 @@ export interface UserWants {
 	hook?: (event: CoreEventName) => string;
 	tap?: string;
 	approvals: Approvals;
-	/** Set the Adapter's `owned` settings; left out, kalfa puts back what it changed. */
-	ownedSettings?: boolean;
+	/** Whether to set one of the Adapter's `owned` settings; for the others kalfa puts back what it changed. */
+	sets?: (setting: OwnedSetting) => boolean;
 	/** The Personal layer's Instruction files in the Adapter's rule layout; left out, kalfa removes the ones it wrote. */
 	rules?: PlannedRules;
+	/** The skills and the rules of the machine's Modules. */
+	links?: readonly PlannedLink[];
 	/** The machine steps' entries in the environment of the agent's commands; one kalfa set before and left out here is put back. */
 	agentEnv?: Record<string, string>;
 }
@@ -133,10 +140,10 @@ function setAt(data: Data, path: readonly string[], ...value: [unknown?]): Data 
 
 /**
  * Sets or puts back one setting. kalfa owns it only when kalfa changed it: a
- * setting that already had kalfa's value stays the Operator's, and one the
- * Operator changed after the install is left as it is.
+ * setting that already had kalfa's value stays the user's, and one the
+ * user changed after the install is left as it is.
  */
-function applySetting(data: Data, setting: OwnedSetting, set: boolean, owned: SettingState | undefined, report: string[]): { data: Data; owned: SettingState | undefined } {
+function applySetting(data: Data, setting: Setting, set: boolean, owned: SettingState | undefined, report: string[]): { data: Data; owned: SettingState | undefined } {
 	const where = setting.path.join('.');
 	const now = getAt(data, setting.path);
 	const isSet = now.found && isDeepStrictEqual(now.value, setting.value);
@@ -155,9 +162,12 @@ function applySetting(data: Data, setting: OwnedSetting, set: boolean, owned: Se
 	return { data: 'previous' in owned ? setAt(data, setting.path, owned.previous) : setAt(data, setting.path), owned: undefined };
 }
 
+/** A setting as it is written, whichever Module it is for. */
+type Setting = Omit<OwnedSetting, 'module'>;
+
 /** A setting and whether kalfa wants it set (else put back). */
 interface SettingWant {
-	setting: OwnedSetting;
+	setting: Setting;
 	set: boolean;
 }
 
@@ -215,7 +225,7 @@ function removeRetiredInstructions(home: string, owned: string | undefined, repo
 	report.push(`instructions: remove ${old} (retired: the Personal layer loads in the session report)`);
 	if (!dryRun) {
 		rmSync(old);
-		// A folder kalfa's file was the last thing in goes too; one with the Operator's files stays.
+		// A folder kalfa's file was the last thing in goes too; one with the user's files stays.
 		if (!readdirSync(dirname(old)).length) rmdirSync(dirname(old));
 	}
 	return true;
@@ -240,7 +250,7 @@ export function applyUser(home: string, user: UserFiles, want: UserWants, owned:
 	const merged = mergeApprovals(tapped, user.approvals, want.approvals, owned?.approvals);
 	report.push(...merged.report);
 	const wanted = [
-		...(user.owned ?? []).map((setting) => ({ setting, set: want.ownedSettings ?? false })),
+		...(user.owned ?? []).map((setting) => ({ setting, set: want.sets?.(setting) ?? false })),
 		...agentEnvSettings(user, want.agentEnv ?? {}, owned?.settings, report),
 	];
 	const settings = applySettings(merged.after, wanted, owned?.settings, report);
@@ -249,8 +259,10 @@ export function applyUser(home: string, user: UserFiles, want: UserWants, owned:
 	const settingsChanged = after !== before && !(existing === undefined && isDeepStrictEqual(after, {}));
 	const retired = removeRetiredInstructions(home, owned?.instructions, report, options.dryRun ?? false);
 	const rules = user.rules ? applyUserRules(home, user.rules, want.rules, owned?.rules, options.dryRun ?? false) : undefined;
-	report.push(...(rules?.report ?? []));
-	const changed = settingsChanged || retired || (rules?.changed ?? false);
+	const links = applyLinks(home, want.links ?? [], owned?.links ?? [], options.dryRun ?? false);
+	if (!options.dryRun && !want.links) for (const link of owned?.links ?? []) removeIfEmpty(dirname(join(home, link)));
+	report.push(...(rules?.report ?? []), ...links.report);
+	const changed = settingsChanged || retired || (rules?.changed ?? false) || links.changed;
 	if (!changed) report.push('nothing to change');
 	if (settingsChanged && !options.dryRun) {
 		if (existing !== undefined) {
@@ -269,6 +281,7 @@ export function applyUser(home: string, user: UserFiles, want: UserWants, owned:
 			approvals: merged.owned,
 			...(settings.owned ? { settings: settings.owned } : {}),
 			...(rules?.owned ? { rules: rules.owned } : {}),
+			...(links.links.length ? { links: links.links } : {}),
 		},
 	};
 }

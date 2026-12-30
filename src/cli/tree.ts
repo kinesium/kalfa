@@ -1,5 +1,6 @@
 // The tree of commands (ADR 0007): a branch for each Module, and what a command
-// line names in it, by the name of today or an old one.
+// line names in it, by the name of today or an old one. module-commands.ts loads
+// the branches that a command line needs.
 import { type Command, type CommandGroup, childOf, isGroup, type ModuleCommands, type OldName } from './command.ts';
 
 export interface CommandTree {
@@ -28,7 +29,7 @@ export type Found =
 
 function entriesIn(node: Command | CommandGroup, above: string, module: ModuleCommands | undefined, oldAbove?: string): Entry[] {
 	const name = above ? `${above} ${node.name}` : node.name;
-	if (isGroup(node)) return node.commands.flatMap((child) => entriesIn(child, name, module, node.old));
+	if (isGroup(node)) return [...(node.own ? entriesIn(node.own, above, module) : []), ...node.commands.flatMap((child) => entriesIn(child, name, module, node.old))];
 	return [{ module, name, command: node, old: node.old ?? (oldAbove ? [{ name: `${oldAbove} ${node.name}` }] : []) }];
 }
 
@@ -64,10 +65,11 @@ export function find(tree: CommandTree, argv: readonly string[]): Found {
 	let args = rest;
 	while (isGroup(node)) {
 		const [word] = args;
-		if (!isWord(word)) return { kind: 'group', name, group: node, module };
-		const child: Command | CommandGroup | undefined = childOf(node, word);
-		if (!child) return { kind: 'none', word, within: name };
-		[node, name, args] = [child, `${name} ${word}`, args.slice(1)];
+		const child: Command | CommandGroup | undefined = isWord(word) ? childOf(node, word) : undefined;
+		if (child) [node, name, args] = [child, `${name} ${word}`, args.slice(1)];
+		else if (node.own) node = node.own;
+		else if (isWord(word)) return { kind: 'none', word, within: name };
+		else return { kind: 'group', name, group: node, module };
 	}
 	return { kind: 'command', entry: entriesOf(tree).find((entry) => entry.name === name)!, args };
 }

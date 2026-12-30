@@ -146,7 +146,7 @@ function upkeepSteps(upkeep: readonly Upkeep[]): string[] {
 export function cleanupSteps(task: CleanupTask, findings: readonly RememberFinding[], upkeep: readonly Upkeep[], missed: readonly MissedCleanup[] = []): string {
 	const source = missed.slice(0, MISSED_PER_CLOSE).some((m) => m.findings.length) ? "<the finding's Task>" : task.id;
 	return [
-		`Cleanup of Task ${task.id} (ADR 0003): take its findings into Long-term memory now, while this session still holds the work. You decide each one; do not ask the Operator.`,
+		`Cleanup of Task ${task.id} (ADR 0003): take its findings into Long-term memory now, while this session still holds the work. You decide each one; do not ask the user.`,
 		...findingSteps(source, task, findings, missed),
 		...upkeepSteps(upkeep),
 		`Then mark the record: \`kalfa planner task reconciled --task ${task.id}\`.`,

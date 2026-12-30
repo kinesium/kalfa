@@ -19,7 +19,7 @@ import { archiveOf, markdownIn, readPlace, tasksLayer, taskStore } from '../../s
 import { isClosed, nameOfNote } from '../../src/core/planner/note.ts';
 import { formOf, notePathsIn, readNoteFile } from '../../src/core/planner/note-files.ts';
 import { sessionPlaces } from '../../src/core/planner/note-places.ts';
-import { parseItem } from '../planner/deferred.ts';
+import { parseItem } from '../planner/api.ts';
 
 export const SOURCE_KINDS = ['memory', 'deferred', 'note', 'task', 'doc', 'archive'] as const;
 export type SourceKind = (typeof SOURCE_KINDS)[number];

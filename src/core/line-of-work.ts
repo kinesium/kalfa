@@ -6,11 +6,11 @@
 // session's folder is. A session with no line of its own gets the lines of
 // all sessions to choose from: nothing is guessed from the folder, the branch
 // or old transcripts. Lines are machine state in the cache: a lost line only
-// means that the Operator chooses from the list.
+// means that the user chooses from the list.
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { type HostSession, hostSessionOf, hostTag } from './host-session.ts';
+import { hostNameOf, type HostSession, hostTag, workSessionOf } from './host-session.ts';
 import { machineCacheDir } from './machine-paths.ts';
 
 const LINES_DIR = 'lines';
@@ -21,6 +21,8 @@ const lineSchema = z.strictObject({
 	task: z.string().min(1),
 	/** The root of the repository or worktree whose Task Record it is. */
 	repo: z.string().min(1),
+	/** Where the session took the Task on by its name: the branch that was checked out, or none. The Task stays its own while that is so, whatever Task the branch has. */
+	takenOn: z.string().nullable().optional(),
 	/** When the session wrote it last, in ms. */
 	at: z.number(),
 });
@@ -32,7 +34,8 @@ export interface SessionLine extends LineOfWork {
 	session: string;
 }
 
-const linesDir = (env: NodeJS.ProcessEnv) => join(machineCacheDir(env), LINES_DIR);
+/** Which session has which Task; it changes with no change of a Task Record. */
+export const linesDir = (env: NodeJS.ProcessEnv) => join(machineCacheDir(env), LINES_DIR);
 
 /** A broken line counts as none. */
 function parseLine(path: string): LineOfWork | undefined {
@@ -53,7 +56,8 @@ function prune(dir: string, now: number): void {
 export function writeLine(env: NodeJS.ProcessEnv, session: HostSession, line: Omit<LineOfWork, 'at'>, now = Date.now()): void {
 	const dir = linesDir(env);
 	mkdirSync(dir, { recursive: true });
-	writeFileSync(join(dir, `${hostTag(session)}.json`), `${JSON.stringify({ task: line.task, repo: line.repo, at: now } satisfies LineOfWork)}\n`);
+	const { task, repo, takenOn } = line;
+	writeFileSync(join(dir, `${hostTag(session)}.json`), `${JSON.stringify({ task, repo, takenOn, at: now } satisfies LineOfWork)}\n`);
 	prune(dir, now);
 }
 
@@ -78,8 +82,15 @@ export function recentLines(env: NodeJS.ProcessEnv, limit: number, keep: (line: 
 		.slice(0, limit);
 }
 
-/** Records the line of work of the host session this runs in; outside a host it does nothing. */
+/** Gives this session the line of work of the session that it goes on for, by the harness's id of that one; one with a line of its own keeps it. */
+export function carryLine(env: NodeJS.ProcessEnv, harness: string, from: string): void {
+	const session = workSessionOf(env);
+	const line = session && !readLine(env, session) ? readLine(env, { host: hostNameOf(harness), id: from }) : undefined;
+	if (session && line) writeLine(env, session, line);
+}
+
+/** Records the line of work of the session this runs in; one that nothing names has none. */
 export function markLine(env: NodeJS.ProcessEnv, line: Omit<LineOfWork, 'at'>): void {
-	const session = hostSessionOf(env);
+	const session = workSessionOf(env);
 	if (session) writeLine(env, session, line);
 }

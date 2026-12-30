@@ -28,7 +28,7 @@ const backupSchema = z.strictObject({
 	/** `moving` and `returning` are a run that did not come to its end, `returned` a move that was taken back. */
 	state: z.enum(['moving', 'moved', 'returning', 'returned']),
 	files: z.array(movedFile),
-	/** The machines that the Operator named for the move: booster's name, then kalfa's. */
+	/** The machines that the user named for the move: booster's name, then kalfa's. */
 	machines: z.record(z.string(), z.string()),
 	/** The versions of the Notes that the way back started from, by their paths in the home. */
 	returning: z.record(z.string(), z.string()).optional(),

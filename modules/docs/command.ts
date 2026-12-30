@@ -3,19 +3,20 @@
 import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import picomatch from 'picomatch';
-import { type Command, commandGroup, type ModuleCommands, parseCommandArgs } from '../../src/cli/command.ts';
-import { taskId } from '../../src/cli/commands/task.ts';
+import { type Command, parseCommandArgs } from '../../src/cli/command.ts';
+import { taskId } from '../planner/api.ts';
 import { printText, say } from '../../src/cli/output.ts';
 import { requireProject } from '../../src/cli/project.ts';
 import { KalfaError } from '../../src/core/errors.ts';
+import { settingsIn } from '../../src/core/own-settings.ts';
 import { readRecord } from '../../src/core/task-store.ts';
 import { logDraft, logFileIn } from './draft.ts';
 import { checkBranch, defaultBranch } from './gate.ts';
-import { docsSettings, HOW_TO_PASS } from './handlers.ts';
+import { type DocsSettings, HOW_TO_PASS } from './pull-request.ts';
 
 const isDir = (path: string) => path.endsWith('/') || (existsSync(path) && statSync(path).isDirectory());
 
-export function docsCommand(today = () => new Date().toISOString().slice(0, 10)): ModuleCommands {
+export function docsCommands(today = () => new Date().toISOString().slice(0, 10)): Command[] {
 	const draft: Command = {
 		name: 'draft',
 		audience: 'agent',
@@ -39,7 +40,7 @@ export function docsCommand(today = () => new Date().toISOString().slice(0, 10))
 			mkdirSync(dirname(file), { recursive: true });
 			writeFileSync(file, text);
 			say(io, `Drafted the Log of Task ${record.id}: ${file}`);
-			const { logs } = docsSettings(project);
+			const { logs } = settingsIn<DocsSettings>('docs', io);
 			if (!picomatch(logs)(relative(project.root, file))) io.err(`kalfa docs: ${file} is not under ${logs.join(', ')}, so the gate does not count it as a Log.`);
 			return 0;
 		},
@@ -53,7 +54,7 @@ export function docsCommand(today = () => new Date().toISOString().slice(0, 10))
 		async run(args, io) {
 			const { values } = parseCommandArgs(args, { base: { type: 'string' }, head: { type: 'string' } });
 			const project = requireProject(io);
-			const { logs, base } = docsSettings(project);
+			const { logs, base } = settingsIn<DocsSettings>('docs', io);
 			const verdict = checkBranch({ dir: io.cwd, logGlobs: logs, base: values.base ?? base ?? defaultBranch(io.cwd), head: values.head });
 			if (verdict.ok) {
 				say(io, `Definition of Done met (${verdict.range}): Log ${verdict.logs.join(', ')}.`);
@@ -63,5 +64,5 @@ export function docsCommand(today = () => new Date().toISOString().slice(0, 10))
 			return 1;
 		},
 	};
-	return commandGroup({ name: 'docs', summary: 'The Log of a change, checked before a pull request', commands: [draft, check] });
+	return [draft, check];
 }

@@ -6,7 +6,7 @@ import { boosterAgentHost } from '../../src/core/agent-host.ts';
 
 const fails = (status: number, stderr: string) => Object.assign(new Error('Command failed'), { status, stderr });
 
-test('a session is idle when its turn has ended and nothing runs on, asks while booster waits for the Operator, and is at work in every other state', () => {
+test('a session is idle when its turn has ended and nothing runs on, asks while booster waits for the user, and is at work in every other state', () => {
 	const doing = (more: object) => {
 		const [session] = boosterAgentHost(() => JSON.stringify([{ id: 's', dir: '/r', kind: 'claude', kalfaRole: 'worker', ...more }])).sessions();
 		return [session!.doing, session!.ended];

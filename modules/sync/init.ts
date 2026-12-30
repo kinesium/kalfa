@@ -16,7 +16,9 @@ import { removeHomeLock } from '../../src/core/memory/home-lock.ts';
 import { type TwoHomes, withHomesLock } from '../../src/core/memory/homes.ts';
 import { copyToShared, isEmptyShare, moveShare, newFiles, planShare, removeFromLocal, type Share } from '../../src/core/memory/share.ts';
 import { loadSettings } from '../../src/core/settings.ts';
-import { editSettings, turnOn } from '../../src/core/settings-edit.ts';
+import { turnOn } from '../../src/core/module-switch.ts';
+import { registryOf } from '../../src/core/registry.ts';
+import { editSettings } from '../../src/core/settings-edit.ts';
 import { listShares } from '../../src/core/sync-list.ts';
 import { changesBetween, commitOf, homeGit } from './home-git.ts';
 import { type Fault, faultsOf } from './home-files.ts';
@@ -179,7 +181,7 @@ export function connect(env: NodeJS.ProcessEnv, list: readonly string[], { remot
 	editSettings(env, (settings) => {
 		if (!known) settings.set('sync-list', [...list]);
 		settings.setIn(['settings', SYNC_MODULE], settings.createNode({ remote: remote.url, ...(key && { key }) }));
-		turnOn(settings, SYNC_MODULE);
+		turnOn(settings, SYNC_MODULE, registryOf(env), env);
 	});
 }
 

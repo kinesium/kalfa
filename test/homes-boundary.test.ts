@@ -7,12 +7,14 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { commands } from '../src/cli/main.ts';
+import { commandTree } from '../src/cli/main.ts';
 import { entriesOf } from '../src/cli/tree.ts';
 import { commitHome } from '../src/core/memory/home.ts';
 import { formatPath, HOME_FORMAT } from '../src/core/memory/home-format.ts';
 import { taskShortId } from '../src/core/short-id.ts';
 import { as, COMMON, filled, git, LOCAL, NOTE_WORD, SHARED, stateOf, threadOf } from './homes-fixtures.ts';
+
+const commands = await commandTree();
 
 type World = Awaited<ReturnType<typeof filled>>;
 
@@ -26,8 +28,8 @@ interface Step {
 
 /** A step for Notes. */
 const note = (...args: string[]): Step => ({ args: ['planner', 'note', ...args] });
-/** Notes are written, and a repository is opened to autonomous work, only in homes that were moved to Notes (ADR 0006). */
-const needsNotes = ({ args }: Step): boolean => args.slice(0, 2).join(' ') === 'planner note' || args.includes('--autonomous');
+/** Notes and the live part of a Task are written, and a repository is opened to autonomous work, only in homes that were moved to Notes (ADR 0006). */
+const needsNotes = ({ args }: Step): boolean => /^planner (?:note|task (?:update|step))\b/.test(args.join(' ')) || args.includes('--autonomous');
 
 const own = (layer: string, what: string) => `${LOCAL}-${layer}-${what}`;
 const add = (layer: string, id: string): Step => ({ args: ['memory', 'add', '--type', 'fact', '--layer', layer, '--id', id, '--summary', `A new ${layer} fact`], stdin: 'Its body.' });
@@ -67,9 +69,14 @@ const WRITES: Record<string, Step[][]> = {
 	'planner note add': [...PER_LAYER, 'agent', 'machine'].map((layer) => [note('add', '--layer', layer, '--title', 'New')]),
 	'planner note change': PER_LAYER.map((layer) => [note('change', own(layer, 'item'), '--title', 'It changed')]),
 	'planner note apply': [[{ ...note('apply'), stdin: ` ${JSON.stringify({ schema: 2, changes: [{ add: { id: 'ab01', title: 'New' } }] })}` }]], // the space: it is no payload of a hook
+	'setup import': [[{ args: ['setup', 'import'], in: 'outside', stdin: ` ${JSON.stringify({ protocol: 1, from: 'reef', rules: [{ id: 'new', text: 'A new rule' }], records: [{ id: 'new', summary: 'A new fact', created: '2026-12-01T10:00:00Z' }] })}` }]],
 	'planner task start': [[{ args: ['planner', 'task', 'start', 'A goal', '--done-when', 'it is done', '--task', 'new-task'] }]],
 	'planner section close': [[{ args: ['planner', 'section', 'close', 'One', '--task', `${LOCAL}-task`], stdin: PARTS }]],
+	'planner task update': [[{ args: ['planner', 'task', 'update', '--task', `${LOCAL}-task`], stdin: '**Steps:**\n- [ ] One\n- [ ] Two\n' }]],
+	'planner task step': [[{ args: ['planner', 'task', 'update', '--task', `${LOCAL}-task`], stdin: '**Steps:**\n- [ ] One\n- [ ] Two\n' }, { args: ['planner', 'task', 'step', '1', '--task', `${LOCAL}-task`] }]],
 	'planner task close': [[{ args: ['planner', 'task', 'close', '--task', `${LOCAL}-task`], stdin: '**Done when:** holds — shown\n' }]],
+	'planner task reopen': [[{ args: ['planner', 'task', 'close', '--task', `${LOCAL}-task`], stdin: '**Done when:** holds — shown\n' }, { args: ['planner', 'task', 'reopen', '--task', `${LOCAL}-task`] }]],
+	'planner task remove': [[{ args: ['planner', 'task', 'remove', `${LOCAL}-task`] }]],
 	'planner task reconciled': [[{ args: ['planner', 'task', 'close', '--task', `${LOCAL}-task`], stdin: '**Done when:** holds — shown\n' }, { args: ['planner', 'task', 'reconciled', '--task', `${LOCAL}-task`] }]],
 	'herdr space open': [[{ args: ['herdr', 'space', 'open', '.', 'A goal', '--task', 'feat/space', '--base', 'main', '--done-when', 'it is done'], session: { CLAUDECODE: '1' } }]],
 	'agents add': [[{ args: ['agents', 'add', 'github.com/other/new', '--name', 'new'] }]],
@@ -122,6 +129,7 @@ const READS: Record<string, { step: Step; shows: Shows; refused?: true }[]> = {
 	],
 	'memory show': [{ step: { args: ['memory', 'show', 'SIDE-personal-fact', '--depth', '2'] }, shows: 'own' }],
 	'memory search': [{ step: { args: ['memory', 'search', COMMON, '--limit', '50'] }, shows: 'both' }],
+	'memory recent': [{ step: { args: ['memory', 'recent', '--days', '30000', '--all'] }, shows: 'both' }],
 	'memory lint': [{ step: { args: ['memory', 'lint'] }, shows: 'nothing' }],
 	'rules list': [
 		{ step: { args: ['rules', 'list'] }, shows: 'both' },
@@ -175,13 +183,22 @@ const READS: Record<string, { step: Step; shows: Shows; refused?: true }[]> = {
 const NO_HOME: Record<string, string> = {
 	'setup init': 'writes kalfa.yaml',
 	'setup modules': 'the Module folders',
+	'setup modules new': 'writes a new folder',
+	'setup modules check': 'the Module folders',
+	'setup modules add': 'the machine settings, and a checkout of a repository',
+	'setup modules remove': 'the machine settings, and such a checkout',
 	'setup enable': 'the machine settings',
+	'setup event': 'the events of a harness: test/session-context.test.ts has those of the hooks',
+	'setup resources': 'the Modules that are on: test/contract.test.ts',
+	'setup check': 'what a harness asked, or a host',
 	'setup disable': 'the machine settings',
 	'setup uninstall': 'removes what install wrote in the user folder',
 	'setup link': 'links kalfa into the PATH',
 	'setup unlink': 'takes the links away',
 	'sync background': 'sends what waits: modules/sync/events.slow.test.ts',
 	'meter reset-wait': "the session's own state",
+	'memory undo': 'the write that a person names, in a home that the place reads: test/memory-recent.test.ts',
+	'planner task switch': 'the line of work of the session, in the cache',
 	'planner plan list': "the repository's Plans",
 	'planner plan show': "the repository's Plans",
 	'planner plan check': "the repository's Plans",
@@ -220,7 +237,7 @@ const everyCommand = (): string[] => entriesOf(commands).map(({ name }) => name)
 test('every command of kalfa is in a table of this file, so none is without a check of the boundary', () => {
 	const known = new Set([WRITES, WRITES_SOMETIMES, CROSSES, READS, CARRIES, NO_HOME].flatMap(Object.keys));
 	const all = everyCommand();
-	assert.deepEqual(all.filter((name) => !known.has(name)), [], 'a new command: put it in WRITES, WRITES_SOMETIMES, READS, CARRIES or NO_HOME; only the Operator adds a way across to CROSSES');
+	assert.deepEqual(all.filter((name) => !known.has(name)), [], 'a new command: put it in WRITES, WRITES_SOMETIMES, READS, CARRIES or NO_HOME; only the user adds a way across to CROSSES');
 	assert.deepEqual([...known].filter((name) => !all.includes(name)), [], 'a command that is gone');
 });
 

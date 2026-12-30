@@ -4,17 +4,16 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { sectionCommand, taskCommand } from '../../src/cli/commands/task.ts';
+import { sectionCommand, taskCommand } from '../planner/commands/task.ts';
 import type { CoreEvent } from '../../src/core/events.ts';
 import { loadProject } from '../../src/core/project.ts';
 import { readRecord } from '../../src/core/task-store.ts';
 import { coreModule } from '../../src/modules/core.ts';
-import { fakeAdapter, handlerContext, registry } from '../../test/fakes.ts';
+import { branchOf, fakeAdapter, handlerContext, ownModule, raise, registry } from '../../test/fakes.ts';
 import { captureIo, gitRepo, tempDir } from '../../test/helpers.ts';
-import { docsCommand } from './command.ts';
+import { docsCommands } from './command.ts';
 import { logDraft, slugOf } from './draft.ts';
 import { judge } from './gate.ts';
-import { docsModule } from './handlers.ts';
 import { docsSkipReason, isPrCreate, parsePrCreate } from './pr-command.ts';
 
 test('only `gh pr create` in command position is a PR creation', () => {
@@ -71,74 +70,74 @@ function repoOnBranch(kalfaYaml = 'schema: 1\nmodules: [docs]\n'): string {
 }
 
 const before = (cwd: string, command: string): CoreEvent => ({ name: 'command.before', harness: 'fake', cwd, command });
-const gate = (root: string, command: string, cwd = root) => docsModule.handlers['command.before'](before(cwd, command), { ...handlerContext(undefined), project: loadProject(cwd) });
+const gate = (root: string, command: string, cwd = root) => raise('docs', before(cwd, command), { ...handlerContext(undefined), project: loadProject(cwd) });
 
-test('the gate refuses a PR without a Log and says how to pass', () => {
+test('the gate refuses a PR without a Log and says how to pass', async () => {
 	const root = repoOnBranch();
-	const result = gate(root, 'gh pr create --fill');
+	const result = await gate(root, 'gh pr create --fill');
 	assert.match(result?.block ?? '', /Definition of Done is not met \(main\.\.\.HEAD\): no Log was added or changed \(a Log is a file under docs\/logs\/\*\*\/\*\.md\)/);
 	assert.match(result?.block ?? '', /kalfa docs draft/);
 	assert.match(result?.block ?? '', /Docs: none — <reason>/);
-	assert.equal(gate(root, 'gh pr view 3'), undefined);
+	assert.equal(await gate(root, 'gh pr view 3'), undefined);
 });
 
-test('the gate allows a branch with a Log, an edited one too, and judges commits, not the work tree', () => {
+test('the gate allows a branch with a Log, an edited one too, and judges commits, not the work tree', async () => {
 	const root = repoOnBranch();
 	write(root, 'docs/logs/new.md', 'new\n');
-	assert.ok(gate(root, 'gh pr create --fill')?.block, 'an uncommitted Log does not count');
+	assert.ok((await gate(root, 'gh pr create --fill'))?.block, 'an uncommitted Log does not count');
 	git(root, 'add', 'docs/logs/new.md');
 	git(root, 'commit', '-q', '-m', 'log');
-	assert.equal(gate(root, 'gh pr create --fill'), undefined);
+	assert.equal(await gate(root, 'gh pr create --fill'), undefined);
 
 	const edited = repoOnBranch();
 	write(edited, 'docs/logs/old.md', 'old, and a follow-up\n');
 	git(edited, 'commit', '-q', '-am', 'follow-up');
-	assert.equal(gate(edited, 'gh pr create --fill'), undefined);
+	assert.equal(await gate(edited, 'gh pr create --fill'), undefined);
 
 	const deleted = repoOnBranch();
 	git(deleted, 'rm', '-q', 'docs/logs/old.md');
 	git(deleted, 'commit', '-q', '-m', 'drop');
-	assert.ok(gate(deleted, 'gh pr create --fill')?.block);
+	assert.ok((await gate(deleted, 'gh pr create --fill'))?.block);
 });
 
-test('the gate reads the logs globs and the base from the settings, and --base from the command', () => {
+test('the gate reads the logs globs and the base from the settings, and --base from the command', async () => {
 	const root = repoOnBranch('schema: 1\nmodules: [docs]\nsettings:\n  docs:\n    logs: [changes/*.md]\n    base: trunk\n');
-	assert.match(gate(root, 'gh pr create --fill')?.block ?? '', /could not check this branch: git has no ref "trunk" or "origin\/trunk"/);
+	assert.match((await gate(root, 'gh pr create --fill'))?.block ?? '', /could not check this branch: git has no ref "trunk" or "origin\/trunk"/);
 	write(root, 'changes/x.md', 'x\n');
 	git(root, 'add', 'changes/x.md');
 	git(root, 'commit', '-q', '-m', 'log');
-	assert.equal(gate(root, 'gh pr create --base main --fill'), undefined);
+	assert.equal(await gate(root, 'gh pr create --base main --fill'), undefined);
 });
 
-test('a `Docs: none` line skips the gate, on the command line or in the body file', () => {
+test('a `Docs: none` line skips the gate, on the command line or in the body file', async () => {
 	const root = repoOnBranch();
-	assert.deepEqual(gate(root, 'gh pr create --title t --body "Docs: none — a CI fix"'), { notice: 'kalfa docs: Definition of Done skipped: a CI fix' });
+	assert.deepEqual(await gate(root, 'gh pr create --title t --body "Docs: none — a CI fix"'), { notice: 'kalfa docs: Definition of Done skipped: a CI fix' });
 	write(root, 'body.md', 'Summary.\n\nDocs: none — tests only\n');
-	assert.deepEqual(gate(root, 'gh pr create --body-file body.md'), { notice: 'kalfa docs: Definition of Done skipped: tests only' });
+	assert.deepEqual(await gate(root, 'gh pr create --body-file body.md'), { notice: 'kalfa docs: Definition of Done skipped: tests only' });
 });
 
-test('the gate judges the repository a `cd` names, and does nothing where the Module is off', () => {
+test('the gate judges the repository a `cd` names, and does nothing where the Module is off', async () => {
 	const root = repoOnBranch();
 	const other = gitRepo({ 'kalfa.yaml': 'schema: 1\nmodules: []\n' });
-	assert.equal(gate(root, 'gh pr create --fill', other), undefined, 'the Module is off here');
-	assert.ok(gate(root, `cd ${root} && gh pr create --fill`, other)?.block, 'the cd names a repository with the Module on');
-	assert.equal(gate(root, `cd ${other} && gh pr create --fill`, root), undefined);
+	assert.equal(await gate(root, 'gh pr create --fill', other), undefined, 'the Module is off here');
+	assert.ok((await gate(root, `cd ${root} && gh pr create --fill`, other))?.block, 'the cd names a repository with the Module on');
+	assert.equal(await gate(root, `cd ${other} && gh pr create --fill`, root), undefined);
 	const plain = gitRepo();
-	assert.equal(gate(plain, 'gh pr create --fill'), undefined, 'no kalfa.yaml');
+	assert.equal(await gate(plain, 'gh pr create --fill'), undefined, 'no kalfa.yaml');
 });
 
-test('--repo that is not the origin is not checked, and says so', () => {
+test('--repo that is not the origin is not checked, and says so', async () => {
 	const root = repoOnBranch();
 	git(root, 'remote', 'add', 'origin', 'git@github.com:owner/this.git');
-	assert.ok(gate(root, 'gh pr create --repo owner/this --fill')?.block);
-	assert.deepEqual(gate(root, 'gh pr create --repo owner/other --fill'), { notice: 'kalfa docs: not checked; --repo owner/other is not this repository\'s origin (owner/this).' });
+	assert.ok((await gate(root, 'gh pr create --repo owner/this --fill'))?.block);
+	assert.deepEqual(await gate(root, 'gh pr create --repo owner/other --fill'), { notice: 'kalfa docs: not checked; --repo owner/other is not this repository\'s origin (owner/this).' });
 });
 
 test('the draft puts the Task Record in page order: Sections, then Remember (from an old part name too) and Next', async () => {
 	const root = repoOnBranch();
 	const env = { HOME: tempDir() };
 	const adapters = new Map([['fake', fakeAdapter]]);
-	const reg = registry(coreModule, docsModule);
+	const reg = registry(coreModule, ownModule('docs'));
 	await taskCommand(adapters, reg).run(['start', '--done-when', 'it works', 'Build the docs Module'], captureIo(root, env));
 	await sectionCommand(adapters, reg).run(['close', 'The gate'], captureIo(root, env, '**Done:** The gate refuses a PR without a Log.\n\n**Found:** git diff base...head holds the PR.\n\n**Lesson candidates:** A test proves only the inputs it runs.\n\n**Next:** the draft.\n'));
 	await sectionCommand(adapters, reg).run(['close', 'The draft'], captureIo(root, env, '**Done:** The draft.\n\n**Decisions:** No overwrite.\n\n**Next:** open the PR.\n'));
@@ -184,7 +183,7 @@ test('kalfa docs draft writes into a folder, never over a page; kalfa docs check
 	const root = repoOnBranch();
 	const env = { HOME: tempDir() };
 	const adapters = new Map([['fake', fakeAdapter]]);
-	const command = docsCommand(() => '2026-10-27');
+	const command = branchOf(docsCommands(() => '2026-10-27'));
 	await taskCommand(adapters, registry(coreModule)).run(['start', '--done-when', 'it works', 'Build the docs Module'], captureIo(root, env));
 	await sectionCommand(adapters, registry(coreModule)).run(['close', 'The gate'], captureIo(root, env, '**Done:** a.\n'));
 
@@ -217,7 +216,7 @@ test('kalfa docs draft writes into a folder, never over a page; kalfa docs check
 
 test('at a Task close the agent is told the Log is due, and how to draft it', async () => {
 	const root = repoOnBranch();
-	const result = await docsModule.handlers['task.close']({ name: 'task.close', harness: 'fake', cwd: root, task: 'feat-x', record: '/r' }, { ...handlerContext(undefined), project: loadProject(root) });
+	const result = await raise('docs', { name: 'task.close', harness: 'fake', cwd: root, task: 'feat-x', record: '/r' }, { ...handlerContext(undefined), project: loadProject(root) });
 	assert.match(result?.context ?? '', /Task feat-x needs a Log before its PR, a file under docs\/logs\/\*\*\/\*\.md/);
 	assert.match(result?.context ?? '', /kalfa docs draft --task feat-x --out <dir>/);
 });

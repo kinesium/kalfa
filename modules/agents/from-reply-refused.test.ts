@@ -8,7 +8,7 @@ import { commitHome, projectLayerOfKey } from '../../src/core/memory/home.ts';
 import { afterOf, workAt } from '../../src/core/task-after.ts';
 import { archiveChange, readRecord } from '../../src/core/task-store.ts';
 import { AS_STOPPED, card, commitOf, DESIGNED, DONE, FIRST, KEY, NEXT, STOPPED } from '../../test/card-fixtures.ts';
-import { HERE, promptsOf } from '../../test/request-fixtures.ts';
+import { cli, HERE, promptsOf } from '../../test/request-fixtures.ts';
 import { git } from '../../test/space-fixtures.ts';
 import { putRecord } from '../../test/task-fixtures.ts';
 
@@ -21,7 +21,7 @@ test('with no reply nothing starts: not for a Task in work, nor for one that is 
 		work('feat-one', text === DONE);
 		assert.equal((await close('feat-one', text, ...end)).error, undefined);
 		calls.length = 0;
-		const says = "aa01: it has a Task already: feat-one, which has ended; it goes on only after the Operator's reply";
+		const says = "aa01: it has a Task already: feat-one, which has ended; it goes on only after the user's reply";
 		for (const args of [NEXT, FIRST, ['--name', 'two']]) assert.equal(await refused(args), says, args.join(' '));
 		commitHome(home, archiveChange(projectLayerOfKey(home, KEY), ['feat-one']), 'archive');
 		assert.equal(await refused(NEXT), says);
@@ -50,7 +50,7 @@ test('hole 3: one reply starts one Task, also when an agent ties the Note to an 
 	await set({ task: { id: 'feat-one' } });
 	assert.match((await start(three)).error ?? '', /^aa01: it is not marked as autonomous/);
 	await set({ mode: 'autonomous' });
-	assert.match((await start(three)).error ?? '', /^aa01: it has a Task already: feat-two, which the Operator's reply to Task feat-one has started$/, 'even with a new mark');
+	assert.match((await start(three)).error ?? '', /^aa01: it has a Task already: feat-two, which the user's reply to Task feat-one has started$/, 'even with a new mark');
 });
 
 test('hole 4: a card goes on after its Task was archived, and no new Task takes a name that an old one had', async () => {
@@ -77,6 +77,24 @@ test('hole 5: the close of an autonomous Task on a branch waits for all of its w
 	assert.notEqual(workAt(record('feat-one'))!.commit, commit);
 });
 
+test('a Task with several branches: the close looks at each checkout, and the next Task goes on from the first branch', async () => {
+	const { at, close, goOn, host, record, repo, root, start, work, base } = await card();
+	assert.equal((await start(FIRST)).error, undefined);
+	const commit = work('feat-one');
+	const more = join(repo.dir, 'more');
+	git(root, 'worktree', 'add', '-q', '-b', 'feat/more', more, 'origin/HEAD');
+	assert.equal((await cli(host, root, base, ['task', 'update', '--task', 'feat-one', '--add-branch', 'feat/more'])).error, undefined);
+	writeFileSync(join(more, 'new.txt'), 'not committed');
+	assert.match((await close('feat-one', STOPPED, ...AS_STOPPED)).error ?? '', /more has 1 file with changes that are not committed, .*: commit them on feat\/more or take them away, then close again$/);
+	git(more, 'add', 'new.txt');
+	git(more, 'commit', '-q', '-m', 'more');
+	assert.equal((await close('feat-one', STOPPED, ...AS_STOPPED)).error, undefined);
+	assert.equal(workAt(record('feat-one'))!.commit, commit);
+	await goOn();
+	assert.equal((await start(NEXT)).error, undefined);
+	assert.deepEqual([afterOf(record('feat-two'))!.branch, commitOf(at('feat-two'))], ['feat/one', commit]);
+});
+
 test('the work of a stopped Task that is not here: from origin where that has it, else the machine that has it is named', async () => {
 	const { at, goOn, record, refused, repo, root, run, start, base } = await card();
 	await run(FIRST, STOPPED, ...AS_STOPPED);
@@ -84,7 +102,7 @@ test('the work of a stopped Task that is not here: from origin where that has it
 	const lies = (commit: string, machine: string) => putRecord(root, { ...one, close: new Map([...one.close!, ['agents.at', `${commit} on ${machine}`]]) }, base);
 	await goOn();
 	lies('b'.repeat(40), 'desk');
-	assert.equal(await refused(NEXT), 'aa01: the work of its Task feat-one lies on branch feat/one on desk, and it is not here: push that branch there, or have the Operator reply on desk');
+	assert.equal(await refused(NEXT), 'aa01: the work of its Task feat-one lies on branch feat/one on desk, and it is not here: push that branch there, or have the user reply on desk');
 	assert.equal(existsSync(at('feat-two')), false);
 	lies('b'.repeat(40), HERE);
 	assert.match(await refused(NEXT), /its commit b{12} is on this machine no more, nor on origin: it can only be undone, or go on in guided work$/);

@@ -1,4 +1,4 @@
-// A card that the Operator makes guided while its Task works (ADR 0005): the
+// A card that the user makes guided while its Task works (ADR 0005): the
 // session and its workers hear it, new workers are guided, and the close is the
 // one of guided work. The record of the Task keeps its header until then.
 import assert from 'node:assert/strict';
@@ -7,15 +7,16 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import type { CoreEvent } from '../../src/core/events.ts';
 import { projectLayerOfKey } from '../../src/core/memory/home.ts';
-import { asInWork, modeInWork } from '../../src/core/mode-in-work.ts';
+import { modeInWork } from '../../src/core/mode-in-work.ts';
 import { compactFocus, renderRecord } from '../../src/core/task-record.ts';
 import { document, runNote } from '../../test/note-fixtures.ts';
 import { card, DONE, FIRST, KEY } from '../../test/card-fixtures.ts';
 import { agentEnv, cli, handlerContext, orchestrator, promptsOf, worker } from '../../test/request-fixtures.ts';
 import { putRecord } from '../../test/task-fixtures.ts';
+import { compactBefore } from '../planner/compaction.ts';
 import { sessionStartHandler } from './handlers.ts';
 
-const GUIDED = /The Operator made this work guided, so its Task is not autonomous any more\. From now on ask them in this session/;
+const GUIDED = /The user made this work guided, so its Task is not autonomous any more\. From now on ask them in this session/;
 const GUIDED_DONE = '**Done:** It is dark.\n**Decisions:** none\n**Done when:** holds — the test ran\n';
 
 /** The marked Note with its Task in work, and the change that makes the card guided, as booster sends it. */
@@ -42,7 +43,7 @@ test('the change says what to type into the session, and the session hears it at
 	assert.equal('tell' in (await change({ title: 'Darker' })), false, 'an edit of the text tells nothing');
 	const { tell } = await change({ mode: null });
 	assert.deepEqual(tell!.map(({ task }) => task), ['feat-one']);
-	assert.match(tell![0]!.text, /^kalfa worker: The Operator made this work guided/);
+	assert.match(tell![0]!.text, /^kalfa worker: The user made this work guided/);
 	assert.ok(!tell![0]!.text.includes('\n'));
 	assert.equal(record('feat-one').header.mode, 'autonomous', 'the header stays, so an older kalfa reads what it wrote');
 	const told = await hears(at('feat-one'));
@@ -51,7 +52,9 @@ test('the change says what to type into the session, and the session hears it at
 	const { err, code } = await cli(host, at('feat-one'), agentEnv(base, sessions.at(-1)!.id, 'worker'), ['section', 'close', 'One', '--task', 'feat-one'], '**Done:** x\n**Decisions:** none\n');
 	assert.equal(code, 0);
 	assert.match(err, GUIDED);
-	const focus = compactFocus(asInWork(record('feat-one'), KEY, base));
+	const context = handlerContext(at('feat-one'), agentEnv(base, sessions.at(-1)!.id, 'worker'));
+	const focus = compactBefore({ harness: 'fake', cwd: at('feat-one'), name: 'compact.before', trigger: 'auto' }, context)?.context;
+	assert.match(focus ?? '', /^This session works on kalfa Task feat-one /);
 	assert.notEqual(focus, compactFocus(record('feat-one')), 'nor does a compaction say that it is autonomous');
 });
 
@@ -60,7 +63,7 @@ test('its close is the one of guided work, and the Task is then written with no 
 	assert.equal((await start(FIRST)).error, undefined);
 	work('feat-one', true);
 	await change({ mode: null });
-	for (const [text, args, why] of [[DONE, [], /See|Undo/], [GUIDED_DONE, ['--end', 'design'], /this Task is guided/], ['**Done:** x\n', [], /ask the Operator whether it holds/]] as [string, string[], RegExp][]) {
+	for (const [text, args, why] of [[DONE, [], /See|Undo/], [GUIDED_DONE, ['--end', 'design'], /this Task is guided/], ['**Done:** x\n', [], /ask the user whether it holds/]] as [string, string[], RegExp][]) {
 		const { error } = await close('feat-one', text, ...args);
 		assert.match(error ?? '', GUIDED);
 		assert.match(error ?? '', why);

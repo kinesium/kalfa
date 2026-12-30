@@ -3,7 +3,7 @@
 // without a network too. What a person has to do comes before all else: a machine
 // that is offline as well is still blocked.
 import { statSync } from 'node:fs';
-import type { SyncBlockJson, SyncStateJson } from '../../src/cli/json.ts';
+import type { SyncBlockJson, SyncStateJson } from './json.ts';
 import { KalfaError } from '../../src/core/errors.ts';
 import { tryFileLock } from '../../src/core/memory/home-lock.ts';
 import { twoHomes } from '../../src/core/memory/homes.ts';

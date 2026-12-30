@@ -3,7 +3,8 @@
 import { join } from 'node:path';
 import { z } from 'zod';
 import { machineConfigDir } from './machine-paths.ts';
-import { moduleList, moduleName, moduleNames } from './project.ts';
+import { currentNames } from './module-names.ts';
+import { moduleName, moduleNames } from './project.ts';
 import { syncListProblems } from './sync-list.ts';
 import { readVersioned, type VersionedFormat } from './versioned-file.ts';
 
@@ -28,8 +29,22 @@ export const MACHINE_NAME_FORM = "a machine's name has lower-case letters, digit
 /** A machine's name where a file holds one. */
 export const machineField = z.string().regex(MACHINE_NAME, MACHINE_NAME_FORM);
 
+/** A folder of Modules in a git repository, at the commit that the user added. */
+const gitModuleDir = z.strictObject({
+	git: z.string().min(1),
+	commit: z.string().regex(/^[0-9a-f]{40}$/, 'pin a full 40-character commit'),
+	/** The folder in the repository; its root when left out. */
+	path: z.string().min(1).refine((path) => !path.startsWith('/') && !path.split('/').includes('..'), 'the folder stays inside the repository').optional(),
+});
+
+export type GitModuleDir = z.infer<typeof gitModuleDir>;
+
+const moduleDir = z.union([gitModuleDir, z.string().refine((dir) => dir.startsWith('/') || dir.startsWith('~/'), 'a Module folder is an absolute path or starts with ~/')]);
+
+export type ModuleDir = z.infer<typeof moduleDir>;
+
 const settingsSchema = z.strictObject({
-	schema: z.literal(1),
+	schema: z.literal(2),
 	/** This machine's name, which its records carry (machine-name.ts); left out, it is the first label of the hostname. */
 	machine: machineField.optional(),
 	/**
@@ -43,13 +58,12 @@ const settingsSchema = z.strictObject({
 		})
 		.optional(),
 	/**
-	 * The Operator's own Modules: they run in every session on this machine,
-	 * in every repository and outside one. A repository's `kalfa.yaml` adds
-	 * its Modules on top; personal ones (the meter) belong here, not there.
+	 * The Modules that are on, in every session on this machine, in every
+	 * repository and outside one. A repository's `kalfa.yaml` adds its Modules on
+	 * top; personal ones (the meter) belong here, not there. Left out, nobody chose
+	 * yet, and the ones that kalfa recommends are on (listed-modules.ts).
 	 */
-	modules: moduleList,
-	/** The default Modules (listed-modules.ts) that the Operator turned off here. `modules` wins over a name in both. */
-	'modules-off': moduleNames.optional(),
+	modules: moduleNames.optional(),
 	/** The Standing memory budgets; each value left out takes its default. */
 	memory: memorySettings.optional(),
 	/** The Recap at session start (Core). */
@@ -60,28 +74,41 @@ const settingsSchema = z.strictObject({
 		})
 		.optional(),
 	/**
-	 * Per Module, the Operator's own settings on this machine. Each Module
+	 * Per Module, the user's own settings on this machine. Each Module
 	 * checks its part; a key in `kalfa.yaml` overrides the same key here.
 	 */
 	settings: z.record(moduleName, z.unknown()).optional(),
 	/**
-	 * More Module folders, after the package's own: a Module that is not
-	 * generic lives in its own repository. A Module name in two folders is refused.
+	 * Where more Modules are, after the package's own: folders that hold some or
+	 * are one, on this machine or in a git repository at a commit. The user adds
+	 * them (`kalfa setup modules add`), since their code runs with the user's
+	 * rights. A Module name in two of them is refused.
 	 */
-	'module-dirs': z
-		.array(z.string().refine((dir) => dir.startsWith('/') || dir.startsWith('~/'), 'a Module folder is an absolute path or starts with ~/'))
-		.optional(),
+	'module-dirs': z.array(moduleDir).optional(),
 });
 
 export type Settings = z.infer<typeof settingsSchema>;
 
-export const settingsFormat: VersionedFormat<Settings> = {
-	name: 'machine settings',
-	current: 1,
-	schema: settingsSchema,
-};
+/** The Modules that were on without a name in a list before ADR 0008: the first two always, the others where `modules-off` did not name them. */
+const ONCE_ALWAYS_ON = ['planner', 'rules'];
+const ONCE_BY_DEFAULT = ['agents', 'memory', 'sync'];
 
-export const DEFAULT_SETTINGS: Settings = { schema: 1, modules: [] };
+/** What settings from before ADR 0008 mean: one list with every Module that they left on. */
+function fromFirst({ 'modules-off': off = [], modules = [], ...rest }: Record<string, unknown>): Record<string, unknown> {
+	// Lists that are none are refused as they are.
+	if (!Array.isArray(modules) || !Array.isArray(off)) return { ...rest, modules, 'modules-off': off };
+	const listed = currentNames(modules);
+	const turnedOff = currentNames(off);
+	// A sync that was set up was on by its name alone: without it, a person had taken it out.
+	const isSyncSetUp = (rest.settings as Record<string, unknown> | undefined)?.sync !== undefined;
+	const byDefault = ONCE_BY_DEFAULT.filter((name) => !turnedOff.includes(name) && !(name === 'sync' && isSyncSetUp));
+	return { ...rest, modules: [...new Set([...listed, ...ONCE_ALWAYS_ON, ...byDefault])] };
+}
+
+export const settingsFormat: VersionedFormat<Settings> = { name: 'machine settings', current: 2, schema: settingsSchema, older: { 1: fromFirst } };
+
+/** The settings of a machine where nobody wrote any. */
+export const DEFAULT_SETTINGS: Settings = { schema: 2 };
 
 export function settingsPath(env: NodeJS.ProcessEnv = process.env): string {
 	return join(machineConfigDir(env), 'config.yaml');

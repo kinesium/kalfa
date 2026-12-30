@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import { openThread, writeThread } from '../modules/agents/threads.ts';
 import { claudeAdapter } from '../src/adapters/claude/adapter.ts';
 import { hookCommand } from '../src/cli/commands/hook.ts';
-import { startTask } from '../src/cli/commands/task.ts';
+import { startTask } from '../modules/planner/commands/task.ts';
 import { registryPath, ROLES, type Role } from '../src/core/agents.ts';
 import { contextSizes } from '../src/core/context-size.ts';
 import { writeLine } from '../src/core/line-of-work.ts';
@@ -20,9 +20,9 @@ import { loadProject } from '../src/core/project.ts';
 import { commitPack, type PackRule } from '../src/core/rules/pack.ts';
 import type { WorkPart } from '../src/core/task-record.ts';
 import { readRecord } from '../src/core/task-store.ts';
-import { modules } from '../src/modules/index.ts';
 import { captureIo, gitRepo, tempDir } from './helpers.ts';
 import { putRecord, setWritten } from './task-fixtures.ts';
+import { kalfaModules } from './fakes.ts';
 
 const CAP = claudeAdapter.contextCap!;
 const KEY = 'github.com/o/app';
@@ -84,7 +84,7 @@ function sessionOf({ env, repo }: Machine, role: Who) {
 	if (role !== 'none') writeLine(own, { host: 'booster', id: role }, { task: role === 'orchestrator' ? HELD : OWN, repo });
 	const hook = async (name: string, payload: object) => {
 		const io = captureIo(repo, own, JSON.stringify({ session_id: `s-${role}`, cwd: repo, ...payload }));
-		assert.equal(await hookCommand(new Map([['claude', claudeAdapter]]), modules).run(['claude', name], io), 0, io.stderr.join('\n'));
+		assert.equal(await hookCommand(new Map([['claude', claudeAdapter]]), kalfaModules).run(['claude', name], io), 0, io.stderr.join('\n'));
 		const out = JSON.parse(io.stdout.join('')) as { systemMessage?: string; hookSpecificOutput: { additionalContext: string } };
 		return { context: out.hookSpecificOutput.additionalContext, notice: out.systemMessage ?? '' };
 	};
@@ -95,7 +95,7 @@ function sessionOf({ env, repo }: Machine, role: Who) {
 }
 
 const ROLE_LINE: Record<Who, RegExp> = {
-	main: /This is Agent app's main session.*\nThis session is the Operator's first interface/,
+	main: /This is Agent app's main session.*\nThis session is the user's first interface/,
 	worker: /^This session: Agent app .*, worker session\.$/m,
 	request: /This is a request session of Agent app:.* The request skill says how\.$/m,
 	orchestrator: /This is an orchestrator session of Agent app:.* The orchestrator skill says how\.$/m,
@@ -115,26 +115,26 @@ test('the session start of every role stays under the cap in the worst case, kee
 			if (role !== 'conversation') assert.match(context, /^Auto mode \(kalfa meter\)|^This session/m, where);
 			const last = context.split('\n\n').at(-1)!;
 			assert.match(last, role === 'conversation' ? /^Cut here to stay under the harness's cap of 10000 characters: .*2 Root Hubs/ : /^Cut here to stay under the harness's cap of 10000 characters: the open Plans \(kalfa planner plan list\); .*2 Root Hubs \(kalfa memory show root --layer personal, kalfa memory show root --layer project\)/, where);
-			assert.ok(notice.includes(last), `${where}: the Operator reads what was cut`);
+			assert.ok(notice.includes(last), `${where}: the user reads what was cut`);
 			assert.match(context, /\n- Rule 0 holds here/, where);
 		}
 		assert.ok(contextSizes(machine.env, machine.repo).claude!.chars <= CAP);
 	}
 });
 
-test("a session's own Task stays in the start in short, and a Handoff too long for the cap keeps the start of each text and says where to read it whole", async () => {
+test("a session's own Task stays in the start in short, and a brief too long for the cap keeps the start of each text and says where to read it whole", async () => {
 	const machine = fullMachine();
 	const worker = sessionOf(machine, 'worker');
 	const startup = await worker.start('startup');
-	assert.match(startup.context, /kalfa planner task show --handoff --task <id> has it whole\):\n- feat-own: goal feat-own .{500,}… \(5 Section\(s\)\)\n {2}Done when: finish feat-own .{500,}…\n {2}Next: next feat-own .{500,}…\n/);
+	assert.match(startup.context, /kalfa planner task show --brief --task <id> has it whole\):\n- feat-own: goal feat-own .{500,}… \(5 Section\(s\)\)\n {2}Done when: finish feat-own .{500,}…\n {2}Next: next feat-own .{500,}…\n/);
 
 	// What a Reset types: /clear, then the continue word.
 	await worker.start('clear');
 	for (const { context } of [await worker.say('continue'), await worker.start('compact')]) {
 		assert.ok(context.length <= CAP, `${context.length} characters`);
-		assert.match(context, /This Handoff is too long for this place, so a text that ends in … is cut\. Read it whole before you go on: kalfa planner task show --handoff --task feat-own\nTask feat-own: goal feat-own /);
+		assert.match(context, /This brief is too long for this place, so a text that ends in … is cut\. Read it whole before you go on: kalfa planner task show --brief --task feat-own\nTask feat-own: goal feat-own /);
 		assert.match(context, /\nDone when: finish feat-own [^]*\nNext: next feat-own /);
-		assert.match(context, /the Handoff of Task feat-own \(kalfa planner task show --handoff --task feat-own\)/);
+		assert.match(context, /the brief of Task feat-own \(kalfa planner task show --brief --task feat-own\)/);
 	}
 
 	const orchestrator = sessionOf(machine, 'orchestrator');
@@ -151,6 +151,6 @@ test('the Recap after days away stays under the cap too', async () => {
 	for (const id of [...TASKS, OWN, HELD]) setWritten(machine.repo, id, machine.env, old);
 	const { context } = await sessionOf(machine, 'none').start('startup');
 	assert.ok(context.length <= CAP, `${context.length} characters`);
-	assert.match(context, /^The Operator comes back to this repository after 10 days/);
+	assert.match(context, /^The user comes back to this repository after 10 days/);
 	assert.match(context, /the Recap \(kalfa planner recap\)/);
 });

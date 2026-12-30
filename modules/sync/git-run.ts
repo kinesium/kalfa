@@ -1,6 +1,6 @@
 // How the sync runs git: with no hook, no prompt, no signing, no background
 // work and kalfa's own identity, whatever started kalfa and whatever the
-// Operator's settings say. It writes to a checkout only where a command is
+// user's settings say. It writes to a checkout only where a command is
 // meant to.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';

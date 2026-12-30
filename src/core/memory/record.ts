@@ -26,7 +26,7 @@ export const RULE_IS_NOT_MEMORY = 'a rule is not a Memory record (ADR 0003): wri
 
 /**
  * Only `active` records load. `proposed` is only read: the records that waited
- * for the Operator's review of a sort, until the migration decides them;
+ * for the user's review of a sort, until the migration decides them;
  * `superseded` ones name their successor; `closed` ones are done or no longer
  * apply (an open item that was finished), and search still finds them.
  */

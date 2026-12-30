@@ -13,8 +13,8 @@
 //
 // A hop is one request in a chain: a request made by a session that holds a
 // taken thread is one hop further than that thread. The request after
-// MAX_HOPS waits for the Operator, who releases or drops it; questions and
-// answers inside a thread are no hops (Operator, 2026-12-10).
+// MAX_HOPS waits for the user, who releases or drops it; questions and
+// answers inside a thread are no hops (the user, 2026-12-10).
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { stringify } from 'yaml';
@@ -37,10 +37,10 @@ export const isLive = (thread: Thread): boolean => LIVE.includes(thread.status);
 export const VERBS = ['request', 'take', 'ask', 'reply', 'note', 'answer', 'done', 'drop', 'release'] as const;
 export type Verb = (typeof VERBS)[number];
 
-/** How many requests of one chain go on by themselves; the next one waits for the Operator. */
+/** How many requests of one chain go on by themselves; the next one waits for the user. */
 export const MAX_HOPS = 3;
 
-/** Who acts on a thread: its asking Agent, its receiving Agent, or the Operator. */
+/** Who acts on a thread: its asking Agent, its receiving Agent, or the user. */
 export type Side = 'asker' | 'receiver' | 'operator';
 
 const oneLine = z
@@ -78,7 +78,7 @@ const fileSchema = z.strictObject({
 	taker: sessionRef.optional(),
 	/** The request sessions kalfa started for the thread (nudge.ts), the last one of each side. */
 	sessions: z.strictObject({ asker: sessionRef.optional(), receiver: sessionRef.optional() }).optional(),
-	/** Set while it waits for the Operator; no side acts on it but by a drop. */
+	/** Set while it waits for the user; no side acts on it but by a drop. */
 	waits: z.literal('operator').optional(),
 	created: time,
 	/** When the receiver was last nudged to take it. */
@@ -100,7 +100,7 @@ export interface Thread extends Omit<ThreadFile, 'schema'> {
 export const isFromConversation = ({ from }: Pick<Thread, 'from'>): boolean => from.agent === CONVERSATION;
 
 /** The asker as the subject of a sentence. */
-export const askerWords = (thread: Pick<Thread, 'from'>): string => (isFromConversation(thread) ? 'a conversation of the Operator' : `Agent ${thread.from.agent}`);
+export const askerWords = (thread: Pick<Thread, 'from'>): string => (isFromConversation(thread) ? 'a conversation of the user' : `Agent ${thread.from.agent}`);
 
 export const requestsDir = (home: string): string => join(home, 'requests');
 export const threadPath = (home: string, id: string): string => join(requestsDir(home), `${id}.yaml`);
@@ -189,7 +189,7 @@ export interface NewThread {
 	parent?: Thread;
 }
 
-/** A new open thread, one hop past its parent; past MAX_HOPS it waits for the Operator. */
+/** A new open thread, one hop past its parent; past MAX_HOPS it waits for the user. */
 export function openThread({ id, home, summary, from, to, text, at, parent }: NewThread): Thread {
 	if (from.agent === to) throw new KalfaError(`Agent ${to} cannot ask itself; work of its own is a Task`);
 	const hops = parent ? parent.hops + 1 : 1;
@@ -233,7 +233,7 @@ const RULES: Record<Exclude<Verb, 'request'>, Rule> = {
 /** `taken, question or answered`. */
 const eitherOf = (words: readonly string[]): string => words.join(', ').replace(/, ([^,]*)$/, ' or $1');
 
-const SIDE_NAMES: Record<Side, string> = { asker: 'the asking Agent', receiver: 'the receiving Agent', operator: 'the Operator' };
+const SIDE_NAMES: Record<Side, string> = { asker: 'the asking Agent', receiver: 'the receiving Agent', operator: 'the user' };
 
 export interface Act {
 	side: Side;
@@ -250,8 +250,8 @@ export function applyVerb(thread: Thread, verb: Exclude<Verb, 'request'>, act: A
 	const rule = RULES[verb];
 	if (!rule.by.includes(act.side)) throw new KalfaError(`only ${rule.by.map((s) => SIDE_NAMES[s]).join(' or ')} may ${verb} '${thread.id}'`);
 	if (!rule.from.includes(thread.status)) throw new KalfaError(`'${thread.id}' is ${thread.status}; ${verb} needs it ${eitherOf(rule.from)}`);
-	if (verb === 'release' && !thread.waits) throw new KalfaError(`'${thread.id}' does not wait for the Operator`);
-	if (thread.waits && verb !== 'release' && verb !== 'drop') throw new KalfaError(`'${thread.id}' waits for the Operator (hop ${thread.hops} of a chain); only the Operator releases it, or a side drops it`);
+	if (verb === 'release' && !thread.waits) throw new KalfaError(`'${thread.id}' does not wait for the user`);
+	if (thread.waits && verb !== 'release' && verb !== 'drop') throw new KalfaError(`'${thread.id}' waits for the user (hop ${thread.hops} of a chain); only the user releases it, or a side drops it`);
 	const text = act.text?.trim() || undefined;
 	if (rule.text === 'needed' && !text) throw new KalfaError(`give ${rule.what} on stdin`);
 	if (rule.text === 'none' && text) throw new KalfaError(`${verb} takes no text`);

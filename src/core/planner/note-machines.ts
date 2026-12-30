@@ -6,7 +6,7 @@
 // kalfa knows both names of this machine alone. A machine that shares the home
 // has only its kalfa name here, so a card with exactly that name is taken to be
 // of it: without the setting, kalfa takes the name from the host as well. Any
-// other name only the Operator can tell.
+// other name only the user can tell.
 import { KalfaError } from '../errors.ts';
 import { thisMachine } from '../machine-name.ts';
 import { knownMachineNames } from '../memory/home-raise.ts';
@@ -18,7 +18,7 @@ export class MachineNames {
 	readonly board: BoardState;
 	private readonly here?: string;
 	private readonly known: ReadonlySet<string>;
-	/** What the Operator said: booster's name, then kalfa's. */
+	/** What the user said: booster's name, then kalfa's. */
 	private readonly told: ReadonlyMap<string, string>;
 
 	constructor(env: NodeJS.ProcessEnv, homes: readonly string[], told: ReadonlyMap<string, string> = new Map(), host?: string) {
@@ -33,7 +33,7 @@ export class MachineNames {
 		return [...new Set(machines)].filter((name) => name !== this.here);
 	}
 
-	/** Refuses a name that the Operator gave for a machine when kalfa knows none with it: a typing error would be work that never starts. */
+	/** Refuses a name that the user gave for a machine when kalfa knows none with it: a typing error would be work that never starts. */
 	check(given: Iterable<string>): void {
 		for (const name of given) if (name !== this.here && !this.known.has(name)) throw new KalfaError(`kalfa knows no machine ${name}: it knows ${[this.here, ...this.known].filter(Boolean).join(', ') || 'none'}`);
 	}

@@ -11,23 +11,23 @@
 // that has the record and looks for its session, as booster's view does.
 import { existsSync } from 'node:fs';
 import { type TaskRole, taskRoleOf } from './agents.ts';
-import { currentBranch } from './git.ts';
-import { type HostSession, hostSessionOf, isElsewhere, sameSession, sessionOfTag, sessionWords } from './host-session.ts';
+import { currentBranch, defaultBranch } from './git.ts';
+import { type HostSession, hostSessionOf, isElsewhere, sameSession, sessionOfTag, sessionWords, workSessionOf } from './host-session.ts';
 import { type LineOfWork, markLine, readLine, recentLines } from './line-of-work.ts';
 import { lineChangedAt } from './memory/home.ts';
 import { twoHomes } from './memory/homes.ts';
 import { mainCheckout } from './private-dir.ts';
 import { samePath } from './same-path.ts';
 import { isConversation } from './session-env.ts';
-import { type TaskRecord, taskIdOf } from './task-record.ts';
-import { changeRecord, readRecord, taskStore } from './task-store.ts';
+import { taskBranches, type TaskRecord, taskIdOf } from './task-record.ts';
+import { changeRecord, lastWrite, readRecord, scanRecords, taskStore } from './task-store.ts';
 
 export const isOrchestrator = (env: NodeJS.ProcessEnv): boolean => taskRoleOf(env) === 'orchestrator';
 
 /** The role of the session that a Task with a name and no branch belongs to; none for a Task that has a branch, or that no other session started. */
 export function namedRole({ header }: TaskRecord): TaskRole | undefined {
 	if (header.parts) return 'orchestrator';
-	return !header.branch && (header.starter || header.thread) ? 'worker' : undefined;
+	return !taskBranches(header).length && (header.starter || header.thread) ? 'worker' : undefined;
 }
 
 /** The record that a line of work names; one that is gone or cannot be read counts as none. */
@@ -40,7 +40,7 @@ export function lineRecord({ repo, task }: Pick<LineOfWork, 'repo' | 'task'>, en
 }
 
 const lineOf = (env: NodeJS.ProcessEnv): LineOfWork | undefined => {
-	const session = hostSessionOf(env);
+	const session = workSessionOf(env);
 	return session && readLine(env, session);
 };
 
@@ -68,12 +68,42 @@ const mayHaveBranch = (root: string, env: NodeJS.ProcessEnv): boolean => {
 	return role === undefined || (role === 'worker' && (!!lineOf(env) || !samePath(root, mainCheckout(root))));
 };
 
-/** The id of the Task this session works on in the repository at `root`, whether its record exists or not; none on a detached HEAD, or where the session's Task has a name and is not here. */
+/** The open Task whose code is on `branch`: the one with the branch's own name, else the one last written. */
+export function openTaskOn(root: string, branch: string, env: NodeJS.ProcessEnv): TaskRecord | undefined {
+	const isOn = ({ header }: TaskRecord) => header.status === 'open' && taskBranches(header).includes(branch);
+	const named = readRecord(root, taskIdOf(branch), env);
+	if (named && isOn(named)) return named;
+	return scanRecords(root, env).records.filter(isOn).sort((a, b) => lastWrite(b).getTime() - lastWrite(a).getTime())[0];
+}
+
+/** Whether the checkout of the line is still on the branch on which the session took the Task on by its name. */
+const isTaken = ({ repo, takenOn }: Pick<LineOfWork, 'repo' | 'takenOn'>): boolean => takenOn !== undefined && takenOn === (currentBranch(repo) ?? null);
+
+/** The line of work of a session with no role, while its Task is open and its folder there. */
+function openLine(env: NodeJS.ProcessEnv): LineOfWork | undefined {
+	const line = isConversation(env) || taskRoleOf(env) ? undefined : lineOf(env);
+	return line && existsSync(line.repo) && lineRecord(line, env)?.header.status === 'open' ? line : undefined;
+}
+
+/**
+ * The id of the Task this session works on in the repository at `root`: its
+ * named Task, else the one it started or switched to on the branch that is
+ * checked out, else the open one of that branch, else the one it wrote to last,
+ * else the name of the branch, whether a record has it or not. None on the
+ * default branch, where a Task has no name of a branch, on a detached HEAD or
+ * outside git, or where the session's Task has a name and is not here.
+ */
 export function ownTaskId(root: string, env: NodeJS.ProcessEnv): string | undefined {
 	const own = namedTask(env);
 	if (own) return own.repo === mainCheckout(root) ? own.record.id : undefined;
+	const line = openLine(env);
+	if (line && samePath(line.repo, root) && isTaken(line)) return line.task;
 	const branch = mayHaveBranch(root, env) ? currentBranch(root) : undefined;
-	return branch ? taskIdOf(branch) : undefined;
+	const written = line && samePath(mainCheckout(line.repo), mainCheckout(root)) ? line.task : undefined;
+	const open = (branch && openTaskOn(root, branch, env)?.id) ?? written;
+	if (open || !branch) return open;
+	const id = taskIdOf(branch);
+	return branch !== defaultBranch(root) || readRecord(root, id, env) ? id : undefined;
 }
 
 /** The open Task this session works on in the repository at `root`. */
@@ -89,9 +119,10 @@ export function heldElsewhere({ header }: TaskRecord, env: NodeJS.ProcessEnv): (
 	return isElsewhere(session, env) && twoHomes(env) ? session : undefined;
 }
 
-/** Whether a line of work is of the Task in the repository at `main`: for one with a branch, only a line in a checkout on it, since any session can write to the Task from another one. */
-export function isLineOf({ id, header: { branch } }: TaskRecord, main: string, { task, repo }: Pick<LineOfWork, 'task' | 'repo'>): boolean {
-	return task === id && existsSync(repo) && samePath(mainCheckout(repo), main) && (!branch || currentBranch(repo) === branch);
+/** Whether a line of work is of the Task in the repository at `main`: for one with a branch, only a line in a checkout on it, or of a session that took it on by its name, since any session can write to the Task from another one. */
+export function isLineOf({ id, header }: TaskRecord, main: string, line: Pick<LineOfWork, 'task' | 'repo' | 'takenOn'>): boolean {
+	if (line.task !== id || !existsSync(line.repo) || !samePath(mainCheckout(line.repo), main)) return false;
+	return !taskBranches(header).length || taskBranches(header).includes(currentBranch(line.repo) ?? '') || isTaken(line);
 }
 
 /** A Task that went on on another machine. */
@@ -132,8 +163,17 @@ function mayBecomeOwn(record: TaskRecord | undefined, env: NodeJS.ProcessEnv): b
 	return role !== 'worker' || !isNamed || sameSession(record.header.session, hostSessionOf(env));
 }
 
-/** Moves this session's line of work to the Task it wrote to. That of a session with a named Task stays on this one, and a session that lost the line gets it back from its Task; the record names the session then. A Task that the Operator took to another machine stays there, also when the session it had here still writes to it. */
-export function markWork(env: NodeJS.ProcessEnv, root: string, task: string): void {
+/** Makes a Task that this session starts, switches to or opens again its own, for as long as its checkout stays on the branch. */
+export const takeOn = (env: NodeJS.ProcessEnv, root: string, task: string): void => markWork(env, root, task, currentBranch(root) ?? null);
+
+/** Marks a word on a Task in passing: a session that took another one on by its name keeps that. */
+export function markWord(env: NodeJS.ProcessEnv, root: string, task: string): void {
+	const line = openLine(env);
+	if (!line || line.task === task || !isTaken(line)) markWork(env, root, task);
+}
+
+/** Moves this session's line of work to the Task it wrote to. That of a session with a named Task stays on this one, and a session that lost the line gets it back from its Task; the record names the session then. A Task that the user took to another machine stays there, also when the session it had here still writes to it. */
+export function markWork(env: NodeJS.ProcessEnv, root: string, task: string, takenOn?: string | null): void {
 	const own = namedTask(env);
 	const record = readRecord(root, task, env);
 	const isOwn = own ? own.record.id === task && own.repo === mainCheckout(root) : mayBecomeOwn(record, env);
@@ -141,5 +181,7 @@ export function markWork(env: NodeJS.ProcessEnv, root: string, task: string): vo
 	const role = taskRoleOf(env);
 	const session = hostSessionOf(env);
 	if (record && role && namedRole(record) === role && session && !heldElsewhere(record, env)) nameSession(root, task, session, env);
-	markLine(env, { task, repo: root });
+	const line = lineOf(env);
+	const kept = line && line.task === task && samePath(line.repo, root) ? line.takenOn : undefined;
+	markLine(env, { task, repo: root, takenOn: takenOn === undefined ? kept : takenOn });
 }

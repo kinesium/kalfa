@@ -1,7 +1,7 @@
 // Short-term memory at session start (ADR 0003): the closed Task Records that
 // missed their Cleanup, and the open Tasks whose records have had no write for
 // a number of Active days. Both are only reported: the next Task close takes
-// in a missed Cleanup, and the Operator decides about an idle Task.
+// in a missed Cleanup, and the user decides about an idle Task.
 import { localDay } from '../../src/core/active-days.ts';
 import type { TaskRecord } from '../../src/core/task-record.ts';
 import { lastWrite } from '../../src/core/task-store.ts';
@@ -47,13 +47,13 @@ export function idleTasks(records: readonly TaskRecord[], facts: IdleFacts): Idl
 		.sort((a, b) => b.days - a.days || a.id.localeCompare(b.id));
 }
 
-/** The local day of the record's last write: a Section close or the Task close writes it; a Checkpoint does not, since an idle compaction writes one with no work. */
+/** The local day of the record's last write: a Section close or the Task close writes it; a handoff does not, since an idle compaction writes one with no work. */
 export const lastWriteDay = (record: TaskRecord): string => localDay(lastWrite(record));
 
 const someOf = (items: readonly string[]) =>
 	items.length > IDS_SHOWN ? `${items.slice(0, IDS_SHOWN).join(', ')} and ${items.length - IDS_SHOWN} more` : items.join(', ');
 
-/** The session start lines for the agent, and the summary the Operator sees. */
+/** The session start lines for the agent, and the summary the user sees. */
 export function shortTermReport(missed: readonly TaskRecord[], idle: readonly IdleTask[], idleDays: number): { context?: string; summary?: string } {
 	const lines = [
 		...(missed.length
@@ -61,7 +61,7 @@ export function shortTermReport(missed: readonly TaskRecord[], idle: readonly Id
 			: []),
 		...(idle.length
 			? [
-					`Open Tasks with no write to their record for ${idleDays} or more Active days: ${someOf(idle.map((t) => `${t.id} (last write ${t.since}, ${plural(t.days, 'Active day')} since)`))}. Tell the Operator; the Operator decides whether to close each one or go on with it.`,
+					`Open Tasks with no write to their record for ${idleDays} or more Active days: ${someOf(idle.map((t) => `${t.id} (last write ${t.since}, ${plural(t.days, 'Active day')} since)`))}. Tell the user; the user decides whether to close each one or go on with it.`,
 				]
 			: []),
 	];

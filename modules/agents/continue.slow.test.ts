@@ -66,7 +66,7 @@ test('a Task with a commit and edits goes to the other machine in one step, and 
 	assert.deepEqual([read(dir, 'made.txt'), read(dir, 'a.txt')], ['made there\n', 'one\ntwo, edited\nthree\n']);
 	assert.deepEqual(statusOf(dir).map((line) => line.slice(3)), ['a.txt', 'staged.txt']);
 	assert.deepEqual(two.calls.map((call) => call.slice(0, 4)), [['start', dir, 'work', 'worker']]);
-	assert.equal(promptsOf(two.calls)[0], `kalfa worker: this session of Agent work goes on with Task feat-x, which one had until now, in this checkout on branch feat/x. The Operator asked for that. Read the Task: kalfa planner task show --handoff --task feat-x. The kind of this work is small. Its code came into this checkout from one: 1 commit that origin does not have and edits. Go on from its Next. Do it under this repository's rules; record each logical Section with kalfa planner section close, and close the Task with kalfa planner task close when its Done when holds or cannot hold. The close reports to session two-main.`);
+	assert.equal(promptsOf(two.calls)[0], `kalfa worker: this session of Agent work goes on with Task feat-x, which one had until now, in this checkout on branch feat/x. The user asked for that. Read the Task: kalfa planner task show --brief --task feat-x. The kind of this work is small. Its code came into this checkout from one: 1 commit that origin does not have and edits. Go on from its Next. Do it under this repository's rules; record each logical Section with kalfa planner section close, and close the Task with kalfa planner task close when its Done when holds or cannot hold. The close reports to session two-main.`);
 	assert.deepEqual(there.sends, [dir]);
 	assert.deepEqual(two.record('feat-x').header.starter, named('two-main', 'two'));
 	assert.deepEqual({ ...readLine(two.env, sessionHere('booster', 'new0', two.env)), at: 0 }, { task: 'feat-x', repo: dir, at: 0 });
@@ -94,7 +94,7 @@ test('a Task with a commit and edits goes to the other machine in one step, and 
 	assert.match(home.json.code!.kept!, /^refs\/kalfa\//);
 	assert.deepEqual([read(tree, 'more.txt'), read(tree, 'a.txt'), read(tree, 'mine.txt')], ['made on two\n', 'one\ntwo, edited twice\nthree\n', 'not known\n']);
 	assert.deepEqual(one.calls.map((call) => call.slice(0, 2)), [['prompt', 'one-worker']]);
-	assert.match(promptsOf(one.calls)[0]!, /^kalfa worker: Task feat-x is back in this session, in this checkout on branch feat\/x: two had it since you last worked on it, and the Operator has it go on here now\. What you know of it is old, and files that you read can be others now\. Read the Task: .* Its code came into this checkout from two: 2 commits that origin does not have and edits\. What this checkout had before is kept under refs\/kalfa\/\S+\. Go on from its Next\. .*The close reports to session one-main\.$/);
+	assert.match(promptsOf(one.calls)[0]!, /^kalfa worker: Task feat-x is back in this session, in this checkout on branch feat\/x: two had it since you last worked on it, and the user has it go on here now\. What you know of it is old, and files that you read can be others now\. Read the Task: .* Its code came into this checkout from two: 2 commits that origin does not have and edits\. What this checkout had before is kept under refs\/kalfa\/\S+\. Go on from its Next\. .*The close reports to session one-main\.$/);
 	assert.deepEqual(one.record('feat-x').header.starter, named('one-main'));
 	await one.leaves(tree);
 	await two.lists();
@@ -203,7 +203,7 @@ test("an orchestrator's Task goes on with its parts: each comes with the same co
 	assert.equal(whole.err, '');
 	const { session, starter: teller } = two.record('whole').header;
 	assert.deepEqual([whole.json.role, whole.json.dir, whole.json.branch, session, teller], ['orchestrator', two.app, undefined, whole.json.session, named('main', 'two')]);
-	assert.match(promptsOf(two.calls).at(-1)!, /^kalfa orchestrator: this session of Agent work goes on with Task whole, which one had until now\. .* These parts are still on another machine: feat-x\. The Operator's step for this Task is the yes for them too: bring each one here with kalfa agents continue <part>, which starts its worker\. .*The close reports to the main session of Agent work\.$/);
+	assert.match(promptsOf(two.calls).at(-1)!, /^kalfa orchestrator: this session of Agent work goes on with Task whole, which one had until now\. .* These parts are still on another machine: feat-x\. The user's step for this Task is the yes for them too: bring each one here with kalfa agents continue <part>, which starts its worker\. .*The close reports to the main session of Agent work\.$/);
 	assert.deepEqual(two.record('part-y').header.starter, whole.json.session);
 	assert.equal((await two.continues(['feat-x'])).err, '');
 	assert.deepEqual(two.record('feat-x').header.starter, whole.json.session);

@@ -14,3 +14,4 @@ plans:
   - docs/plan-introspection.md
   - docs/plan-planner-module.md
   - docs/plan-cli-shape.md
+  - docs/plan-environments.md

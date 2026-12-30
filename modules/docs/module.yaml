@@ -1,8 +1,26 @@
-schema: 1
-advice:
-  recommended: false
-  why: It judges pull requests only in a repository that names it, so turn it on in that kalfa.yaml.
-description: The Definition of Done before a pull request (a Log for the work, or a stated reason for none), and a first draft of the Log from the Task Record.
+schema: 2
+title: Change logs
+summary: The Log of a change, checked before a pull request
+about: >
+  The Definition of Done before a pull request: a Log for the work, or a stated reason for none.
+  It drafts the Log from the Task Record.
+recommended: false
+why: It judges pull requests only in a repository that names it, so turn it on in that kalfa.yaml.
+requires: [planner]
 needs:
   - capability: command-block
     without: the gate does not run before `gh pr create`; `kalfa docs check` still judges the branch on demand
+events:
+  command.before: { matches: 'gh[[:space:]]+pr[[:space:]]+create' }
+  task.close:
+settings:
+  logs:
+    description: Where the Logs are; a changed file under one of these globs is a Log
+    type: array
+    items: { type: string, minLength: 1, pattern: '^(?!/)(?!(.*/)?\.\.(/|$)).*$' }
+    minItems: 1
+    default: [docs/logs/**/*.md]
+  base:
+    description: The branch that pull requests merge into, where `gh pr create` does not name one; else the remote's default branch
+    type: string
+    minLength: 1

@@ -156,7 +156,7 @@ export class Machine {
 			KALFA_TEST_WORLD: root,
 			NODE_OPTIONS: `--import=${join(root, 'preload.mjs')}`,
 		};
-		writeFileSync(below('.gitconfig'), '[user]\n\tname = The Operator\n\temail = operator@example.test\n[init]\n\tdefaultBranch = main\n');
+		writeFileSync(below('.gitconfig'), '[user]\n\tname = The user\n\temail = operator@example.test\n[init]\n\tdefaultBranch = main\n');
 		writeFileSync(below('.ssh/memory'), 'a key\n', { mode: 0o600 });
 		writeFileSync(below('settings/kalfa/config.yaml'), `schema: 1\nmachine: ${name}\nmodules: [guardrails, memory, meter, agents]\n`);
 		writeFileSync(below('booster/projects.json'), '{"projects":[]}');
@@ -165,13 +165,13 @@ export class Machine {
 		writeFileSync(below('processes'), '');
 	}
 
-	/** What the Operator does with a new kalfa: the programs on PATH, and the hooks in the settings of the harness. */
+	/** What the user does with a new kalfa: the programs on PATH, and the hooks in the settings of the harness. */
 	installs(): void {
 		this.ok(this.home, process.execPath, [KALFA, 'link']);
 		this.kalfa(this.home, ['setup', 'install']);
 	}
 
-	/** `kalfa sync init` as the Operator types it; with `--yes` the machine syncs from then on. */
+	/** `kalfa sync init` as the user types it; with `--yes` the machine syncs from then on. */
 	syncInit(share: string, ...more: string[]): string {
 		const said = this.kalfa(this.home, ['sync', 'init', '--remote', REMOTE, '--key', join(this.home, '.ssh/memory'), '--share', share, ...more]);
 		// No process stays behind to wait for the idle minutes.
@@ -211,7 +211,7 @@ export class Machine {
 		return out;
 	}
 
-	/** `kalfa …` as the Operator types it in a shell. */
+	/** `kalfa …` as the user types it in a shell. */
 	kalfa(cwd: string, args: string[], stdin = ''): string {
 		return this.ok(cwd, 'kalfa', args, { stdin });
 	}
@@ -312,7 +312,7 @@ export class Session {
 		return out;
 	}
 
-	/** The harness raises an event: each hook of it gets the payload. Gives what the agent reads, and what the Operator does. */
+	/** The harness raises an event: each hook of it gets the payload. Gives what the agent reads, and what the user does. */
 	#raise(event: HarnessEvent, fields: Record<string, unknown>, word?: string): { context: string; notice: string } {
 		const payload = JSON.stringify({ session_id: `in-${this.id}`, transcript_path: join(this.machine.home, `${this.id}.jsonl`), cwd: this.dir, hook_event_name: event, ...fields });
 		const said = this.machine.hooks(event, word).map((command) => {
@@ -329,12 +329,12 @@ export class Session {
 		return this.#raise('SessionStart', { source }, source);
 	}
 
-	/** A prompt comes, typed by the Operator or by booster. */
+	/** A prompt comes, typed by the user or by booster. */
 	gets(prompt: string): string {
 		return this.#raise('UserPromptSubmit', { prompt }).context;
 	}
 
-	/** The harness takes the session together, which leaves a Checkpoint. */
+	/** The harness takes the session together, which leaves a handoff. */
 	compacts(summary: string): void {
 		this.#raise('PreCompact', { trigger: 'auto', custom_instructions: null }, 'auto');
 		this.#raise('PostCompact', { trigger: 'auto', compact_summary: summary }, 'auto');

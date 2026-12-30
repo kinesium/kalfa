@@ -39,7 +39,7 @@ test('space open: a new Workspace gets the Preset; an open one is only focused, 
 	const fresh = fakeHerdr();
 	await spaceCommand(new Map([['claude', claudeAdapter]]), { exec: fresh.exec }).run(['open', 'proj'], captureIo('/', env));
 	assert.deepEqual(fresh.calls.find((c) => c[0] === 'workspace' && c[1] === 'create'), ['workspace', 'create', '--cwd', main, '--label', 'proj', '--no-focus']);
-	assert.ok(fresh.calls.some((c) => c[0] === 'agent' && c[1] === 'start' && c.at(-1) === 'proj'), 'the agent waits for the Operator: no prompt');
+	assert.ok(fresh.calls.some((c) => c[0] === 'agent' && c[1] === 'start' && c.at(-1) === 'proj'), 'the agent waits for the user: no prompt');
 	assert.ok(fresh.calls.some((c) => c.join(' ') === 'pane run p2 lazygit'));
 
 	const open = fakeHerdr([{ workspace_id: 'w3', label: 'proj' }]);

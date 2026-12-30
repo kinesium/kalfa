@@ -1,4 +1,4 @@
-// The Operator's machines (ADR 0004): what each one last said of itself, and
+// The user's machines (ADR 0004): what each one last said of itself, and
 // which of them is in use. Each has a ref of its own on the remote of the Shared
 // home, with one commit without a parent that the machine replaces
 // (machine-ref.ts) and that comes into every home with the fetch of the branch.
@@ -9,7 +9,7 @@
 // from this machine's own copy of the refs, so an answer is quick and never asks
 // the remote.
 //
-// The machine in use is the one where the Operator typed last. It is a mark and
+// The machine in use is the one where the user typed last. It is a mark and
 // no lock: it decides where a request session starts, and it refuses nothing.
 // The newest time wins, by the clocks of the two machines. Where one of them
 // runs ahead by some minutes, it keeps the mark for as long after a prompt on
@@ -87,7 +87,7 @@ const stateSchema = z.strictObject({
 	id: z.string().min(1),
 	/** When the Shared home there was last in step with the remote. */
 	synced: time.optional(),
-	/** When the Operator last typed a prompt there. */
+	/** When the user last typed a prompt there. */
 	prompt: time.optional(),
 	/** The worker, request and orchestrator sessions in work; none when the session host could not be asked. */
 	sessions: z.array(workSchema).optional(),
@@ -173,7 +173,7 @@ export interface OtherMachine {
 export interface Machines {
 	/** This machine. */
 	here: string;
-	/** When the Operator last typed here. */
+	/** When the user last typed here. */
 	prompt?: string;
 	/** The others that this one knows, by name. */
 	others: OtherMachine[];
@@ -247,7 +247,7 @@ export function knownMachines(git: Git): OtherMachine[] {
 	});
 }
 
-/** When the Operator last typed a prompt on this machine, as the shim noted it; none before the first one. */
+/** When the user last typed a prompt on this machine, as the shim noted it; none before the first one. */
 export function lastPrompt(home: string): string | undefined {
 	const ms = statSync(typedPath(home), { throwIfNoEntry: false })?.mtimeMs;
 	return ms ? new Date(Math.floor(ms)).toISOString() : undefined;
@@ -317,7 +317,7 @@ export function heardWords({ at, state }: OtherMachine, now: Date): string {
 /** Which machine is in use, and since when, for a command that leaves something to it. */
 export function inUseWords({ here, prompt, others, inUse }: Machines, now = new Date()): string {
 	const last = inUse === here ? prompt : others.find(({ name }) => name === inUse)?.state?.prompt;
-	return `${inUse} is the machine in use${last ? ` (the Operator typed there last, ${ago(new Date(last), now)})` : ''}`;
+	return `${inUse} is the machine in use${last ? ` (the user typed there last, ${ago(new Date(last), now)})` : ''}`;
 }
 
 /** The sessions in work that a line names; the command shows them all. */

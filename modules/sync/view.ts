@@ -24,7 +24,7 @@ import { readOwnRef, readState, readStop, type Stop } from './sync-folder.ts';
  */
 export const ARRIVE_MS = 4_000;
 export const ARRIVE_GAP_MS = 2 * 60_000;
-/** The same gap for a command that misses something here: short, since the Operator has just come from the machine that has it, and one try for the commands of one step. */
+/** The same gap for a command that misses something here: short, since the user has just come from the machine that has it, and one try for the commands of one step. */
 export const RECEIVE_GAP_MS = 10_000;
 
 /** The files of a stop that the line names; kalfa sync now shows them all. */
@@ -38,7 +38,7 @@ const reason = (text: string): string => reasonLine(text).replace(/\.$/, '');
 function stopLine({ at, files }: Stop, now: Date): string {
 	const named = files.slice(0, FILES_SHOWN).map(({ path, why }) => `${path} (${why})`);
 	const more = files.length > named.length ? ` and ${files.length - named.length} more` : '';
-	return `Shared home: a merge waits for a person since ${ago(new Date(at), now)}: ${named.join(', ')}${more}. Until it is repaired this machine neither sends nor receives; every session goes on reading and writing. Tell the Operator, and repair it together: ${JOIN}.`;
+	return `Shared home: a merge waits for a person since ${ago(new Date(at), now)}: ${named.join(', ')}${more}. Until it is repaired this machine neither sends nor receives; every session goes on reading and writing. Tell the user, and repair it together: ${JOIN}.`;
 }
 
 /** How the sync of this machine stands and what the others last said, without a sync. `busy`: another process is at one that this session did not wait for. `project`: the one of the session, whose code is named first. */
@@ -139,7 +139,7 @@ function tookAll(env: NodeJS.ProcessEnv): boolean {
 export const homeSync = (env: NodeJS.ProcessEnv, harnesses: readonly Adapter[] = []): HomeSync => ({
 	async arrive({ project, withOperator }) {
 		const home = twoHomes(env)?.shared;
-		// From the first session on, a prompt that the Operator types here moves the mark.
+		// From the first session on, a prompt that the user types here moves the mark.
 		if (home && existsSync(home)) openPromptNote(home);
 		const busy = (await takeIn(env, { limitMs: ARRIVE_MS, waitMs: ARRIVE_MS, gapMs: ARRIVE_GAP_MS }))?.outcome === 'busy';
 		const closed = home && project && withOperator ? newsOf(env, home, project) : [];

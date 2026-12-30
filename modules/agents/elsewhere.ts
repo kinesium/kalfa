@@ -1,5 +1,5 @@
 // Work that a session on another machine holds (ADR 0004): what is known here
-// of that side, and how the Operator goes on with the work on this machine. It
+// of that side, and how the user goes on with the work on this machine. It
 // never happens by itself, since the session there can still be at it, and its
 // code can be there alone. Without `--here` a command changes nothing and says
 // what is known; with it, it says the same, starts the work here, and the Task
@@ -10,10 +10,9 @@ import { type HostSession, isElsewhere, sessionWords } from '../../src/core/host
 import { projectKey } from '../../src/core/memory/home.ts';
 import { withHomeLock } from '../../src/core/memory/home-lock.ts';
 import { missingBranches } from '../../src/core/task-branches.ts';
-import type { TaskRecord } from '../../src/core/task-record.ts';
-import { originLines } from '../../src/modules/parts.ts';
-import { codeElsewhere, codeThere } from '../sync/code-words.ts';
-import { didWords, heardWords, inUseWords, type Machines, machinesOf, type WorkSession } from '../sync/machines.ts';
+import { taskBranches, type TaskRecord } from '../../src/core/task-record.ts';
+import { originLines } from '../planner/api.ts';
+import { codeElsewhere, codeThere, didWords, heardWords, inUseWords, type Machines, machinesOf, type WorkSession } from '../sync/api.ts';
 import type { NudgeSide } from './nudge.ts';
 import { isFromConversation, readThread, type Thread, writeThread } from './threads.ts';
 
@@ -48,11 +47,11 @@ export function knownLine({ by, isOn }: { by: Pick<Away, 'machine'>; isOn: HeldW
 /** What is known of the other side of `work`, a line each. */
 const otherSide = (work: HeldWork, env: NodeJS.ProcessEnv): string[] => [knownLine(work, machinesOf(env), new Date()), ...(work.code ?? [])];
 
-/** Goes on here with `work`: gives the lines that say what is known of the other side. Refused, with the same lines, without the Operator's word (`here`). */
+/** Goes on here with `work`: gives the lines that say what is known of the other side. Refused, with the same lines, without the user's word (`here`). */
 export function goOnHere(work: HeldWork, here: boolean | undefined, env: NodeJS.ProcessEnv): string[] {
 	const known = otherSide(work, env);
 	if (here) return [`${work.what} was held by ${sessionWords(work.by)}; it goes on here.`, ...known];
-	throw new KalfaError([`${work.what} is held by ${sessionWords(work.by)}, another machine, so nothing starts for it here.`, ...known, `Tell the Operator. To go on with it on this machine, after their yes: ${work.command}`].join('\n'));
+	throw new KalfaError([`${work.what} is held by ${sessionWords(work.by)}, another machine, so nothing starts for it here.`, ...known, `Tell the user. To go on with it on this machine, after their yes: ${work.command}`].join('\n'));
 }
 
 /** The session on another machine that has the Task: `named`, the one in its record, else one that its machine says is in work on it. */
@@ -71,7 +70,7 @@ export function heldTask(record: TaskRecord, root: string, by: Away, command: st
 	const missing = missingBranches([record], root, env, codeElsewhere(codeThere(env))).get(record.id);
 	const code = [...(missing ? [`Its code: ${missing}.`] : []), ...originLines(record, root, env)];
 	const step = `kalfa agents continue ${record.id}`;
-	return { what: `Task '${record.id}'`, by, isOn: isTask(record.id, projectKey(root)), code, command: record.header.branch ? `${step}, which brings its code too; or without that code: ${command}` : `${step}; or ${command}` };
+	return { what: `Task '${record.id}'`, by, isOn: isTask(record.id, projectKey(root)), code, command: taskBranches(record.header).length ? `${step}, which brings its code too; or without that code: ${command}` : `${step}; or ${command}` };
 }
 
 /** The sessions of one side of a thread, the one that has it first. */
@@ -118,11 +117,11 @@ export function elsewhereWords(thread: Thread, env: NodeJS.ProcessEnv): string |
 	return words.join(', ') || undefined;
 }
 
-/** Why no request session starts here for a thread that nobody took: the Operator is at another machine. None on the machine in use, and where no other one is known. */
+/** Why no request session starts here for a thread that nobody took: the user is at another machine. None on the machine in use, and where no other one is known. */
 export function waitsElsewhere(env: NodeJS.ProcessEnv): string | undefined {
 	const machines = machinesOf(env);
 	if (!machines || machines.inUse === machines.here) return undefined;
-	return `${inUseWords(machines)}, so its request session starts there, and the thread waits for that. Once the Operator types a prompt here, kalfa agents request nudge starts it on this machine`;
+	return `${inUseWords(machines)}, so its request session starts there, and the thread waits for that. Once the user types a prompt here, kalfa agents request nudge starts it on this machine`;
 }
 
 /** Whether this machine knows another one, so a thread can have come here that was never nudged. */

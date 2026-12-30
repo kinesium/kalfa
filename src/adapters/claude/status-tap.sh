@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # status-tap <status line command…>: the Claude Code status line wrapper.
 # Saves the usage limits from the status line input where the Core reads them
-# (src/core/usage-limits.ts), then hands the input on to the Operator's own
+# (src/core/usage-limits.ts), then hands the input on to the user's own
 # status line command. Only the status line ever receives the limits. It must
 # stay fast: it runs on every render.
 input=$(cat)

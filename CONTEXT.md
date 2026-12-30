@@ -3,61 +3,69 @@
 kalfa is a method and a toolset for working with coding agents across many
 projects. It holds the workflow, the guardrails and the agent tooling once, and
 each project turns on only the parts it uses. The name is the journeyman who
-works under the master: the agent works, the operator decides.
+works under the master: the agent works, and the user decides.
 
 ## Language
 
 ### People
 
-**Operator**:
+**User**:
 The person who directs the agent, approves risky actions and owns every decision.
-_Avoid_: user, owner, master
+_Avoid_: Operator (the word until ADR 0008), owner, master
 
 ### Structure
 
-**Core**:
-The harness-neutral part of kalfa: the instruction fragments, the portable skills and the one CLI that holds all logic.
-_Avoid_: base, kernel
-
-**Adapter**:
-The thin, per-harness part that translates one agent harness's hooks, files and features to and from the Core.
-_Avoid_: plugin, driver, integration
+**Environment**:
+What an agent runs in: a harness, a session host, or a program that is both.
+_Avoid_: platform, client
 
 **Harness**:
-The agent program a session runs in, such as Claude Code, Codex, Cursor or Gemini CLI.
+The program that runs an agent: its model, its tools and its sessions, such as Claude Code, Castro, pi or Codex.
 _Avoid_: agent (when the program is meant), client, tool
 
+**Session host**:
+The program that owns the windows that sessions run in, and that can list, start, prompt and close them, such as Casterm or booster.
+_Avoid_: terminal, multiplexer
+
+**Contract**:
+The JSON documents by which an environment and kalfa talk: events, resources, the host's verbs and the data of screens (`docs/contract.md`).
+_Avoid_: API, protocol (its number alone), integration
+
+**Adapter**:
+The thin part of kalfa that translates the hooks, files and features of one harness that cannot speak the contract itself.
+_Avoid_: plugin, driver, integration
+
+**Core**:
+What runs the Modules: events, settings, storage, the contract and the CLI. It has no workflow of its own.
+_Avoid_: base, kernel
+
 **Module**:
-A package of skills, CLIs, rules, pinned third-party skills and overlays; it is a Core Module or an Optional Module. `kalfa setup modules` shows each Module of the Module folders, its kind and what turns it on.
-_Avoid_: plugin, extension, pack
+One folder with one part of the workflow: what it is (`module.yaml`), what it does (`module.ts`), its skills and its rules. It is on for a machine when the machine settings list it, or for a repository when its project file names it, and none is always on.
+_Avoid_: plugin, extension, pack, core Module, default Module
 
-**Core Module**:
-A Module that is always on, in every repository, and that no list names. Only the Module folder of the kalfa package holds one.
-_Avoid_: built-in, default Module (an Optional Module that starts on), part
-
-**Optional Module**:
-A Module that a project turns on in its project file, or that the Operator turns on for every repository in the machine settings (`kalfa setup enable`).
-_Avoid_: opt-in Module, add-on
-
-**Default Module**:
-An Optional Module that is on for every repository of a machine until the Operator turns it off there (`kalfa setup disable`, which the settings keep in `modules-off`): `agents`, `memory` and `sync`. The sync does nothing before `kalfa sync init`.
-_Avoid_: core Module, recommended Module (one that is off, with an advice to turn it on)
+**Recommended Module**:
+A Module that kalfa advises for every machine, and that is on where nobody chose yet.
+_Avoid_: default Module, built-in
 
 **Planner**:
-The Core Module `planner`, which holds the work data of every repository: Tasks with their Sections, Plans, the Recap and the deferred items.
+The Module `planner`, which holds the work data of every repository: Tasks with their Sections, Plans, the Recap and the Notes.
 _Avoid_: plans Module, tracker, ledger
 
 **Project file**:
-The committed `kalfa.yaml` at a repository's root that names the Optional Modules the project turns on.
+The committed `kalfa.yaml` at a repository's root that names the Modules the project turns on.
 _Avoid_: config, manifest
 
 **Overlay**:
-Text that kalfa appends to a third-party skill at build time, so the skill gets local rules without being edited in place.
+Text that kalfa appends to a third-party skill, so the skill gets local rules without being edited in place.
 _Avoid_: patch, fork
 
 **Capability**:
-A harness feature that a Module declares it needs, together with what the Module does when the harness lacks it.
+What a harness can, as its Adapter or the harness itself says, and what a Module does where one that it needs is missing.
 _Avoid_: feature flag, requirement
+
+**Duty**:
+What an environment does itself, so that the Module for it stays out: the renewal of a context, or the count of its use.
+_Avoid_: feature, capability (what kalfa can use)
 
 **Audience**:
 Who a command of kalfa is for: a person, an agent or a program. It decides what the help shows and who is told that a name is old, never who may run the command.
@@ -70,30 +78,42 @@ A harness-neutral moment in a session that Modules handle: `session.start`, `pro
 _Avoid_: hook (for the neutral event), trigger
 
 **Dispatcher**:
-The single entry point that receives a harness hook, turns it into a Core event and runs the handlers of the Core Modules and the enabled Optional ones.
+The single entry point that receives a Core event, from a harness hook or through the contract, and runs the handlers of the Core and of the Modules that are on.
 _Avoid_: router, hook runner
 
 ### Work
 
 **Task**:
-One unit of work with one goal, closed when its Definition of Done holds.
+One unit of work with one goal, closed when its finish line holds. It has any number of branches, also none, and it can be of a folder outside git.
 _Avoid_: ticket, job, chunk
+
+**Live part**:
+Where the work of a Task stands now, above its Sections: the Steps, the decisions that hold for all of it, the open questions, the key files and notes. A command replaces one of them whole, and it loads into every session of the Task.
+_Avoid_: state, plan (a page over several Tasks), notes
+
+**Step**:
+One line of the checklist in a Task's live part.
+_Avoid_: todo, Section (a piece that is done, with its proof)
 
 **Kind of work**:
 What a Note or a Task may say of its work, so that the design before the build has a form that fits: small, screen, structure, direction or research. Work of which nobody said it has none.
 _Avoid_: type, category, size
 
 **Mode**:
-Whether the session of a Task asks the Operator (guided, which is every Task of which nobody said otherwise) or asks nothing and ends with a brief (autonomous). The Operator alone marks a Note as autonomous, in a repository that they opened to it, and the Task gets the mode from its Note. While it is in work the Note goes on to decide it, so the Operator can make the work guided at any time.
+Whether the session of a Task asks the user (guided, which is every Task of which nobody said otherwise) or asks nothing and ends with a Debrief (autonomous). The user alone marks a Note as autonomous, in a repository that they opened to it, and the Task gets the mode from its Note. While it is in work the Note goes on to decide it, so the user can make the work guided at any time.
 _Avoid_: auto mode (another thing: it starts a fresh context between two Sections), unattended
 
 **End**:
-How an autonomous Task closed: done, at a design that waits for the Operator's yes, or stopped for one of seven reasons that need them. The close of each is a brief: what changed, the decisions with their alternatives, how to see it, the proof or what is needed, and how to undo it.
+How an autonomous Task closed: done, at a design that waits for the user's yes, or stopped for one of seven reasons that need them.
 _Avoid_: outcome, result (that of any Task)
 
 **Reply**:
-The Operator's word on an autonomous Task that has ended, with which its Note goes on as a new Task: go on, with what they want or answer, or undo, which takes back what all Tasks of the Note merged. It names the Task that it answers, and starts one Task.
+The user's word on an autonomous Task that has ended, with which its Note goes on as a new Task: go on, with what they want or answer, or undo, which takes back what all Tasks of the Note merged. It names the Task that it answers, and starts one Task.
 _Avoid_: answer (one case of it), mark (the yes to the first Task), feedback
+
+**Debrief**:
+The close of an autonomous Task, as the user reads it: what changed, the decisions with their alternatives, how to see it, the proof or what is needed, and how to undo it. Its JSON key is `brief`.
+_Avoid_: brief (what a session reads to go on with a Task), report
 
 **Section**:
 One logical step inside a Task, recorded when it closes, with the machine it closed on, the commit that was checked out and how many commits were not pushed.
@@ -103,16 +123,16 @@ _Avoid_: chunk, phase, step
 The private file that holds one Task's Sections: what was done, findings with proof, decisions, the findings to keep and next steps, with the time the Task started, each Section closed and the Task closed. It is in its project's layer of the Memory home; in a repository that had Task Records before that, it stays in the git-ignored `.kalfa/` until `kalfa planner task migrate` moves them all. That of an orchestrator session, or of a worker whose work has no file of the repository as its result, has a name of its own instead of a branch's and names its session. An orchestrator's also lists the parts of its work; the state of a part is read from the part's own record.
 _Avoid_: brief, notes, journal
 
-**Handoff**:
-A short view of a Task Record that a fresh session reads to continue the work.
-_Avoid_: summary, context dump
+**Brief**:
+The short view of a Task that a fresh session reads to go on with it.
+_Avoid_: Handoff (the word until ADR 0008), summary, context dump
 
-**Checkpoint**:
-The summary a harness wrote when it compacted a session that works on a Task, kept beside the Task Records; the newest one tells where the session stood.
-_Avoid_: snapshot, save point
+**Handoff**:
+What a session leaves for the one that goes on with its work: the summary at a compaction, or the text that a harness writes before it renews the context. It is kept with the Task, in the folder `checkpoints/`.
+_Avoid_: Checkpoint (the word until ADR 0008; Castro uses it for a snapshot of files), snapshot
 
 **Recap**:
-Where the work of a repository stood, joined from its Plan, its last Task Record, the last Checkpoint and the commits since; a new session after some idle days starts with it.
+Where the work of a repository stood, joined from its Plan, its last Task Record, the last handoff and the commits since; a new session after some idle days starts with it.
 _Avoid_: recap of a session (the harness's own `/recap`), status, summary
 
 **Plan**:
@@ -120,7 +140,7 @@ A tracked list of the steps of a larger piece of work, with the state of each st
 _Avoid_: roadmap, backlog, todo
 
 **Deferred item**:
-Work the Operator has named but not taken on, with the condition that brings it back. It lives in the private deferred list of its Memory layer, not in the repository, and it is not a Memory record: it leaves the list when the Operator takes it on (it becomes a Plan or a Task) or drops it. A condition is only reported; it never starts the work.
+Work the user has named but not taken on, with the condition that brings it back. It lives in the private deferred list of its Memory layer, not in the repository, and it is not a Memory record: it leaves the list when the user takes it on (it becomes a Plan or a Task) or drops it. A condition is only reported; it never starts the work.
 _Avoid_: deferred record, backlog item, parked task
 
 **Cleanup**:
@@ -138,7 +158,7 @@ The Herdr workspace of one repository, labelled with the repository's folder nam
 _Avoid_: space, project window, session group
 
 **Preset**:
-A named, ordered list of tabs (agent tabs and command tabs) that a Workspace opens with; it is the Operator's own, kept in the machine settings.
+A named, ordered list of tabs (agent tabs and command tabs) that a Workspace opens with; it is the user's own, kept in the machine settings.
 _Avoid_: layout, template, profile
 
 **Main checkout**:
@@ -150,15 +170,15 @@ The list of every agent session in every Workspace, with its Task, state, contex
 _Avoid_: dashboard, overview
 
 **Auto mode**:
-A mode of a session that a session host (booster or Herdr) runs, in which the session resets itself at logical points past 100k tokens (a Section close where the work moves on, a Task close), after its turn ends; it never asks the Operator to compact.
+A mode of a session that a session host (booster or Herdr) runs, in which the session resets itself at logical points past 100k tokens (a Section close where the work moves on, a Task close), after its turn ends; it never asks the user to compact.
 _Avoid_: autonomous compaction (for the mode), smart compaction, autopilot
 
 **Reset**:
-A `/clear` at a logical point of a Task, after which the session goes on from the Task Record with a small context. In Auto mode the session host types it, without the Operator, and then the continue word that names the Task, so the session goes on by itself and asks at once what its Next needs from the Operator. The host types the `/clear` only at a moment when the session can take it, never over the Operator's unsent text; once the conversation goes on first, with a new prompt or a compaction, the Reset is dropped.
+A `/clear` at a logical point of a Task, after which the session goes on from the Task Record with a small context. In Auto mode the session host types it, without the user, and then the continue word that names the Task, so the session goes on by itself and asks at once what its Next needs from the user. The host types the `/clear` only at a moment when the session can take it, never over the user's unsent text; once the conversation goes on first, with a new prompt or a compaction, the Reset is dropped.
 _Avoid_: compaction (a `/compact` is not a Reset), restart, handoff
 
 **Line of work**:
-The Task, and its repository, that a session of a session host worked on last, kept per host session so it outlives `/clear`; that of a session whose Task has a name and no branch (an orchestrator, some workers) stays on that Task. A continue word loads its Handoff wherever the session's folder is, and in a session without one it lists the lines of all sessions for the Operator to choose from.
+The Task, and its repository, that a session of a session host worked on last, kept per host session so it outlives `/clear`; that of a session whose Task has a name and no branch (an orchestrator, some workers) stays on that Task. A Task that a session starts or switches to by its name stays its own until another branch is checked out. A continue word loads its brief wherever the session's folder is, and in a session without one it lists the lines of all sessions for the user to choose from.
 _Avoid_: pointer, last task, context
 
 ### Agents
@@ -176,31 +196,31 @@ The Project layer of an Agent's Store. A session in the Store has it as its Proj
 _Avoid_: Agent layer as a third kind of Memory layer (it is a Project layer)
 
 **Agent registry**:
-The private file in the Memory home that names each Agent, its Store and its live systems; each repository is the Store of exactly one Agent. With two homes each has its own, for the Agents of its projects. The Operator adds and removes an Agent (`kalfa agents add`, `kalfa agents remove`) and opens its repository to autonomous work (`kalfa agents change`); a repository without an Agent is the normal case.
+The private file in the Memory home that names each Agent, its Store and its live systems; each repository is the Store of exactly one Agent. With two homes each has its own, for the Agents of its projects. The user adds and removes an Agent (`kalfa agents add`, `kalfa agents remove`) and opens its repository to autonomous work (`kalfa agents change`); a repository without an Agent is the normal case.
 _Avoid_: ownership map, project list (booster's list of repositories)
 
 **Main session**:
-The one session of an Agent that is the Operator's first interface to it: it starts in the Store, reports on the work that goes on, talks about what comes next, and stays free for the Operator. It does little work itself (what it knows, a little research on the matter at hand, memory and rules, the upkeep of Tasks and requests) and gives everything else to a worker session, whatever its kind, and work with several parts to an orchestrator session. The only thing another session types into it is the result of work it started (a worker's, an orchestrator's, the end of a request), as a prompt of its own once the session is free, which starts a short turn: it reads the record of a closed Task, checks its proof once at most, tells the Operator and asks before a step they have not approved. Each request thread has its own request session. Its session host starts it when the Operator opens the Agent and keeps it live until the Operator closes it. A session with no role that the Operator opened in an Agent's repository works the same way; where the session host starts no workers, the session does the work itself.
+The one session of an Agent that is the user's first interface to it: it starts in the Store, reports on the work that goes on, talks about what comes next, and stays free for the user. It does little work itself (what it knows, a little research on the matter at hand, memory and rules, the upkeep of Tasks and requests) and gives everything else to a worker session, whatever its kind, and work with several parts to an orchestrator session. The only thing another session types into it is the result of work it started (a worker's, an orchestrator's, the end of a request), as a prompt of its own once the session is free, which starts a short turn: it reads the record of a closed Task, checks its proof once at most, tells the user and asks before a step they have not approved. Each request thread has its own request session. Its session host starts it when the user opens the Agent and keeps it live until the user closes it. A session with no role that the user opened in an Agent's repository works the same way; where the session host starts no workers, the session does the work itself.
 _Avoid_: entrypoint, coordinator, lead session, orchestrator (a session of its own)
 
 **Orchestrator session**:
-A session (role `orchestrator`) that holds together one piece of work of the Operator's with several parts, in several repositories or in several workers of one repository that depend on each other. It belongs to the Agent where the work began, and its record is a Task Record there that lists the parts: the Tasks of its workers and its request threads. The main session, or one with no role, starts it with the goal and the finish line (`kalfa agents orchestrator`), in the main checkout; it finds its Task by its line of work, starts the workers of its own repository, sends a request to each other Agent, gets their results as prompts, tests the whole against the finish line, reports and closes. It asks the Operator in its own session. Work that one worker can do has none, and a request that spans several repositories stays with its request session.
-_Avoid_: coordinator, lead session, main session (the Operator's way in), request session (one side of one thread)
+A session (role `orchestrator`) that holds together one piece of work of the user's with several parts, in several repositories or in several workers of one repository that depend on each other. It belongs to the Agent where the work began, and its record is a Task Record there that lists the parts: the Tasks of its workers and its request threads. The main session, or one with no role, starts it with the goal and the finish line (`kalfa agents orchestrator`), in the main checkout; it finds its Task by its line of work, starts the workers of its own repository, sends a request to each other Agent, gets their results as prompts, tests the whole against the finish line, reports and closes. It asks the user in its own session. Work that one worker can do has none, and a request that spans several repositories stays with its request session.
+_Avoid_: coordinator, lead session, main session (the user's way in), request session (one side of one thread)
 
 **Request session**:
 A session kalfa starts through the session host for one side of one request thread, in the Agent's Store, when a nudge finds no live session on the thread for that side; the thread records it. As the receiver it takes the thread, does a small request itself and gives a larger one to a worker session; as the asker it answers a question or checks an answer. It closes once the thread is done or dropped and its turn has ended.
 _Avoid_: thread session, receiver session (it may serve the asker)
 
 **Worker session**:
-A session an Agent's other session starts to do one Task. Where the result is a file of the Agent's repository it works in a worktree of its own, on the Task's branch; where it is none (research, a diagnosis, a live step) it has a name and no branch, and works in the main checkout, where it changes no file. It works for a request thread (its request session starts it, and the Task close notes the result in the thread and nudges the thread's own session, or brings it to the Agent's main session when the thread is done), or for the Operator's own work (the main session, or one with no role, starts it for all but a little work, several side by side for separate pieces; an orchestrator session starts it for a part of its work), and the starting session gets the result as a prompt. Its Task Record names the thread or the starting session. A choice that is the Operator's, as in a design or a plan, it talks through with them in its own session. It closes once its Done when holds and its turn has ended; the session host shows it as finished, with its proof, until the Operator has seen the result. A worker starts no workers.
+A session an Agent's other session starts to do one Task. Where the result is a file of the Agent's repository it works in a worktree of its own, on the Task's branch; where it is none (research, a diagnosis, a live step) it has a name and no branch, and works in the main checkout, where it changes no file. It works for a request thread (its request session starts it, and the Task close notes the result in the thread and nudges the thread's own session, or brings it to the Agent's main session when the thread is done), or for the user's own work (the main session, or one with no role, starts it for all but a little work, several side by side for separate pieces; an orchestrator session starts it for a part of its work), and the starting session gets the result as a prompt. Its Task Record names the thread or the starting session. A choice that is the user's, as in a design or a plan, it talks through with them in its own session. It closes once its Done when holds and its turn has ended; the session host shows it as finished, with its proof, until the user has seen the result. A worker starts no workers.
 _Avoid_: subagent, child session
 
 **Conversation**:
-A session (role `conversation`) in which the Operator talks about one subject, of no Agent and in no repository; the session host makes it and keeps its session id for its whole life, also while its program does not run. It has no Task, starts no workers and changes no repository that an Agent owns: it sends each owner a request after the Operator's word, gets each question and each answer as a waiting result, and says done itself. It counts as Local, or as Shared when its session host says so (`KALFA_PLACE`).
+A session (role `conversation`) in which the user talks about one subject, of no Agent and in no repository; the session host makes it and keeps its session id for its whole life, also while its program does not run. It has no Task, starts no workers and changes no repository that an Agent owns: it sends each owner a request after the user's word, gets each question and each answer as a waiting result, and says done itself. It counts as Local, or as Shared when its session host says so (`KALFA_PLACE`).
 _Avoid_: chat, main session (an Agent's), an Agent named conversation (the word is the asker's name in its threads)
 
 **Short id**:
-The four characters, letter, digit, letter, digit (`m3e3`), by which the Operator refers to a worker, an orchestrator or a request session in chat; `kalfa agents find` gives the work and its session from it. It belongs to the work and not to the session: to the Task, or to one side of a request thread. So it stays the same on each machine and after a restart, a `/clear`, a move to another machine and the close. A main session and a conversation have none.
+The four characters, letter, digit, letter, digit (`m3e3`), by which the user refers to a worker, an orchestrator or a request session in chat; `kalfa agents find` gives the work and its session from it. It belongs to the work and not to the session: to the Task, or to one side of a request thread. So it stays the same on each machine and after a restart, a `/clear`, a move to another machine and the close. A main session and a conversation have none.
 _Avoid_: session id (the session host's own), key (two pieces of work can have the same one)
 
 **Request**:
@@ -208,25 +228,25 @@ A thread from one Agent, or a conversation, to another Agent, in the Memory home
 _Avoid_: brief (what a request's first message holds), message, ticket
 
 **Nudge**:
-The one-line prompt that names a request thread, typed through the session host into a session of the other side: a live session on the thread for that side (the asking session or the one that took it, then its request session), else a new request session started with the nudge; never a session the Operator talks to, also not when that one sent or took the request. It carries nothing the thread does not hold; the session start lists what a lost nudge missed.
+The one-line prompt that names a request thread, typed through the session host into a session of the other side: a live session on the thread for that side (the asking session or the one that took it, then its request session), else a new request session started with the nudge; never a session the user talks to, also not when that one sent or took the request. It carries nothing the thread does not hold; the session start lists what a lost nudge missed.
 _Avoid_: notification, message, delivery (the take is the proof of delivery)
 
 **Waiting result**:
-What the closed Task of a worker or an orchestrator, or the end of a request thread, leaves for the session that started the work, where the Operator talks to it, or for the Agent's main session when that one no longer lives; for a conversation also each question and each answer on its requests. It comes once, as a prompt of its own that the session host types once the session is free; a prompt of the Operator's before it brings the result as background, and the late one then starts no turn. It is kept by the session host's id of the session, so a `/clear` loses none. Of one that no session took as a prompt the session host is told in one line, so the Operator learns that it waits from a notice and a mark on the Agent, and the next prompt brings it.
+What the closed Task of a worker or an orchestrator, or the end of a request thread, leaves for the session that started the work, where the user talks to it, or for the Agent's main session when that one no longer lives; for a conversation also each question and each answer on its requests. It comes once, as a prompt of its own that the session host types once the session is free; a prompt of the user's before it brings the result as background, and the late one then starts no turn. It is kept by the session host's id of the session, so a `/clear` loses none. Of one that no session took as a prompt the session host is told in one line, so the user learns that it waits from a notice and a mark on the Agent, and the next prompt brings it.
 _Avoid_: notification (the host's notice only tells of it), message, wake (a handler's own request for the next event)
 
 **Hop**:
-One request in a chain of requests: a request that a session makes while it works on a taken thread is one hop further than that thread. The fourth request of a chain waits for the Operator's release; questions and answers inside one thread are no hops, and each request of an orchestrator is the first of its chain.
+One request in a chain of requests: a request that a session makes while it works on a taken thread is one hop further than that thread. The fourth request of a chain waits for the user's release; questions and answers inside one thread are no hops, and each request of an orchestrator is the first of its chain.
 _Avoid_: round, bounce, a message that crosses to the other Agent
 
 ### Memory
 
 **Short-term memory**:
-The detailed memory of a project's recent work: the Task Records and Checkpoints of its open Tasks, and of each closed Task whose Plan is still open, that an open Task names, or that closed only a few Active days ago. The agent cleans it up into Long-term memory; only then can a record leave it, and leaving moves the record and its Checkpoints to the archive of the project's layer, where search still finds it.
+The detailed memory of a project's recent work: the Task Records and handoffs of its open Tasks, and of each closed Task whose Plan is still open, that an open Task names, or that closed only a few Active days ago. The agent cleans it up into Long-term memory; only then can a record leave it, and leaving moves the record and its handoffs to the archive of the project's layer, where search still finds it.
 _Avoid_: working memory, session memory, journal
 
 **Active day**:
-A day with a commit or a session start in a repository, on any of the Operator's machines; the age of a closed Task counts in these, so idle days do not age it.
+A day with a commit or a session start in a repository, on any of the user's machines; the age of a closed Task counts in these, so idle days do not age it.
 _Avoid_: working day, business day
 
 **Long-term memory**:
@@ -246,7 +266,7 @@ One of the two private scopes in the Memory home, each with its Long-term memory
 _Avoid_: memory file, context
 
 **Personal layer**:
-The Operator's private layer that applies in every project: what the agent knows about the Operator and the work in general, and the rules that hold everywhere.
+The user's private layer that applies in every project: what the agent knows about the user and the work in general, and the rules that hold everywhere.
 _Avoid_: global memory, user memory
 
 **Project layer**:
@@ -258,7 +278,7 @@ The one private place, with its own history, that holds the Personal layer and e
 _Avoid_: memory store, memory dir
 
 **Shared home**:
-The Memory home that the Operator's machines have in common (ADR 0004): the Personal layer, the layers of the Shared projects with their Task Records, their Agents in the Agent registry, and the Requests between those Agents. Nothing from a Local project is written to it, but for a record that the Operator lets go there (`kalfa memory promote`). The sync Module carries it through one branch of a private remote: a session start takes in what the other machines sent, and the end of a turn sends what it wrote; `kalfa sync now` does both at once.
+The Memory home that the user's machines have in common (ADR 0004): the Personal layer, the layers of the Shared projects with their Task Records, their Agents in the Agent registry, and the Requests between those Agents. Nothing from a Local project is written to it, but for a record that the user lets go there (`kalfa memory promote`). The sync Module carries it through one branch of a private remote: a session start takes in what the other machines sent, and the end of a turn sends what it wrote; `kalfa sync now` does both at once.
 _Avoid_: remote memory, synced memory, cloud memory
 
 **Local home**:
@@ -266,7 +286,7 @@ The Memory home whose content never leaves its machine (ADR 0004): every layer t
 _Avoid_: private home, offline memory
 
 **Shared project**:
-A project that the Operator's sync list matches (ADR 0004); its Project layer is in the Shared home, where `kalfa sync add` moves it.
+A project that the user's sync list matches (ADR 0004); its Project layer is in the Shared home, where `kalfa sync add` moves it.
 _Avoid_: synced project, listed project, remote project
 
 **Local project**:
@@ -274,15 +294,15 @@ A project that the sync list does not match (ADR 0004); its Project layer is in 
 _Avoid_: private project, unlisted project, excluded project
 
 **Machine in use**:
-The machine where the Operator typed last (ADR 0004); a prompt the session host types for kalfa does not count. Only there does a new Request get its request session. It is a mark and not a lock: work on every other machine goes on. Each machine tells the others when that was, with its last sync and its sessions in work; `kalfa sync machines` shows it.
+The machine where the user typed last (ADR 0004); a prompt the session host types for kalfa does not count. Only there does a new Request get its request session. It is a mark and not a lock: work on every other machine goes on. Each machine tells the others when that was, with its last sync and its sessions in work; `kalfa sync machines` shows it.
 _Avoid_: active machine, primary machine, owner, lock
 
 **Code bundle**:
 The unfinished code of one checkout of a Shared project (ADR 0004), its commits that are not pushed and its changed tracked files, that kalfa sends to the Shared home's remote so another machine can go on with the work. It names the untracked files and does not hold them, and a secret in it stops it. The end of a turn sends it, the session start of another machine names it, and `kalfa sync pickup` puts it on a worktree there, or on the checkout that the work once left.
-_Avoid_: snapshot (a Checkpoint is not code), WIP branch, stash
+_Avoid_: snapshot (a handoff is not code), WIP branch, stash
 
 **Continue here**:
-The one step that goes on with an open Task of another machine on this one (ADR 0004), `kalfa agents continue` and a click in booster: the Code bundle comes, the open and idle session that had the Task here before or a new one goes on with it, and the records name this machine. The machine that lost the Task shows its session as moved. It is the Operator's, and nothing does it by itself.
+The one step that goes on with an open Task of another machine on this one (ADR 0004), `kalfa agents continue` and a click in booster: the Code bundle comes, the open and idle session that had the Task here before or a new one goes on with it, and the records name this machine. The machine that lost the Task shows its session as moved. It is the user's, and nothing does it by itself.
 _Avoid_: handover, transfer, pickup (which brings the code alone)
 
 **Memory record**:

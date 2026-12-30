@@ -4,7 +4,7 @@
 // goes to the session on the thread for its side (the asking session or the
 // session that took it, then the request session kalfa started for that
 // side), and when none of them lives it starts a new request session in the
-// Agent's store and writes it in the thread. A session the Operator talks to is
+// Agent's store and writes it in the thread. A session the user talks to is
 // passed over, also when it asked or took the thread: the request session
 // goes on with its side, and only the end of the thread comes to it, as a prompt
 // of its own once it is free (since 2026-12-13, results.ts). So a request never
@@ -12,9 +12,9 @@
 // included. A side that a session on another machine holds stays with it (ADR
 // 0004): nothing starts for it here, and the thread, which travels, tells it
 // what happened. A request session for a thread that nobody took starts on the
-// machine in use alone (elsewhere.ts): where the Operator is not, the thread waits,
+// machine in use alone (elsewhere.ts): where the user is not, the thread waits,
 // and `kalfa agents request nudge`, which booster runs on every machine, starts it on
-// the one where the Operator types next. A nudge that reaches no one loses nothing: the session start of the
+// the one where the user types next. A nudge that reaches no one loses nothing: the session start of the
 // Agent lists its threads, and `kalfa agents request nudge` sends again to a receiver
 // that has not taken its thread. A conversation that asked gets no nudge: what
 // comes back is a result for it (conversation.ts). When the thread is done or dropped, its request
@@ -31,7 +31,7 @@ import { askerWords, isFromConversation, isLive, readThread, type SessionRef, ty
 
 /** How long a receiver may leave its thread untaken before `kalfa agents request nudge` sends again. */
 export const RENUDGE_MS = 5 * 60_000;
-/** The same for a thread that no nudge reached yet, where another machine is known: it can wait for the Operator to come to this one. Long enough that the nudge of the command that wrote it is over. */
+/** The same for a thread that no nudge reached yet, where another machine is known: it can wait for the user to come to this one. Long enough that the nudge of the command that wrote it is over. */
 const FIRST_NUDGE_MS = 60_000;
 
 /** The side of a thread that a nudge goes to. */
@@ -69,10 +69,10 @@ const show = (id: string) => `kalfa agents request show ${id}`;
 /** The prompt that tells the receiver of a new (or released) thread to take it. */
 export const takeText = (t: Thread): string => `kalfa request ${t.id}: ${askerWords(t)} asks Agent ${t.to}: "${t.summary}". Read it (${show(t.id)}), then take it at once: kalfa agents request take ${t.id}.`;
 
-/** The nudge that asks the receiver of `thread` to take it; also where the Operator is not, when they ask for it there (`here`). */
+/** The nudge that asks the receiver of `thread` to take it; also where the user is not, when they ask for it there (`here`). */
 export const takeNudge = (thread: Thread, here = false): Nudge => ({ ...nudgeTo(thread, 'receiver', takeText(thread)), take: !here });
 
-/** The nudge that starts a request session here for the side of `thread` that a session on another machine held, after the Operator's yes: no session of this machine is on it. */
+/** The nudge that starts a request session here for the side of `thread` that a session on another machine held, after the user's yes: no session of this machine is on it. */
 export function goOnNudge(thread: Thread, side: NudgeSide): Nudge {
 	const work = side === 'asker' ? `as the asking Agent ${thread.from.agent}: answer the question, or check the answer's proof` : thread.taker ? `as the receiving Agent ${thread.to}: go on with its work` : `as the receiving Agent ${thread.to}: take it at once (kalfa agents request take ${thread.id})`;
 	const text = `kalfa request ${thread.id}: this session goes on here with the thread "${thread.summary}", which a session on another machine had. Read it (${show(thread.id)}), then work it ${work}.`;
@@ -85,7 +85,7 @@ const TEXTS: Partial<Record<Verb, (t: Thread, by: string) => string>> = {
 	ask: (t) => `kalfa request ${t.id}: Agent ${t.to} asks a question about "${t.summary}". Read it (${show(t.id)}), then answer it: kalfa agents request reply ${t.id}.`,
 	reply: (t) => `kalfa request ${t.id}: ${isFromConversation(t) ? 'the conversation that asked' : askerWords(t)} replied about "${t.summary}". Read it: ${show(t.id)}.`,
 	answer: (t) => `kalfa request ${t.id}: Agent ${t.to} answered "${t.summary}". Check its proof (${show(t.id)}), then kalfa agents request done ${t.id}, or reply.`,
-	drop: (t, by) => `kalfa request ${t.id}: ${by === 'operator' ? 'the Operator' : by === t.from.agent && isFromConversation(t) ? 'the conversation that asked' : `Agent ${by}`} dropped "${t.summary}"; stop its work. Why: ${show(t.id)}.`,
+	drop: (t, by) => `kalfa request ${t.id}: ${by === 'operator' ? 'the user' : by === t.from.agent && isFromConversation(t) ? 'the conversation that asked' : `Agent ${by}`} dropped "${t.summary}"; stop its work. Why: ${show(t.id)}.`,
 };
 
 /** Who hears of `verb` on `thread` (the thread after it), and what they read. */
@@ -129,12 +129,12 @@ export type Delivery = Reached | { agent: string; side: NudgeSide; how: 'none'; 
 /** Why nothing is started or typed here for a side that the session `ref`, of another machine, holds. */
 const heldThere = (ref: SessionRef): string => `${sessionWords(ref)} holds its side of the thread, which goes on there`;
 
-/** Types the nudge into a live session on the thread that the Operator does not talk to, or starts a request session for it in the Agent's store. */
+/** Types the nudge into a live session on the thread that the user does not talk to, or starts a request session for it in the Agent's store. */
 export function deliver(nudge: Nudge, { host, agents, env }: DeliveryDeps): Delivery {
 	const { agent: name, side, text } = nudge;
 	const none = (why: string): Delivery => ({ agent: name, side, how: 'none', why });
 	const kept = nudge.listed ? 'its session start lists the thread' : 'the thread holds it';
-	if (!host) return none(`no session host with Agents (booster) on this machine; ${kept}`);
+	if (!host) return none(`no session host with Agents, such as booster or Casterm, on this machine; ${kept}`);
 	const live = host.sessions();
 	const own = nudge.sessions.map((ref) => liveSession(live, host, ref, env)).find((session) => session && takesPrompts(session, env));
 	if (own) {
@@ -215,15 +215,15 @@ const SUMMARY_MAX = 200;
 
 /** What the turn that the end of a thread starts does first: the asking side has checked the answer before it marks the thread done, and only the session that took a dropped thread has work to stop. */
 function turnOf(thread: Thread, side: NudgeSide): string {
-	if (thread.status === 'done') return `Its answer was checked already: read it (${show(thread.id)}) and tell the Operator the outcome in a few lines.`;
-	return `${side === 'receiver' ? 'Stop its work, read why' : 'Read why'} (${show(thread.id)}) and tell the Operator the reason in a few lines.`;
+	if (thread.status === 'done') return `Its answer was checked already: read it (${show(thread.id)}) and tell the user the outcome in a few lines.`;
+	return `${side === 'receiver' ? 'Stop its work, read why' : 'Read why'} (${show(thread.id)}) and tell the user the reason in a few lines.`;
 }
 
-/** How a thread that ended reads to a session on it (`text`, and `turn` in a prompt of its own), and to the Operator in the notice of it (`line`). */
+/** How a thread that ended reads to a session on it (`text`, and `turn` in a prompt of its own), and to the user in the notice of it (`line`). */
 function endOf(thread: Thread, side: NudgeSide): { text: string; line: string; turn: string } {
 	const [what, other] = side === 'asker' ? [`of this Agent to Agent ${thread.to}`, `to Agent ${thread.to}`] : [`from ${askerWords(thread)}, which this session took,`, `from ${askerWords(thread)}`];
 	const by = thread.messages.at(-1)?.by;
-	const how = thread.status === 'done' ? 'is done, its answer checked' : `was dropped by ${by === 'operator' ? 'the Operator' : by === thread.from.agent ? askerWords(thread) : `Agent ${by}`}${side === 'receiver' ? ', so its work stops' : ''}`;
+	const how = thread.status === 'done' ? 'is done, its answer checked' : `was dropped by ${by === 'operator' ? 'the user' : by === thread.from.agent ? askerWords(thread) : `Agent ${by}`}${side === 'receiver' ? ', so its work stops' : ''}`;
 	const summary = oneLine(thread.summary, SUMMARY_MAX);
 	return {
 		text: [`Request ${thread.id} ${what} ${how}: ${summary}`, `  The thread: ${show(thread.id)}`].join('\n'),

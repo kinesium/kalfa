@@ -1,8 +1,8 @@
-// The Task Record: one Task's Sections with what was done, found with proof,
-// decided, what to remember and the next step. Where it lives is task-store.ts;
-// this is the file itself: a YAML header, then one `## Section:` block per
-// closed Section, each made of a `*Closed <time>*` line and `**Part:** text`
-// parts. A record from before 2026-12-12 has days only: no
+// The Task Record: where the work of one Task stands now (task-live.ts), and
+// its Sections with what was done, found with proof, decided, what to remember
+// and the next step. Where it lives is task-store.ts; this is the file itself: a
+// YAML header, the live part, then one `## Section:` block per closed Section,
+// each made of a `*Closed <time>*` line and `**Part:** text` parts. A record from before 2026-12-12 has days only: no
 // `started-at`, `closed-at` or Closed line, and nothing fills them in later.
 // Since 2026-12-13 the Closed line also says where the Section was made (ADR
 // 0004): `*Closed <time> on <machine> at <commit>, <n> commits not pushed*`,
@@ -15,6 +15,7 @@ import { isProjectKey } from './memory/home.ts';
 import { recordId } from './memory/record.ts';
 import { cutText } from './cut-text.ts';
 import { oneLine } from './one-line.ts';
+import { isEmptyLive, isLivePart, type Live, LIVE_PARTS, liveLines, noLive, renderLive, stepsDone, withPart } from './task-live.ts';
 import { MACHINE_NAME } from './settings.ts';
 import { parseVersioned, type VersionedFormat } from './versioned-file.ts';
 import { workKind } from './work-kind.ts';
@@ -25,7 +26,7 @@ export const REMEMBER_PART = 'Remember';
 /** The Core's parts, in the order a Section prints them. Module parts are `<module>.<part>`. */
 export const CORE_PARTS = ['Done', 'Found', 'Decisions', REMEMBER_PART, 'Next'] as const;
 /** Old part names, read and written as their new name, so older records and habits still work. */
-const RENAMED_PARTS: Readonly<Record<string, (typeof CORE_PARTS)[number]>> = { 'Memory candidates': REMEMBER_PART, 'Lesson candidates': REMEMBER_PART };
+const RENAMED_PARTS: Readonly<Record<string, string>> = { 'Memory candidates': REMEMBER_PART, 'Lesson candidates': REMEMBER_PART };
 /** The close part that answers the Task's finish line: `holds — <proof>` or `not met — <why>`. */
 export const DONE_WHEN_PART = 'Done when';
 /** The parts that only the close of an autonomous Task has: how to see what changed, and how to undo it. */
@@ -62,7 +63,7 @@ const workPartSchema = z.union([
 
 export type WorkPart = z.infer<typeof workPartSchema>;
 
-/** How an autonomous Task ended whose finish line does not hold: at a design that waits for the Operator's yes, or stopped for a reason that needs them. */
+/** How an autonomous Task ended whose finish line does not hold: at a design that waits for the user's yes, or stopped for a reason that needs them. */
 const taskEnd = z.union([
 	z.strictObject({
 		is: z.literal('design'),
@@ -77,9 +78,11 @@ export type TaskEnd = z.infer<typeof taskEnd>;
 const headerSchema = z.strictObject({
 	schema: z.literal(1),
 	goal: z.string().min(1),
+	/** The branch of its code, where it has one; `branches` where it has more. A Task without either is held by its session. */
 	branch: z.string().optional(),
+	branches: z.array(z.string().min(1)).min(2).optional(),
 	plan: z.string().optional(),
-	/** The finish line, set at start; a record from before Plan 8 has none. */
+	/** The finish line. An agent sets it at the start; a Task that a person wrote down can have none until the work begins. */
 	'done-when': z
 		.string()
 		.trim()
@@ -87,13 +90,13 @@ const headerSchema = z.strictObject({
 		.refine((s) => !s.includes('\n'), 'the Done when line is one line')
 		.optional(),
 	kind: workKind.optional(),
-	/** Its session asks the Operator nothing and ends with a brief, since they marked the Note that it does; without it the Task is guided. */
+	/** Its session asks the user nothing and ends with a debrief, since they marked the Note that it does; without it the Task is guided. */
 	mode: z.literal(AUTONOMOUS).optional(),
 	/** Only of an autonomous Task that is closed: one without it is done. */
 	end: taskEnd.optional(),
 	/** The request thread a worker session's Task does the work of (ADR 0005); its close reports there. */
 	thread: recordId.optional(),
-	/** The session that started the worker or the orchestrator of this Task for the Operator's own work (`kalfa agents worker`, `kalfa agents orchestrator`); its close reports there. */
+	/** The session that started the worker or the orchestrator of this Task for the user's own work (`kalfa agents worker`, `kalfa agents orchestrator`); its close reports there. */
 	starter: hostSessionSchema.optional(),
 	/** The session that has this Task as its own where the Task has no branch, an orchestrator's or that of a worker with a name: the last one where it started more than once; it stays after the close. For readers of the record: the session itself finds its Task by its line of work (own-task.ts). */
 	session: hostSessionSchema.optional(),
@@ -112,6 +115,16 @@ const headerSchema = z.strictObject({
 });
 
 export type TaskHeader = z.infer<typeof headerSchema>;
+
+/** The branches of the Task's code; none for one that has no code, or whose session works in the main checkout. */
+export const taskBranches = ({ branch, branches }: Pick<TaskHeader, 'branch' | 'branches'>): readonly string[] => branches ?? (branch === undefined ? [] : [branch]);
+
+/** These branches as the fields of a header, each once. */
+export function branchFields(names: readonly string[]): Pick<TaskHeader, 'branch' | 'branches'> {
+	const each = [...new Set(names)];
+	if (each.length > 1) return { branches: each };
+	return each.length ? { branch: each[0] } : {};
+}
 
 export const taskRecordFormat: VersionedFormat<TaskHeader> = { name: 'Task Record', current: 1, schema: headerSchema };
 
@@ -139,6 +152,8 @@ export interface TaskRecord {
 	id: string;
 	path: string;
 	header: TaskHeader;
+	/** Where the work stands now; none in a Task that nobody wrote it for. */
+	live?: Live;
 	sections: Section[];
 	/** The parts given when the Task closed. */
 	close?: Parts;
@@ -154,7 +169,7 @@ export function taskIdOf(branch: string): string {
  * parts by default), or parts of the enabled Modules. Text before the first
  * part is refused.
  */
-export function parseParts(text: string, isEnabled: (module: string) => boolean, where: string, known: readonly string[] = CORE_PARTS): Parts {
+export function parseParts(text: string, isEnabled: (module: string) => boolean, where: string, known: readonly string[] = CORE_PARTS, canBeEmpty = false): Parts {
 	const parts: Parts = new Map();
 	let current: string | undefined;
 	const lines: Record<string, string[]> = {};
@@ -176,7 +191,7 @@ export function parseParts(text: string, isEnabled: (module: string) => boolean,
 	}
 	for (const name of parts.keys()) {
 		const body = lines[name]!.join('\n').trim();
-		if (!body) throw new KalfaError(`${where}: the part **${name}:** is empty`);
+		if (!body && !canBeEmpty) throw new KalfaError(`${where}: the part **${name}:** is empty`);
 		parts.set(name, body);
 	}
 	return parts;
@@ -196,6 +211,12 @@ export function sectionParts(text: string, modules: readonly string[]): Parts {
 	return parts;
 }
 
+/** Parts of the live part of a Task; one that is empty, or that says `none`, clears it. */
+export function liveParts(text: string): Parts {
+	const parts = parseParts(text, () => false, 'the live part of the Task', LIVE_PARTS, true);
+	return new Map([...parts].map(([name, body]) => [name, /^none\.?$/i.test(body) ? '' : body]));
+}
+
 /** The closing parts of the Task with this header, which may answer its finish line. */
 export function closeParts(text: string, modules: readonly string[], { mode }: Pick<TaskHeader, 'mode'>): Parts {
 	return parseParts(text, (module) => modules.includes(module), 'the Task close', mode ? CLOSE_PARTS : GUIDED_CLOSE_PARTS);
@@ -203,21 +224,21 @@ export function closeParts(text: string, modules: readonly string[], { mode }: P
 
 /** How the finish line of a guided Task is answered, and that of an autonomous one, whose session asks nobody. */
 const HOW_TO_CLOSE = [
-	'Check it, ask the Operator whether it holds, then close again with a part:',
+	'Check it, ask the user whether it holds, then close again with a part:',
 	`  **${DONE_WHEN_PART}:** holds — <proof>`,
 	`  **${DONE_WHEN_PART}:** not met — <why, and the open record or Plan that takes the rest>`,
 ].join('\n');
 const HOW_TO_END = [
 	'This Task is autonomous: check the line yourself, ask nobody, and close again with one of the three ends:',
-	`  done:    **${DONE_WHEN_PART}:** holds — <proof>, with **${SEE_PART}:** <how the Operator sees it, and in which version> and **${UNDO_PART}:** <how it is undone>`,
+	`  done:    **${DONE_WHEN_PART}:** holds — <proof>, with **${SEE_PART}:** <how the user sees it, and in which version> and **${UNDO_PART}:** <how it is undone>`,
 	`  design:  --end design [--page <path>] and **${DONE_WHEN_PART}:** not met — <what the yes is needed for>`,
-	`  stopped: --end stopped --reason ${STOP_REASONS.join('|')} and **${DONE_WHEN_PART}:** not met — <what is needed and the question to the Operator, in one or two sentences, then the recommendation with its reason, which begins with "I recommend">`,
+	`  stopped: --end stopped --reason ${STOP_REASONS.join('|')} and **${DONE_WHEN_PART}:** not met — <what is needed and the question to the user, in one or two sentences, then the recommendation with its reason, which begins with "I recommend">`,
 	`On a branch, commit all of the work first. Each has **Done:** <what changed> and **Decisions:** with one item per decision, "- <decision> Alternative: <other>", or the word none.`,
 ].join('\n');
 
 /**
  * A Task with a finish line closes only when the close answers it, so the
- * agent checks the line and, in guided work, asks the Operator first. A Task
+ * agent checks the line and, in guided work, asks the user first. A Task
  * from before the line existed closes as it did.
  */
 export function checkDoneWhen(header: TaskHeader, close: Parts | undefined): void {
@@ -232,7 +253,7 @@ export function checkDoneWhen(header: TaskHeader, close: Parts | undefined): voi
 	}
 }
 
-/** A decision that an autonomous session took by itself, with the one that the Operator can ask for in its place. */
+/** A decision that an autonomous session took by itself, with the one that the user can ask for in its place. */
 export interface Decision {
 	text: string;
 	alternative: string;
@@ -255,7 +276,7 @@ function decisionsIn(text: string): { decisions: Decision[]; faults: string[] } 
 	return found;
 }
 
-/** Refuses the close of an autonomous Task that is not one of its three ends with a whole brief, and of a guided one that has an end. */
+/** Refuses the close of an autonomous Task that is not one of its three ends with a whole debrief, and of a guided one that has an end. */
 export function checkEnd(header: TaskHeader, close: Parts | undefined, end: TaskEnd | undefined): void {
 	if (!header.mode) {
 		if (end) throw new KalfaError('this Task is guided, and only an autonomous one closes with --end; say how it stands in **Done when:** alone');
@@ -280,7 +301,7 @@ export function verdictOf(record: TaskRecord): Verdict {
 	return (answer as Verdict | undefined) ?? 'not answered';
 }
 
-/** The verdict, with the end of an autonomous Task that needs the Operator: `not met, stopped: secret`. */
+/** The verdict, with the end of an autonomous Task that needs the user: `not met, stopped: secret`. */
 export function verdictWords(record: TaskRecord): string {
 	const { end } = record.header;
 	return [verdictOf(record), ...(end ? [end.is === 'design' ? `it ends at a design${end.page ? ` (${end.page})` : ''}` : `stopped: ${end.for}`] : [])].join(', ');
@@ -292,8 +313,8 @@ export function reasonOf(record: TaskRecord): string {
 	return /[\p{L}\p{N}]/u.test(reason) ? reason : '';
 }
 
-/** What the Operator reads of an autonomous Task that ended. */
-export interface Brief {
+/** What the user reads of an autonomous Task that ended. */
+export interface Debrief {
 	changed: string;
 	decisions: Decision[];
 	see?: string;
@@ -304,8 +325,8 @@ export interface Brief {
 	undo?: string;
 }
 
-/** The brief of a closed autonomous Task; none of any other. */
-export function briefOf(record: TaskRecord): Brief | undefined {
+/** The debrief of a closed autonomous Task; none of any other. */
+export function debriefOf(record: TaskRecord): Debrief | undefined {
 	const { header, close } = record;
 	if (!header.mode || header.status !== 'closed' || !close) return undefined;
 	const reason = reasonOf(record);
@@ -357,7 +378,7 @@ const renderHeader = ({ updated, ...header }: TaskHeader): string => `---\n${str
 export const withHeader = (text: string, header: TaskHeader): string => text.replace(/^---\r?\n[\s\S]*?\n---/, () => renderHeader(header));
 
 export function renderRecord(record: Omit<TaskRecord, 'id' | 'path'>): string {
-	const blocks = [renderHeader(record.header)];
+	const blocks = [renderHeader(record.header), ...renderLive(record.live)];
 	blocks.push(...record.sections.map(renderSection));
 	if (record.close) blocks.push(`${CLOSE_HEADING}\n\n${renderParts(record.close)}`);
 	return `${blocks.join('\n\n')}\n`;
@@ -375,7 +396,9 @@ export function parseRecord(text: string, path: string, id: string): TaskRecord 
 	for (const block of blocks) {
 		const [heading = '', ...rest] = block.split('\n');
 		const body = rest.join('\n');
-		if (heading.startsWith(SECTION_HEADING)) {
+		const live = heading.slice('## '.length).trim();
+		if (isLivePart(live)) record.live = withPart(record.live ?? noLive(), live, body);
+		else if (heading.startsWith(SECTION_HEADING)) {
 			record.sections.push(parseSection(heading.slice(SECTION_HEADING.length).trim(), body, anyModule, path));
 		} else if (heading.trim() === CLOSE_HEADING) {
 			record.close = parseParts(body, anyModule, path, CLOSE_PARTS);
@@ -388,14 +411,14 @@ export function parseRecord(text: string, path: string, id: string): TaskRecord 
 
 const firstLine = (text: string | undefined) => text?.split('\n').find((line) => line.trim())?.trim();
 
-/** The first line of the last Section's Next part; `undefined` before the first Section. */
-export const nextStep = (record: TaskRecord): string | undefined => record.sections.at(-1)?.parts.get('Next')?.split('\n')[0];
-
 /** The Next part that tells where the Task stands: the close's, else the last Section's. */
 export const nextPart = (record: TaskRecord): string | undefined => record.close?.get('Next') ?? record.sections.at(-1)?.parts.get('Next');
 
-/** The first line of the Next part that tells where the Task stands; `undefined` before one is written. */
-export const nextLine = (record: TaskRecord): string | undefined => firstLine(nextPart(record));
+/** The first step that is not done. */
+const openStep = ({ live }: TaskRecord): string | undefined => live?.steps.find(({ done }) => !done)?.text;
+
+/** What comes next in one line: the first open step, else the first line of the Next part; `undefined` before one is written. */
+export const nextLine = (record: TaskRecord): string | undefined => openStep(record) ?? firstLine(nextPart(record));
 
 /** The most characters of each text of a Task in a view that tells where that one Task stands, and in a list of several. */
 export const SHORT_MAX = 600;
@@ -411,23 +434,25 @@ export interface TaskInShort {
 /**
  * The goal, the finish line and the Next step for a view that only points at
  * the Task, each at most `max` characters: a goal can be a page long, and a
- * harness cuts a report that is too long. The Handoff has them whole.
+ * harness cuts a report that is too long. The brief has them whole.
  */
 export function taskInShort(record: TaskRecord, max = SHORT_MAX): TaskInShort {
 	const short = (text: string | undefined) => (text ? oneLine(text, max) : undefined);
 	return { goal: oneLine(record.header.goal, max), doneWhen: short(record.header['done-when']), next: short(nextLine(record)) };
 }
 
-/** The few lines the Operator reads after /clear: what was done, where the work stands, what is next. */
-export function briefView(record: TaskRecord): string {
+/** The few lines the user reads after /clear: what was done, where the work stands, what is next. */
+export function fewLines(record: TaskRecord): string {
 	const { sections } = record;
 	const { goal, doneWhen, next } = taskInShort(record);
 	const last = sections.at(-1);
+	const steps = record.live?.steps.length ? stepsDone(record.live) : undefined;
 	const state = last ? `${last.title}: ${firstLine(last.parts.get('Found')) ?? firstLine(last.parts.get('Done')) ?? 'nothing recorded'}` : undefined;
 	return [
 		`Task ${record.id}: ${goal}`,
 		...(doneWhen ? [`  Done when: ${doneWhen}`] : []),
 		`  Done: ${sections.length ? sections.map((s) => s.title).join('; ') : 'no Section closed yet'}`,
+		...(steps ? [`  Steps: ${steps}`] : []),
 		...(state ? [`  State: ${state}`] : []),
 		`  Next: ${next ?? 'not recorded'}`,
 	].join('\n');
@@ -436,25 +461,26 @@ export function briefView(record: TaskRecord): string {
 const cutPart = (text: string, max: number): string => (text.length > max ? `${cutText(text, max - 2)} …` : text);
 
 /**
- * The short view a fresh session reads to go on with the Task. `more` is what the record alone does not say, the state of an orchestrator's parts and a last Section of another machine: `handoffOf` (src/modules/parts.ts) reads them and is what a command or a handler calls.
+ * The short view a fresh session reads to go on with the Task. `more` is what the record alone does not say, the state of an orchestrator's parts and a last Section of another machine: `briefOf` (src/modules/parts.ts) reads them and is what a command or a handler calls.
  * With `max`, each text of the record has at most that many characters.
  */
-export function handoffView(record: TaskRecord, more: readonly string[] = [], max = Number.POSITIVE_INFINITY): string {
+export function briefView(record: TaskRecord, more: readonly string[] = [], max = Number.POSITIVE_INFINITY): string {
 	const { header, sections } = record;
 	const cut = (text: string) => cutPart(text, max);
 	const last = sections.at(-1);
 	const lines = [`Task ${record.id}: ${cut(header.goal)} (${header.status}${header.plan ? `; Plan ${header.plan}` : ''})`];
 	if (header['done-when']) lines.push(`Done when: ${cut(header['done-when'])}`);
 	if (header.kind) lines.push(`Kind of work: ${header.kind}`);
-	if (header.mode) lines.push(`Mode: ${header.mode}${header.end ? `; ${verdictWords(record)}` : ', so its session asks the Operator nothing and closes with one of the three ends and a brief'}`);
+	if (header.mode) lines.push(`Mode: ${header.mode}${header.end ? `; ${verdictWords(record)}` : ', so its session asks the user nothing and closes with one of the three ends and a debrief'}`);
 	if (header.thread) lines.push(`Request thread: ${header.thread} (kalfa agents request show ${header.thread}); the Task's close reports there`);
 	if (header.starter) lines.push(`Started by ${sessionWords(header.starter)}; the Task's close reports there`);
 	lines.push(`Record: ${record.path}`, ...more);
-	if (sections.length) lines.push(`Sections closed: ${cut(sections.map((s) => s.title).join('; '))}`);
+	lines.push(...liveLines(record.live, max).flatMap((text) => ['', text]));
+	if (sections.length) lines.push(...(isEmptyLive(record.live) ? [] : ['']), `Sections closed: ${cut(sections.map((s) => s.title).join('; '))}`);
 	if (last?.parts.get('Found')) lines.push('', `Found in "${last.title}":`, cut(last.parts.get('Found')!));
 	const remember = sections.flatMap((s) => (s.parts.get(REMEMBER_PART) ? [s.parts.get(REMEMBER_PART)!] : []));
 	if (remember.length) lines.push('', `${REMEMBER_PART}:`, cut(remember.join('\n')));
-	lines.push('', `Next: ${cut(nextPart(record) ?? 'not recorded')}`);
+	lines.push('', `Next: ${cut(nextPart(record) ?? openStep(record) ?? 'not recorded')}`);
 	return lines.join('\n');
 }
 
@@ -468,7 +494,7 @@ const FOCUS_TITLES_MAX = 1000;
  * What a context summary must keep so the session goes on with the Task: the
  * goal, the finish line, the Decisions of the Sections (the newest first when
  * they do not all fit) and the next step. A long text is cut: the session gets
- * the Handoff again after the compaction.
+ * the brief again after the compaction.
  */
 export function compactFocus(record: TaskRecord): string {
 	const { sections } = record;
@@ -477,11 +503,12 @@ export function compactFocus(record: TaskRecord): string {
 		`This session works on kalfa Task ${record.id} (record: ${record.path}). Keep these in the summary, word for word where you can:`,
 		`- Goal: ${goal}`,
 		...(doneWhen ? [`- Done when: ${doneWhen}`] : []),
-		...(record.header.mode ? [`- Mode: ${record.header.mode}, so the session asks the Operator nothing`] : []),
+		...(record.header.mode ? [`- Mode: ${record.header.mode}, so the session asks the user nothing`] : []),
 		...(sections.length ? [`- Sections closed: ${cutPart(sections.map((s) => s.title).join('; '), FOCUS_TITLES_MAX)}`] : []),
 	];
-	const next = `- Next: ${cutPart(nextPart(record) ?? 'not recorded; keep the step the session was on', FOCUS_NEXT_MAX)}`;
-	const tail = [next, 'Keep also what the Next step needs that the record does not hold: the files changed since the last Section, the commands run and their results, and open questions to the Operator.'];
+	const next = `- Next: ${cutPart(nextPart(record) ?? openStep(record) ?? 'not recorded; keep the step the session was on', FOCUS_NEXT_MAX)}`;
+	const live = isEmptyLive(record.live) ? [] : ['- The live part of its record (steps, decisions, questions, files) loads again by itself; leave it out.'];
+	const tail = [...live, next, 'Keep also what the Next step needs that the record does not hold: the files changed since the last Section, the commands run and their results, and open questions to the user.'];
 
 	const decisions = recentDecisions(sections, COMPACT_FOCUS_MAX - [...head, ...tail].join('\n').length - 30);
 	return [...head, ...(decisions.length ? ['- Decisions:', ...decisions] : []), ...tail].join('\n');

@@ -595,7 +595,7 @@ ended, and a Note that becomes guided while its Task is at work. The amendment o
 
 ## Amendment 2026-12-30: a card goes on after its Task
 
-An autonomous Task ends with a brief, and the Operator has one of three answers to
+An autonomous Task ends with a debrief, and the Operator has one of three answers to
 it: they want something else in place of a part, they answer the question of a Task
 that stopped, or they want the work taken back. Each is a new Task on a new branch
 from the same Note, by the same command.

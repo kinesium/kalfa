@@ -3,7 +3,7 @@
 // sync stops for a person as at any other conflict (ADR 0004).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { NoteJson } from '../../src/cli/json.ts';
+import type { NoteJson } from '../planner/json.ts';
 import { REGISTRY_FILE } from '../../src/core/memory/home-raise.ts';
 import { homeFormat, MODES_FORMAT } from '../../src/core/memory/home-format.ts';
 import { modeInWork } from '../../src/core/mode-in-work.ts';

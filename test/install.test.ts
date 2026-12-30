@@ -1,16 +1,19 @@
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { claudeAdapter } from '../src/adapters/claude/adapter.ts';
 import { claudeUser } from '../src/adapters/claude/user.ts';
+import { buildCommand } from '../src/cli/commands/build.ts';
 import { installCommand, uninstallCommand } from '../src/cli/commands/install.ts';
 import { KalfaError } from '../src/core/errors.ts';
-import type { MachineStepContext } from '../src/core/machine-step.ts';
-import { captureIo, tempRepo } from './helpers.ts';
+import { captureIo, gitRepo, tempRepo } from './helpers.ts';
 
 const modulesDir = tempRepo({
-	'guardrails/module.yaml': "schema: 1\ndescription: Hard rules.\ncommands:\n  ask: ['git clean *', 'git restore *']\n",
+	'guardrails/module.yaml': "schema: 2\nsummary: Hard rules\napprovals:\n  ask: ['git clean *', 'git restore *']\n",
+	'memory/module.yaml': 'schema: 2\nsummary: What was learned\n',
+	'meter/module.yaml': 'schema: 2\nsummary: How full a session is\n',
+	'planner/module.yaml': 'schema: 2\nsummary: The work\n',
 });
 const pkg = tempRepo({ 'package.json': '{}\n', 'dist/kalfa-hook': '', 'dist/adapters/claude/status-tap': '' });
 const shim = join(pkg, 'dist/kalfa-hook');
@@ -27,8 +30,18 @@ const OPERATOR = {
 	hooks: { PreToolUse: [FOREIGN], Notification: [{ hooks: [{ type: 'command', command: 'notify-me' }] }] },
 };
 
-function machine(settings: unknown, modules = '[guardrails]'): string {
-	const files: Record<string, string> = { '.config/kalfa/config.yaml': `schema: 1\nmodules: ${modules}\n` };
+const machineSettings = (modules: string) => `schema: 2\nmodules: ${modules}\n`;
+
+/** A Module `name` whose `module.mjs` has a machine step with these functions; a function can write to the file `calls` in HOME. */
+const withStep = (name: string, step: string): Record<string, string> => ({
+	[`${name}/module.yaml`]: `schema: 2\nsummary: The Module ${name}\n`,
+	[`${name}/module.mjs`]: `import { appendFileSync } from 'node:fs';\nimport { join } from 'node:path';\nconst call = (what, { env, moduleDir, dryRun }) => appendFileSync(join(env.HOME, 'calls'), \`\${what} ${name} \${moduleDir} dry=\${dryRun}\\n\`);\nexport default { machine: ${step} };\n`,
+});
+
+const ALL = '[guardrails, memory, meter, planner]';
+
+function machine(settings: unknown, modules = ALL): string {
+	const files: Record<string, string> = { '.config/kalfa/config.yaml': machineSettings(modules) };
 	if (settings !== undefined) files['.claude/settings.json'] = JSON.stringify(settings);
 	return tempRepo(files);
 }
@@ -64,7 +77,7 @@ test('install adds a hook per Core event, wraps the status line and adds the app
 	assert.equal(backups(home).length, 1, 'no backup when nothing changes');
 });
 
-test("install takes over hand-written kalfa hooks without a second copy, and uninstall leaves the Operator's settings", async () => {
+test("install takes over hand-written kalfa hooks without a second copy, and uninstall leaves the user's settings", async () => {
 	const hand = { matcher: '^(startup|resume)$', hooks: [{ type: 'command', command: "'/old place/kalfa-hook' claude session.start", timeout: 10 }] };
 	const before = { ...OPERATOR, hooks: { ...OPERATOR.hooks, SessionStart: [{ hooks: [{ type: 'command', command: 'herdr-state' }] }, hand] } };
 	const home = machine(before);
@@ -77,7 +90,7 @@ test("install takes over hand-written kalfa hooks without a second copy, and uni
 	const removed = await run(uninstall, home);
 	assert.equal(removed.code, 0);
 	const left = settings(home);
-	// The hand-written kalfa hook is kalfa's too, so it goes; the Operator's approval that a Module also wants stays.
+	// The hand-written kalfa hook is kalfa's too, so it goes; the user's approval that a Module also wants stays.
 	assert.deepEqual(left, { ...OPERATOR, hooks: { ...OPERATOR.hooks, SessionStart: [{ hooks: [{ type: 'command', command: 'herdr-state' }] }] } });
 	assert.ok(!existsSync(join(home, '.config/kalfa/install.yaml')));
 });
@@ -103,7 +116,7 @@ test("install turns off the harness's own memory, and uninstall puts back the va
 	}
 });
 
-test('install sets the idle compaction size in env next to the Operator\'s variables; uninstall removes only it', async () => {
+test('install sets the idle compaction size in env next to the user\'s variables; uninstall removes only it', async () => {
 	const cases: Array<typeof OPERATOR & { env?: Record<string, string> }> = [OPERATOR, { ...OPERATOR, env: { MY_VAR: '1' } }, { ...OPERATOR, env: { CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: '300000' } }];
 	for (const operator of cases) {
 		const home = machine(operator);
@@ -126,7 +139,7 @@ test('an install.yaml from before the settings map still puts back the memory se
 	assert.equal(settings(home).autoMemoryEnabled, true);
 });
 
-test("the Operator's own memory setting stays theirs: already off, or changed after the install", async () => {
+test("the user's own memory setting stays theirs: already off, or changed after the install", async () => {
 	const already = machine({ ...OPERATOR, autoMemoryEnabled: false });
 	await run(install, already);
 	await run(uninstall, already);
@@ -142,7 +155,7 @@ test("the Operator's own memory setting stays theirs: already off, or changed af
 });
 
 test('without a settings file, install writes one, and uninstall leaves it empty', async () => {
-	const home = machine(undefined, '[]');
+	const home = machine(undefined, '[meter]');
 	await run(install, home);
 	assert.equal(settings(home).statusLine.command, tap);
 	assert.equal(backups(home).length, 0);
@@ -185,85 +198,124 @@ test("the Claude user layout names the programs of kalfa's hooks once each, quot
 	assert.deepEqual(claudeUser.hookPrograms({ model: 'x' }), []);
 });
 
-test("a machine step's entries go into the agent's environment beside the Operator's; a Module switched off or uninstall puts back what was there", async () => {
-	const step = {
-		install: () => [],
-		uninstall: () => [],
-		agentEnv: (context: MachineStepContext) => ({ GIT_CONFIG_COUNT: '1', GIT_CONFIG_VALUE_0: join(context.env.HOME!, 'hooks') }),
-	};
-	const withEnv = installCommand(adapters, () => [modulesDir], () => pkg, new Map([['guardrails', step]]));
+test("a machine step's entries go into the agent's environment beside the user's; a Module switched off or uninstall puts back what was there", async () => {
+	const dir = tempRepo(withStep('guardrails', "{ install: () => [], uninstall: () => [], agentEnv: ({ env }) => ({ GIT_CONFIG_COUNT: '1', GIT_CONFIG_VALUE_0: join(env.HOME, 'hooks') }) }"));
+	const [withEnv, without] = [installCommand(adapters, () => [dir], () => pkg), uninstallCommand(adapters, () => [dir])];
 	const operator = { ...OPERATOR, env: { MY_VAR: '1', GIT_CONFIG_COUNT: '2' } };
-	const home = machine(operator);
+	const home = machine(operator, '[guardrails]');
 
 	const { out } = await run(withEnv, home);
-	assert.deepEqual(settings(home).env, { MY_VAR: '1', GIT_CONFIG_COUNT: '1', GIT_CONFIG_VALUE_0: join(home, 'hooks'), CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: '100000' });
+	assert.deepEqual(settings(home).env, { MY_VAR: '1', GIT_CONFIG_COUNT: '1', GIT_CONFIG_VALUE_0: join(home, 'hooks') });
 	assert.match(out, /agent-env:GIT_CONFIG_VALUE_0: env\.GIT_CONFIG_VALUE_0 = ".*hooks"; in the environment of the agent's commands/);
 	assert.deepEqual(JSON.parse(readFileSync(join(home, '.config/kalfa/install.yaml'), 'utf8')).harnesses.claude.settings['agent-env:GIT_CONFIG_COUNT'], { previous: '2', value: '1' });
 	assert.equal((await run(withEnv, home)).out.includes('agent-env'), false, 'a second install changes nothing');
 
-	writeFileSync(join(home, '.config/kalfa/config.yaml'), 'schema: 1\nmodules: []\n');
+	writeFileSync(join(home, '.config/kalfa/config.yaml'), machineSettings('[]'));
 	await run(withEnv, home);
-	assert.deepEqual(settings(home).env, { MY_VAR: '1', GIT_CONFIG_COUNT: '2', CLAUDE_CODE_IDLE_COMPACT_MIN_TOKENS: '100000' }, 'the Module is off: its entries go, the earlier value comes back');
+	assert.deepEqual(settings(home).env, operator.env, 'the Module is off: its entries go, the earlier value comes back');
 
-	writeFileSync(join(home, '.config/kalfa/config.yaml'), 'schema: 1\nmodules: [guardrails]\n');
+	writeFileSync(join(home, '.config/kalfa/config.yaml'), machineSettings('[guardrails]'));
 	await run(withEnv, home);
-	await run(uninstall, home);
+	await run(without, home);
 	assert.deepEqual(settings(home), operator);
 });
 
 test('install runs the steps of the machine Modules that are on and records them; uninstall and an install with the Module off undo only those; a failed step gives exit 1', async () => {
-	const calls: string[] = [];
-	const step = (name: string, fail = false) => ({
-		install: (context: MachineStepContext) => {
-			calls.push(`install ${name} ${context.moduleDir} dry=${context.dryRun}`);
-			if (fail) throw new Error('herdr is down');
-			return [`${name} set`];
-		},
-		uninstall: (context: MachineStepContext) => {
-			calls.push(`uninstall ${name} dry=${context.dryRun}`);
-			return [`${name} gone`];
-		},
-	});
-	const steps = new Map([['guardrails', step('guardrails')], ['other', step('other')]]);
-	const otherDir = tempRepo({ 'other/module.yaml': 'schema: 1\ndescription: Another.\n' });
-	const withSteps = installCommand(adapters, () => [modulesDir, otherDir], () => pkg, steps);
-	const home = machine(undefined);
+	const step = "{ install: (c) => (call('install', c), [c.moduleDir.split('/').at(-1) + ' set']), uninstall: (c) => (call('uninstall', c), [c.moduleDir.split('/').at(-1) + ' gone']) }";
+	const dir = tempRepo({ ...withStep('guardrails', step), ...withStep('other', step) });
+	const guardrails = join(dir, 'guardrails');
+	const withSteps = installCommand(adapters, () => [dir], () => pkg);
+	const home = machine(undefined, '[guardrails]');
+	/** What the steps did in `where` since the last question. */
+	const calls = (where = home) => {
+		const path = join(where, 'calls');
+		const lines = existsSync(path) ? readFileSync(path, 'utf8').trim().split('\n') : [];
+		rmSync(path, { force: true });
+		return lines;
+	};
 
 	const dry = await run(withSteps, home, '--dry-run');
 	assert.equal(dry.code, 0);
 	assert.match(dry.out, /guardrails Module:\n  guardrails set\ndry run: nothing was written$/);
-	assert.deepEqual(calls, [`install guardrails ${join(modulesDir, 'guardrails')} dry=true`], "'other' is not a machine Module that is on");
+	assert.deepEqual(calls(), [`install guardrails ${guardrails} dry=true`], "'other' is not on");
 
-	calls.length = 0;
 	assert.equal((await run(withSteps, home)).code, 0);
 	assert.match(readFileSync(join(home, '.config/kalfa/install.yaml'), 'utf8'), /"steps": \[\n\s+"guardrails"\n\s+\]/);
 	const off = machine(undefined, '[]');
 	writeFileSync(join(off, '.config/kalfa/install.yaml'), readFileSync(join(home, '.config/kalfa/install.yaml')));
-	calls.length = 0;
 	assert.match((await run(withSteps, off)).out, /guardrails Module:\n  guardrails gone/);
-	assert.deepEqual(calls, ['uninstall guardrails dry=false'], 'the Module is off now, so install undoes its step');
+	assert.deepEqual(calls(off), [`uninstall guardrails ${guardrails} dry=false`], 'the Module is off now, so install undoes its step');
 
-	calls.length = 0;
-	const io = captureIo(home, { HOME: home });
-	assert.equal(await uninstallCommand(adapters, () => [modulesDir, otherDir], steps).run([], io), 0);
-	assert.deepEqual(calls, ['uninstall guardrails dry=false'], "uninstall undoes only the recorded steps; 'other' never ran");
+	calls();
+	assert.equal((await run(uninstallCommand(adapters, () => [dir]), home)).code, 0);
+	assert.deepEqual(calls(), [`uninstall guardrails ${guardrails} dry=false`], "uninstall undoes only the recorded steps; 'other' never ran");
 	assert.ok(!existsSync(join(home, '.config/kalfa/install.yaml')));
 
-	const failing = installCommand(adapters, () => [modulesDir], () => pkg, new Map([['guardrails', step('guardrails', true)]]));
+	const broken = tempRepo(withStep('guardrails', "{ install: () => { throw new Error('herdr is down'); }, uninstall: () => [] }"));
 	const failIo = captureIo(home, { HOME: home });
-	assert.equal(await failing.run([], failIo), 1);
+	assert.equal(await installCommand(adapters, () => [broken], () => pkg).run([], failIo), 1);
 	assert.match(failIo.stderr.join('\n'), /the guardrails Module's step failed: herdr is down/);
 	assert.ok(existsSync(join(home, '.config/kalfa/install.yaml')), 'the settings are still written');
 });
 
-test('install adds the approvals of the core Modules with no list, and says that the gone name plans can go', async () => {
-	const dir = tempRepo({ 'planner/module.yaml': "schema: 1\nkind: core\ndescription: d\ncommands:\n  allow: ['kalfa plan list*']\n" });
+test('an install for one harness leaves the others as they are; one that speaks the contract gets no settings, and the last uninstall takes the steps out', async () => {
+	const step = "{ install: () => ['set'], uninstall: (c) => (call('uninstall', c), ['gone']) }";
+	const dir = tempRepo(withStep('guardrails', step));
+	const home = machine(OPERATOR, '[guardrails]');
+	const [put, take] = [installCommand(adapters, () => [dir], () => pkg), uninstallCommand(adapters, () => [dir])];
+	const state = () => JSON.parse(readFileSync(join(home, '.config/kalfa/install.yaml'), 'utf8'));
+
+	const { out } = await run(put, home, '--harness', 'castro');
+	assert.match(out, /^castro: it asks kalfa itself, so no settings of it are written$/m);
+	assert.deepEqual(settings(home), OPERATOR);
+	assert.deepEqual([Object.keys(state().harnesses), state().steps], [['castro'], ['guardrails']]);
+
+	await run(put, home);
+	assert.deepEqual(Object.keys(state().harnesses).sort(), ['castro', 'claude'], 'no name: every harness');
+	assert.match((await run(take, home, '--harness', 'claude')).out, /kalfa stays for castro$/);
+	assert.deepEqual(settings(home), OPERATOR);
+	assert.equal(existsSync(join(home, 'calls')), false);
+	await run(take, home, '--harness', 'castro');
+	assert.ok(existsSync(join(home, 'calls')) && !existsSync(join(home, '.config/kalfa/install.yaml')));
+	await assert.rejects(run(put, home, '--harness', 'Not a name'), { name: 'UsageError' });
+});
+
+test("the skills and the rules of the machine's Modules are links in the harness's own folder, which a build does not write again, and go with the Module", async () => {
+	const dir = tempRepo({ 'planner/module.yaml': 'schema: 2\nsummary: The work\n', 'planner/skills/continue/SKILL.md': '---\nname: continue\ndescription: d\n---\n', 'planner/rules/plans.md': '---\npaths: [docs/*.md]\n---\nOne line each.\n' });
+	const home = machine(undefined, '[planner]');
+	const [put, take] = [installCommand(adapters, () => [dir], () => pkg), uninstallCommand(adapters, () => [dir])];
+	const link = join(home, '.claude/skills/continue');
+	await run(put, home);
+	assert.equal(readlinkSync(link), join(dir, 'planner/skills/continue'));
+	assert.match(readFileSync(join(home, '.claude/rules/kalfa-planner-plans.md'), 'utf8'), /^---\npaths: \[docs/);
+	const repo = gitRepo({ 'kalfa.yaml': 'schema: 1\nmodules: [planner]\n', '.gitignore': '.kalfa/\n.claude/\n' });
+	const built = captureIo(repo, { HOME: home });
+	assert.equal(await buildCommand(adapters, () => [dir]).run([], built), 0);
+	assert.match(built.stdout.join('\n'), /claude:\n  nothing to write/);
+	assert.match((await run(put, home)).out, /nothing to change/);
+	writeFileSync(join(home, '.config/kalfa/config.yaml'), machineSettings('[]'));
+	await run(put, home);
+	assert.equal(existsSync(link), false);
+
+	const own = machine(undefined, '[planner]');
+	mkdirSync(join(own, '.claude/skills/continue'), { recursive: true });
+	assert.match((await run(put, own)).out, /exists and kalfa did not link it; the skill 'continue' is not linked/);
+	await run(take, own);
+	assert.ok(existsSync(join(own, '.claude/skills/continue')), 'a folder of the user stays');
+});
+
+test('settings from before ADR 0008 have the Modules that were always on, and a gone name in them is told', async () => {
+	const dir = tempRepo({ 'planner/module.yaml': "schema: 2\nsummary: d\napprovals:\n  allow: ['kalfa plan list*']\n" });
 	const command = installCommand(adapters, () => [dir], () => pkg);
-	for (const [modules, notice] of [['[]', []], ['[plans]', ['kalfa: modules: of the machine settings names plans, which is now planner; the core Module planner is always on, so the name can go']]] as const) {
-		const home = machine(undefined, modules);
+	for (const modules of ['[]', '[plans]']) {
+		const home = tempRepo({ '.config/kalfa/config.yaml': `schema: 1\nmodules: ${modules}\nmodules-off: [agents, memory, sync]\n` });
 		const io = captureIo(home, { HOME: home });
 		assert.equal(await command.run([], io), 0);
 		assert.deepEqual(settings(home).permissions, { allow: ['Bash(kalfa plan list*)'] });
-		assert.deepEqual(io.stderr, notice);
+		assert.doesNotMatch(io.stderr.join('\n'), /is now/, 'the list was read as it was meant');
 	}
+	const home = machine(undefined, '[plans]');
+	const io = captureIo(home, { HOME: home });
+	await command.run([], io);
+	assert.deepEqual(io.stderr, ['kalfa: modules: of the machine settings names plans, which is now planner; write planner in its place']);
 });

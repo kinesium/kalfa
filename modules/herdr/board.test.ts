@@ -4,14 +4,14 @@ import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { claudeAdapter } from '../../src/adapters/claude/adapter.ts';
-import { sectionCommand, taskCommand } from '../../src/cli/commands/task.ts';
+import { sectionCommand, taskCommand } from '../planner/commands/task.ts';
 import { coreModule } from '../../src/modules/core.ts';
 import { fakeAdapter, handlerContext, registry } from '../../test/fakes.ts';
 import { captureIo, gitRepo, tempDir } from '../../test/helpers.ts';
 import { itemText } from '../../test/item-text.ts';
 import { boardList, cleanWorkspaces, diskLookups, duration, finishedWorkspaces, type HerdrAgent, type Lookups, refreshLabels, type Snapshot } from './board.ts';
 import { boardCommand } from './command.ts';
-import { herdrModuleWith } from './handlers.ts';
+import { herdrHandlers } from './handlers.ts';
 import type { HerdrExec } from './launcher.ts';
 
 const answer = (result: unknown) => JSON.stringify({ id: 'cli', result });
@@ -105,7 +105,7 @@ test('clean lists the finished workspaces; with yes it closes them, but keeps on
 	const listed = fakeHerdr(snapshot);
 	const list = cleanWorkspaces(listed.exec, snapshot, finished, false);
 	assert.deepEqual(list.slice(0, 2), ['- space-w1 (w1; claude idle)', '- space-w2 (w2; claude working)']);
-	assert.match(list.at(-1)!, /After the Operator's yes: kalfa herdr board --clean --yes/);
+	assert.match(list.at(-1)!, /After the user's yes: kalfa herdr board --clean --yes/);
 	assert.equal(listed.calls.length, 0, 'listing closes nothing');
 
 	const closing = fakeHerdr(snapshot);
@@ -167,17 +167,17 @@ function herdrOnPath(): string {
 test('Task close inside Herdr labels the panes and names a finished workspace; outside Herdr nothing runs', async () => {
 	const closed = await repoWithTask('end', { close: true });
 	const { exec, calls } = fakeHerdr(snapshotOf([agent('w1:p1', closed)]));
-	const module = herdrModuleWith(exec);
+	const handlers = herdrHandlers(exec);
 	const context = { ...handlerContext(['herdr'], closed), env: { ...env, HERDR_ENV: '1', PATH: herdrOnPath() } };
-	const result = await module.handlers['task.close']!({ name: 'task.close', task: 'feat-end', record: '' } as never, context);
+	const result = await handlers['task.close']!({ name: 'task.close', task: 'feat-end', record: '' } as never, context);
 	assert.match(result!.notice!, /workspace space-w1 has no open Task left.*kalfa herdr board --clean.*only after their yes/);
 	assert.ok(calls.some((c) => c[0] === 'workspace' && c[1] === 'report-metadata'));
 
-	const section = await module.handlers['section.close']!({ name: 'section.close', task: 'feat-end', record: '' } as never, context);
+	const section = await handlers['section.close']!({ name: 'section.close', task: 'feat-end', record: '' } as never, context);
 	assert.equal(section, undefined, 'only Task close names the finished workspace');
 
 	const outside = fakeHerdr(snapshotOf([agent('w1:p1', closed)]));
-	assert.equal(await herdrModuleWith(outside.exec).handlers['task.close']!({ name: 'task.close' } as never, handlerContext(['herdr'], closed)), undefined);
+	assert.equal(await herdrHandlers(outside.exec)['task.close']!({ name: 'task.close' } as never, handlerContext(['herdr'], closed)), undefined);
 	assert.equal(outside.calls.length, 0);
 });
 

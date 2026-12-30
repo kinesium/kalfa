@@ -5,7 +5,7 @@
 // session host. The list and the click ask the same questions, so the list says
 // what the click would do. continue-run.ts does it.
 import { existsSync } from 'node:fs';
-import type { CodeThereJson, ContinueReason } from '../../src/cli/json.ts';
+import type { CodeThereJson, ContinueReason } from './json.ts';
 import { Refusal } from '../../src/cli/refusal.ts';
 import type { AgentHost, Doing, HostAgentSession, HostOf } from '../../src/core/agent-host.ts';
 import { type Agent, ownersOf, readRegistry, type TaskRole } from '../../src/core/agents.ts';
@@ -21,16 +21,9 @@ import { repoRootOf } from '../../src/core/project.ts';
 import { samePath } from '../../src/core/same-path.ts';
 import { loadSettings } from '../../src/core/settings.ts';
 import { knownCheckouts, MOVE_RECORDS, outsideLayer } from '../../src/core/task-checkouts.ts';
-import type { TaskRecord } from '../../src/core/task-record.ts';
+import { taskBranches, type TaskRecord } from '../../src/core/task-record.ts';
 import { lastWrite, scanRecordsOf } from '../../src/core/task-store.ts';
-import { reasonLine, stateHere, stopBlock } from '../sync/block-here.ts';
-import { bothWentOn, isJoinedIn } from '../sync/both-went-on.ts';
-import { newestOf, type Offer, offersOf } from '../sync/bring-code.ts';
-import type { CodeStop, StopKind } from '../sync/code-stop.ts';
-import { type CodeThere, codeThere, isSameThere } from '../sync/code-words.ts';
-import { type Machines, machinesOf, type OtherMachine } from '../sync/machines.ts';
-import { readStop } from '../sync/sync-folder.ts';
-import type { Block, Trouble } from '../sync/trouble.ts';
+import { type Block, bothWentOn, type CodeStop, codeThere, type CodeThere, isJoinedIn, isSameThere, type Machines, machinesOf, newestOf, type Offer, offersOf, type OtherMachine, readStop, reasonLine, stateHere, stopBlock, type StopKind, type Trouble } from '../sync/api.ts';
 import { reportingCheckout } from './start.ts';
 import { scanThreads, type Thread } from './threads.ts';
 
@@ -95,7 +88,7 @@ function perKey<T>(make: (key: string) => T): (key: string) => T {
 
 const roleOf = ({ header }: TaskRecord): TaskRole => (header.parts ? 'orchestrator' : 'worker');
 
-const NO_HOST = 'going on with work here needs a session host with Agents (booster) on this machine';
+const NO_HOST = 'going on with work here needs a session host with Agents, such as booster or Casterm, on this machine';
 
 /** What the host says, as a refusal where it does not answer. */
 function asked<T>(ask: () => T): T {
@@ -188,11 +181,11 @@ export const inWorkOn = ({ record, project }: Pick<Work, 'record' | 'project'>, 
 	);
 
 const isCodeOf = ({ record, project }: Work, code: { project: string; branch?: string; task?: string } | undefined): boolean =>
-	!!code && code.project === project && (code.branch === record.header.branch || code.task === record.id);
+	!!code && code.project === project && ((code.branch !== undefined && taskBranches(record.header).includes(code.branch)) || code.task === record.id);
 
 /** The code of the work that is on another machine and not here: what comes, or why none does. */
 function codeOf(work: Work, holder: string | undefined, { env, offers, news, machines, isJoined }: View): { offers: Offer[]; code?: CodeThereJson; machine?: string } {
-	if (!work.record.header.branch) return { offers: [] };
+	if (!taskBranches(work.record.header).length) return { offers: [] };
 	const own = offers.filter(({ machine, checkout, bundle }) => isCodeOf(work, bundle) && news.some((found) => found.machine === machine && found.checkout === checkout)).filter((offer) => !isJoined(offer));
 	const [first] = own;
 	if (first) {
@@ -262,7 +255,7 @@ const hostWords = (host: AgentHost, { id, role }: HostAgentSession): string => `
 export function hasWork({ record }: Pick<Work, 'record'>, main: string, path: string, session: HostAgentSession, host: AgentHost, env: NodeJS.ProcessEnv): boolean {
 	const line = readLine(env, sessionHere(host.name, session.id, env));
 	if (line) return isLineOf(record, main, line);
-	if (!record.header.branch || session.role === 'orchestrator' || session.role === 'request') return false;
+	if (!taskBranches(record.header).length || session.role === 'orchestrator' || session.role === 'request') return false;
 	return session.role !== 'worker' || !samePath(path, main);
 }
 

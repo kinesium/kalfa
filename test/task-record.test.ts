@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { handoffView, parseRecord, renderRecord, sectionParts, taskIdOf, type TaskRecord } from '../src/core/task-record.ts';
+import { briefView, parseRecord, renderRecord, sectionParts, taskIdOf, type TaskRecord } from '../src/core/task-record.ts';
 
 test('a Task id comes from the branch name', () => {
 	assert.equal(taskIdOf('feat/monitoring'), 'feat-monitoring');
@@ -72,8 +72,8 @@ test('a record of a newer schema is refused', () => {
 	assert.throws(() => parseRecord(renderRecord({ ...record, header: { ...record.header, schema: 2 as 1 } }), '/r.md', 'x'), { message: /newer than this kalfa reads/ });
 });
 
-test('the Handoff view holds the goal, the Sections, the last findings, what to remember and the next step', () => {
-	const view = handoffView({ ...record, id: 'feat-monitoring', path: '/r.md' });
+test('the brief view holds the goal, the Sections, the last findings, what to remember and the next step', () => {
+	const view = briefView({ ...record, id: 'feat-monitoring', path: '/r.md' });
 	assert.match(view, /^Task feat-monitoring: Build the monitoring \(open\)\nRecord: \/r\.md\nSections closed: platforms proven; render/);
 	assert.match(view, /Remember:\n- a check needs a clean state\./);
 	assert.match(view, /Next: apply it\.$/);

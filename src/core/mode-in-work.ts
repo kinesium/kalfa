@@ -1,5 +1,5 @@
 // The mode of a Task in work (ADR 0005). Its record says how it began; whether
-// it is still autonomous says the Note that names it, since the Operator can
+// it is still autonomous says the Note that names it, since the user can
 // make the card guided at any time, on any machine. For a worker of an
 // orchestrator that is the Note of the orchestrator's Task. Where no Note names
 // the Task any more, nobody has a yes to it, so it is guided; a Note that cannot
@@ -56,7 +56,7 @@ export function modeInWork(record: TaskRecord, key: string, env: NodeJS.ProcessE
 	return !isWhole || notes.some((note) => isFreedBy(record, note)) ? mode : undefined;
 }
 
-/** The record as the work goes on now: without its mode once the Operator made it guided. */
+/** The record as the work goes on now: without its mode once the user made it guided. */
 export function asInWork(record: TaskRecord, key: string, env: NodeJS.ProcessEnv): TaskRecord {
 	if (modeInWork(record, key, env) === record.header.mode) return record;
 	const { mode: _, ...header } = record.header;
@@ -64,7 +64,7 @@ export function asInWork(record: TaskRecord, key: string, env: NodeJS.ProcessEnv
 }
 
 const GUIDED_NOW =
-	'The Operator made this work guided, so its Task is not autonomous any more. From now on ask them in this session for each choice that is theirs, and wait for their yes where a rule or a skill wants one. What you were told of an autonomous Task does not hold any more: its close has no See, no Undo and no --end, and before it you ask them whether the Done when holds.';
+	'The user made this work guided, so its Task is not autonomous any more. From now on ask them in this session for each choice that is theirs, and wait for their yes where a rule or a skill wants one. What you were told of an autonomous Task does not hold any more: its close has no See, no Undo and no --end, and before it you ask them whether the Done when holds.';
 const GUIDED_PARTS = ' Its workers in work are guided from now on too, and so is each new one.';
 
 /** What the session of `record` hears when that began autonomous and is guided now, in one line. */

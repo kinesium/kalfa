@@ -210,7 +210,7 @@ test('kalfa sync add shows what moves and changes nothing; with --yes the list g
 	await ok(local, ['sync', 'add', '--yes']);
 	assert.ok(isShared(env, LOCAL_KEY));
 	const text = readFileSync(settingsPath(env), 'utf8');
-	assert.match(text, /^# the Operator's own line\n/, 'the comments stay');
+	assert.match(text, /^# the user's own line\n/, 'the comments stay');
 	assert.deepEqual(loadSettings(env)['sync-list'], [`github.com/o/${SHARED}*`, LOCAL_KEY]);
 	assert.ok(record.equals(readFileSync(recordPath(layer(sharedHome), `${LOCAL}-project-fact`))));
 	assert.ok(!existsSync(layer(localHome).dir), 'no empty folder stays, which would count as a layer');
@@ -362,7 +362,7 @@ test('a machine whose list came first is told that the Shared home has no Person
 test('a Local project is told that its memory stays here; a Shared one in its place and a machine without a list are told nothing', async () => {
 	const world = await filled();
 	const start = async (w: Pick<typeof world, 'ok'>, cwd: string) => (await w.ok(cwd, ['hook', 'claude', 'session.start'], { stdin: JSON.stringify({ session_id: 's1', hook_event_name: 'SessionStart', source: 'startup', cwd }) })).out;
-	assert.match(await start(world, world.local), /This is a Local project: its memory, its Agent and its requests stay on this machine[^]*Only the Operator decides to share it \(kalfa sync add\)/);
+	assert.match(await start(world, world.local), /This is a Local project: its memory, its Agent and its requests stay on this machine[^]*Only the user decides to share it \(kalfa sync add\)/);
 	assert.doesNotMatch(await start(world, world.shared), /Local project|sync list|Local home/);
 	assert.doesNotMatch(await start(world, world.outside), /This is a Local project/, 'a folder outside every repository has no project to share');
 	const one = machine('');

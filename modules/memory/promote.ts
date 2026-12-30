@@ -1,6 +1,6 @@
 // `kalfa memory promote` (ADR 0004): one record of the Local home moves into the
 // shared Personal layer, where every project reads it and from where it goes to
-// the Operator's other machines. Nothing else takes a record across, so without
+// the user's other machines. Nothing else takes a record across, so without
 // --yes it shows the whole text that would leave the machine and the links that
 // would break, and moves nothing: what was shared once stays in the history.
 import { existsSync, readFileSync } from 'node:fs';
@@ -130,7 +130,7 @@ async function promote(args: string[], io: Io): Promise<number> {
 				`'${id}' would move from ${layerTitle(promotion.from)} to the shared Personal layer (${promotedPath(homes, id)}).${promotion.halfway ? ' A move that stopped has put this text there already.' : ''} This whole text would leave the machine:`,
 				promotion.text.trimEnd(),
 				...linkLines(promotion),
-				`Nothing was moved. What is in the Shared home goes to every machine that syncs, and stays in its history. Show the Operator this text, and only with their yes: ${again}`,
+				`Nothing was moved. What is in the Shared home goes to every machine that syncs, and stays in its history. Show the user this text, and only with their yes: ${again}`,
 			].join('\n\n'),
 		);
 		return 0;
@@ -150,6 +150,6 @@ export const promoteCommand: Command = {
 	summary: 'Move a record of this machine to the shared layer',
 	usage: '<id> [--layer personal|project|agent] [--yes]',
 	about: 'In a Local project, for a record of its own or of the local Personal layer. It shows the text that would leave this machine.',
-	options: [['--yes', 'moves it to the shared Personal layer, once the Operator has seen the text']],
+	options: [['--yes', 'moves it to the shared Personal layer, once the user has seen the text']],
 	run: promote,
 };

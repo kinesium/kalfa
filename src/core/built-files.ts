@@ -19,7 +19,7 @@ export interface BuiltFile {
 	program?: true;
 }
 
-/** How long after a build went live a process of the one before may still load a chunk. The longest is a form that waits for the Operator. */
+/** How long after a build went live a process of the one before may still load a chunk. The longest is a form that waits for the user. */
 const IN_USE_MS = 60 * 60 * 1000;
 
 /**

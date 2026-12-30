@@ -1,6 +1,6 @@
 // The end of a card whose work was taken back (ADR 0006): the close of the Task
 // that did it takes the Task and the mark off the Note, so the card is in the
-// inbox as one that nobody has begun. The Operator's words stay. A Note that
+// inbox as one that nobody has begun. The user's words stay. A Note that
 // they closed meanwhile keeps its Task, since that says what it was closed for.
 import { KalfaError } from '../errors.ts';
 import { placeOf } from '../memory/homes.ts';

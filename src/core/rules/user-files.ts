@@ -5,13 +5,14 @@
 // `kalfa setup install` writes them and records them; after that each `kalfa rules`
 // write and each session start write them again, so the next session has the
 // current rules.
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, rmdirSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { RuleLayout } from '../../adapters/adapter.ts';
 import type { Capability } from '../capabilities.ts';
 import { machineName } from '../machine-name.ts';
 import { commonPersonalLayer } from '../memory/homes.ts';
 import { holdsHere } from '../memory/on-machine.ts';
+import { applyLinks } from '../user-links.ts';
 import { type PlannedRules, planRuleFiles } from './files.ts';
 import { scanPack } from './pack.ts';
 
@@ -41,20 +42,9 @@ function removeEmptyDirs(base: string, dir: string): void {
 	if (!readdirSync(full).length) rmdirSync(full);
 }
 
-function removeIfEmpty(dir: string): void {
+export function removeIfEmpty(dir: string): void {
 	if (existsSync(dir) && statSync(dir).isDirectory() && !readdirSync(dir).length) rmdirSync(dir);
 }
-
-const isLink = (path: string) => {
-	try {
-		return lstatSync(path).isSymbolicLink();
-	} catch {
-		return false;
-	}
-};
-
-/** A path that is there in any form, a broken link too. */
-const present = (path: string) => existsSync(path) || isLink(path);
 
 /**
  * Brings the Personal layer's Instruction files under `home` to `planned`;
@@ -71,25 +61,6 @@ export function applyUserRules(home: string, layout: RuleLayout, planned: Planne
 	for (const [path] of writes) report.push(`rules: write ${join(home, path)}${existsSync(join(home, path)) ? ' (it differs from the Rule pack)' : ''}`);
 	for (const path of removals) report.push(`rules: remove ${join(home, path)}`);
 
-	// Skills: a link to the pack's folder; a path kalfa did not link stays as it is.
-	const links: string[] = [];
-	const linkWrites: Array<{ target: string; source: string }> = [];
-	for (const skill of planned?.skills ?? []) {
-		const target = join(home, skill.target);
-		const ours = owned?.skills.includes(skill.target) ?? false;
-		if (present(target) && !(ours && isLink(target))) {
-			report.push(`skills: ${target} exists and kalfa did not link it; the skill '${skill.name}' is not linked`);
-			continue;
-		}
-		links.push(skill.target);
-		if (isLink(target) && readlinkSync(target) === skill.source) continue;
-		report.push(`skills: link ${target} → ${skill.source}`);
-		linkWrites.push({ target, source: skill.source });
-	}
-	const unlinks = (owned?.skills ?? []).filter((path) => !links.includes(path) && isLink(join(home, path)));
-	for (const path of unlinks) report.push(`skills: remove the link ${join(home, path)}`);
-
-	const changed = writes.length + removals.length + linkWrites.length + unlinks.length > 0;
 	if (!dryRun) {
 		for (const [path, text] of writes) {
 			mkdirSync(dirname(join(home, path)), { recursive: true });
@@ -97,16 +68,11 @@ export function applyUserRules(home: string, layout: RuleLayout, planned: Planne
 		}
 		for (const path of removals) rmSync(join(home, path));
 		for (const d of dirs) removeEmptyDirs(home, d);
-		for (const path of unlinks) unlinkSync(join(home, path));
-		// A parent folder kalfa's files were the last thing in goes too; one with the Operator's files stays.
-		if (!planned) for (const path of [...dirs, ...unlinks]) removeIfEmpty(dirname(join(home, path)));
-		for (const { target, source } of linkWrites) {
-			if (isLink(target)) unlinkSync(target);
-			mkdirSync(dirname(target), { recursive: true });
-			symlinkSync(source, target);
-		}
 	}
-	return { report, changed, owned: planned ? { dir, skills: links } : undefined };
+	const skills = applyLinks(home, planned?.skills ?? [], owned?.skills ?? [], dryRun);
+	// A parent folder kalfa's files were the last thing in goes too; one with the user's files stays.
+	if (!dryRun && !planned) for (const path of [...dirs, ...(owned?.skills ?? [])]) removeIfEmpty(dirname(join(home, path)));
+	return { report: [...report, ...skills.report], changed: writes.length + removals.length > 0 || skills.changed, owned: planned ? { dir, skills: skills.links } : undefined };
 }
 
 /** A harness that can hold the Personal layer's Instruction files. */

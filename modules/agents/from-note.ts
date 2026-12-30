@@ -1,12 +1,12 @@
-// The start of an autonomous Task from the Note that the Operator marked
+// The start of an autonomous Task from the Note that the user marked
 // (`--note`, ADR 0005 and 0006). The goal, the finish line, the kind and the mode
-// come from the Note, so an agent gives none of the Operator's yes itself. The
+// come from the Note, so an agent gives none of the user's yes itself. The
 // Note is tied to the Task in the step that makes the Task, under the lock of its
 // home, so two starts at once make one Task and a mark that was taken back
 // meanwhile starts nothing. The Note stays in the inbox: its `task` says that it
 // has begun.
 //
-// A Note whose Task has ended goes on by the Operator's reply to that Task, and
+// A Note whose Task has ended goes on by the user's reply to that Task, and
 // by nothing else: the new Task names the earlier one, and takes its place in the
 // Note, so one reply starts one Task and no time is compared. A Change begins at
 // origin's default branch, an answer to a stopped Task at the commit that its
@@ -28,7 +28,7 @@ import { newestReply, type Reply, waitingReply } from '../../src/core/planner/re
 import { mainCheckout } from '../../src/core/private-dir.ts';
 import { samePath } from '../../src/core/same-path.ts';
 import { type After, afterOf, earlierTasks, endOf, isAfter, workAt } from '../../src/core/task-after.ts';
-import type { TaskRecord } from '../../src/core/task-record.ts';
+import { taskBranches, type TaskRecord } from '../../src/core/task-record.ts';
 import { liveAndArchivedRecords, liveOrArchivedRecord } from '../../src/core/task-store.ts';
 import { AUTONOMOUS } from '../../src/core/work-mode.ts';
 import { commitHere, type GitRun } from '../../src/core/worktree.ts';
@@ -67,12 +67,12 @@ function refusedNote(kept: Kept<Note>, { agent, env }: Reader): string | undefin
 	const { mode, state } = kept.value;
 	const key = projectOf(kept);
 	const here = thisMachine(env);
-	if (!mode) return 'it is not marked as autonomous, which the Operator alone does; guided work starts with a goal and --done-when';
+	if (!mode) return 'it is not marked as autonomous, which the user alone does; guided work starts with a goal and --done-when';
 	if (isClosed(state)) return `only a Note in the inbox starts, and this one is ${state}`;
 	if (key === undefined || key !== agent.store) return `it is of ${key ?? 'no project'}, and a session of Agent ${agent.name} starts the work of ${agent.store ?? 'its own repository'} alone`;
 	const closed = closedToAutonomous(readRegistry(homeOfKey(env, key)), key);
 	if (closed) return closed;
-	if (mode.machine !== undefined && mode.machine !== here) return `it was marked on ${mode.machine}, which is the machine that starts it; to start it on ${here ?? 'this one'}, the Operator marks it here`;
+	if (mode.machine !== undefined && mode.machine !== here) return `it was marked on ${mode.machine}, which is the machine that starts it; to start it on ${here ?? 'this one'}, the user marks it here`;
 	return undefined;
 }
 
@@ -90,12 +90,13 @@ const builtBy = (before: TaskRecord, read: (id: string) => TaskRecord | undefine
 function afterFrom(before: TaskRecord, { is, text, written }: Reply, read: (id: string) => TaskRecord | undefined): After {
 	const { header } = before;
 	const end = endOf(before);
+	const [branch] = taskBranches(header);
 	const undoes = is === 'undo' ? builtBy(before, read) : end.is === 'done' ? undefined : afterOf(before)?.undoes;
 	return {
 		task: before.id,
 		end,
 		closedAt: header['closed-at'] ?? header.closed ?? header.started,
-		...(is === 'go-on' && end.is === 'stopped' && header.branch !== undefined && { branch: header.branch }),
+		...(is === 'go-on' && end.is === 'stopped' && branch !== undefined && { branch }),
 		reply: { is, ...(text && { text }), written },
 		...(undoes && { undoes }),
 	};
@@ -125,10 +126,10 @@ function beginOf({ value: { task: has, words, ...note } }: Kept<Note>, reader: R
 	const before = has.key === undefined ? read(has.id) : undefined;
 	const reply = waitingReply({ ...note, task: has, words });
 	if (before?.header.status === 'open') return hasTask(has);
-	if (!reply) return hasTask(has, before && ", which has ended; it goes on only after the Operator's reply");
+	if (!reply) return hasTask(has, before && ", which has ended; it goes on only after the user's reply");
 	if (!before) return `its Task ${has.id} is not on this machine (kalfa sync now)`;
 	const next = startedBy(reply, reader);
-	if (next) return hasTask({ id: next.id }, `, which the Operator's reply to Task ${has.id} has started`);
+	if (next) return hasTask({ id: next.id }, `, which the user's reply to Task ${has.id} has started`);
 	return own ? taken : { after: afterFrom(before, reply, read) };
 }
 
@@ -161,7 +162,7 @@ function baseOf({ task, branch }: After, { main, env, base, git }: Reader): { co
 	const machine = at?.machine ?? before?.sections.at(-1)?.machine;
 	const lies = `the work of its Task ${task} lies on branch ${branch}`;
 	if (machine === thisMachine(env)) return { why: `${lies}, and its commit ${at?.commit.slice(0, 12) ?? ''} is on this machine no more, nor on origin: it can only be undone, or go on in guided work`.replace('  ', ' ') };
-	return { why: `${lies} on ${machine ?? 'another machine'}, and it is not here: push that branch there, or have the Operator reply on ${machine ?? 'that machine'}` };
+	return { why: `${lies} on ${machine ?? 'another machine'}, and it is not here: push that branch there, or have the user reply on ${machine ?? 'that machine'}` };
 }
 
 /** The work of the Note `id` for a session of `agent`; refused, with nothing started, when the Note may not start one. */
@@ -196,7 +197,7 @@ export function workOfNote(id: string, reader: Reader): NoteWork {
 	return { ...work, mode: AUTONOMOUS, card, after, ...(base.commit !== undefined && { base: base.commit }) };
 }
 
-/** Ends the session of the Task that this work goes on from, once its turn has ended: one that did not reach its finish line stays open to be looked at, and the Operator has answered it. Its worktree stays. Gives the line that says so. */
+/** Ends the session of the Task that this work goes on from, once its turn has ended: one that did not reach its finish line stays open to be looked at, and the user has answered it. Its worktree stays. Gives the line that says so. */
 export function endEarlierSession({ after }: Work, { dir }: Pick<Started, 'dir'>, { host, env }: Pick<StartDeps, 'host' | 'env'>): string | undefined {
 	if (!after || after.end.is === 'done') return undefined;
 	const main = mainCheckout(dir);

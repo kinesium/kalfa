@@ -1,4 +1,4 @@
-// The Operator's reply to a Task that has ended (ADR 0006): the yes with which
+// The user's reply to a Task that has ended (ADR 0006): the yes with which
 // its card goes on, or is undone. It stands in the words of the Note, and its
 // first line is its mark, which names the Task that it answers. So nothing
 // compares the times of two machines: the next Task of the card takes the place

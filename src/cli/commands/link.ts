@@ -9,7 +9,7 @@ import { samePath } from '../../core/same-path.ts';
 import { type Command, parseCommandArgs } from '../command.ts';
 import { printText, say } from '../output.ts';
 
-export const LINKED = { kalfa: 'kalfa.mjs', 'kalfa-hook': 'kalfa-hook' } as const;
+export const LINKED = { kalfa: 'kalfa', 'kalfa-hook': 'kalfa-hook' } as const;
 
 export function binDir(env: NodeJS.ProcessEnv): string {
 	if (env.KALFA_BIN_DIR) return env.KALFA_BIN_DIR;

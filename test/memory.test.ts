@@ -9,6 +9,8 @@ import { budgetProblem, layerView, renderLayer } from '../src/core/memory/standi
 import { coreModule } from '../src/modules/core.ts';
 import { DEFAULT_SETTINGS } from '../src/core/settings.ts';
 import { gitRepo, legacyRecord, seedRecord, tempRepo } from './helpers.ts';
+import { sessionStart, withModules } from './fakes.ts';
+import type { Project } from '../src/core/project.ts';
 
 /** A machine with its own HOME (so its Memory home), and a repository with an origin. */
 function machine(config = 'schema: 1\nmodules: []\n') {
@@ -99,8 +101,8 @@ test('session.start injects Standing memory, also outside a repository, and name
 	const { repo, env } = machine();
 	legacyRecord(personalLayer(memoryHome(env)), 'stage-files-by-name', { type: 'rule', summary: 'Stage files by name.' });
 	seedRecord(projectLayerOfKey(memoryHome(env), 'github.com/someone/project'), 'a-project-fact', { type: 'fact', summary: 'A project fact.' });
-	const context = (project: unknown, settings = DEFAULT_SETTINGS) =>
-		coreModule.handlers['session.start']!({ name: 'session.start', source: 'startup', harness: 'claude', cwd: repo }, { project, settings, env, capabilities: new Set() } as never);
+	const context = (project: Project | undefined, machine = DEFAULT_SETTINGS) =>
+		sessionStart({ source: 'startup', cwd: repo }, { project, machine, env, capabilities: new Set() }, withModules('memory'));
 
 	const inside = await context({ root: repo, file: undefined });
 	assert.match(inside?.context ?? '', /Personal layer\nRules:\n- Stage files by name\. \(stage-files-by-name\)/);

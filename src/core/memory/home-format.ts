@@ -21,7 +21,10 @@ import { KalfaError } from '../errors.ts';
  * The number that a home has is another thing (ADR 0006): home-raise.ts says
  * which one a write gives it.
  */
-export const HOME_FORMAT = 9;
+export const HOME_FORMAT = 10;
+
+/** The first number of a home in which a Task Record can have a live part and more than one branch, and in which the name of a session can have any host. */
+export const LIVE_FORMAT = 10;
 
 /** The first number of a home in which a Note or a Task Record can be autonomous, and an Agent open to such work. */
 export const MODES_FORMAT = 9;
@@ -45,6 +48,9 @@ export const BEFORE_NOTES = 6;
  */
 const REF_FORMAT = 6;
 
+/** The hosts of a session that a kalfa from before LIVE_FORMAT knows. */
+export const FIRST_HOSTS: ReadonlySet<string> = new Set(['booster', 'herdr']);
+
 export const formatPath = (home: string): string => join(home, 'format.yaml');
 
 const formatText = (format: number): string => `# The format of the files in this Memory home; kalfa raises it (ADR 0004).\nformat: ${format}\n`;
@@ -52,8 +58,9 @@ const formatText = (format: number): string => `# The format of the files in thi
 /** The file that gives a home the number `to`, also an older one: only the way back of the Notes lowers it (ADR 0006). */
 export const formatFile = (home: string, to: number): { path: string; text: string } => ({ path: formatPath(home), text: formatText(to) });
 
-/** The format file in a machine's ref. `knows` says which home this machine's kalfa can read; an older kalfa passes over the key. */
-export const refFormatText = `# The format of what this machine says of itself, and the newest format of a Memory home that its kalfa knows (ADR 0006).\nformat: ${REF_FORMAT}\nknows: ${HOME_FORMAT}\n`;
+/** The format file in the ref of a machine whose sessions have these hosts. `knows` says which home this machine's kalfa can read; an older kalfa passes over the key. */
+export const refFormatText = (hosts: readonly string[] = []): string =>
+	`# The format of what this machine says of itself, and the newest format of a Memory home that its kalfa knows (ADR 0006).\nformat: ${hosts.every((host) => FIRST_HOSTS.has(host)) ? REF_FORMAT : LIVE_FORMAT}\nknows: ${HOME_FORMAT}\n`;
 
 const formatSchema = z.looseObject({ format: z.int().min(1), knows: z.int().min(1).optional() });
 

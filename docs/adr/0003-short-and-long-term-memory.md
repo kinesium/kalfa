@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted, amended by ADR 0008
 date: 2026-11-22
 ---
 
@@ -160,3 +160,9 @@ Personal layer's rules load from its Rule pack's files, and its memory from
 its Root Hub in the session report. The Memory home, the
 file per record, the layers keyed by `origin`, keyword search with MiniSearch,
 the confirm dates and the lint stay.
+
+## Amendment (2026-12-29)
+
+[ADR 0008](0008-environments-and-modules.md) makes the rules a Module, `rules`, which can be off as a whole.
+What an agent writes counts at once, as before, and `kalfa memory recent` and `kalfa memory undo` are the look afterwards.
+A Checkpoint is called a handoff now, and the Handoff a brief.

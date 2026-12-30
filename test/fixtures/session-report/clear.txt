@@ -14,16 +14,17 @@ Open Plans in this repository (kalfa planner plan list):
 - Lighthouse (active, 1 of 2 steps done; docs/b.md)
   Next: Build the lighthouse and everything that goes with it, up to the last detail.
 
-Task feat-harbour is open on this branch; the Operator sees its brief. If the first prompt is a continue word, the Task's Handoff comes with it. Any other first prompt is a new task: read the Handoff (kalfa planner task show --handoff --task feat-harbour) only when the prompt is about Task feat-harbour.
+Task feat-harbour is open on this branch; the user sees it in a few lines. If the first prompt is a continue word, the Task's brief comes with it. Any other first prompt is a new task: read the brief (kalfa planner task show --brief --task feat-harbour) only when the prompt is about Task feat-harbour.
 
-The short id of this session is v3u5. The Operator can refer to it by that, and any agent finds it with kalfa agents find v3u5.
+The short id of this session is v3u5. The user can refer to it by that, and any agent finds it with kalfa agents find v3u5.
 
-== the Operator sees
+== the user sees
 
 kalfa: memory: 1 rule, 1 index line · 2 open Plans
+
 kalfa: Task feat-harbour: Build the harbour
   Done when: a ship docks
   Done: the wall
   State: the wall: built.
   Next: the gate.
-Type "continue" to load its Handoff, or give a new task.
+Type "continue" to load its brief, or give a new task.

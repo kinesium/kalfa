@@ -179,6 +179,6 @@ test('a machine whose sync is off does not wait, and neither does a hook of one 
 	assert.equal((await kalfa(two, repo, ['setup', 'hook', 'claude', 'prompt.submit'], payload)).code, 0);
 	const settings = settingsPath(two.env);
 	writeFileSync(settings, readFileSync(settings, 'utf8').replace('modules: [sync]', 'modules: []'));
-	assert.equal((await kalfa(two, repo, ['planner', 'task', 'show'])).err, "kalfa planner task show: no Task Record 'main'");
+	assert.equal((await kalfa(two, repo, ['planner', 'task', 'show', '--task', 'main'])).err, "kalfa planner task show: no Task Record 'main'");
 	assert.equal(calls(), '');
 });

@@ -6,7 +6,7 @@
 // finds its Task, and the Task Record names the session, for a program that
 // looks for it (src/core/own-task.ts). A name is taken by one Task: an
 // orchestrator's and a worker's, a branch's and a closed one's count alike.
-import { startTask } from '../../src/cli/commands/task.ts';
+import { startTask } from '../planner/api.ts';
 import { UnknownRole } from '../../src/core/agent-host.ts';
 import { type Agent, aRole, type TaskRole } from '../../src/core/agents.ts';
 import { KalfaError } from '../../src/core/errors.ts';
@@ -48,7 +48,7 @@ const branchOfTask = (main: string, task: string, git = gitRun): string | undefi
 		.split('\n')
 		.find((branch) => branch && taskIdOf(branch) === task);
 
-/** Whether an earlier start for the same thread, or for a session of the Operator's, made the Task. */
+/** Whether an earlier start for the same thread, or for a session of the user's, made the Task. */
 const isFrom = ({ header }: TaskRecord, source: WorkSource): boolean => ('thread' in source ? header.thread === source.thread : !!header.starter);
 
 /** The open Task that an earlier start of this kind made, if any, with what is known of it when a session on another machine holds it; a name that another Task has is refused. */

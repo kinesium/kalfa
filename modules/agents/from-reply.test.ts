@@ -53,7 +53,7 @@ test('an answer: the next Task begins at the commit of the one that stopped, and
 	assert.equal(commitOf(at('feat-two')), commit, 'as it was at the close');
 	assert.deepEqual(calls.map(([what, id]) => [what, what === 'close' ? id : undefined]), [['start', undefined], ['close', old]]);
 	assert.match(out, new RegExp(`Session ${old} of Task feat-one closes once its turn has ended; its worktree stays`));
-	assert.match(promptsOf(calls)[0]!, /stopped \(secret\) on .* The Operator answers: "Take the free one\."\. .* Its work is on this branch already, from feat\/one\./);
+	assert.match(promptsOf(calls)[0]!, /stopped \(secret\) on .* The user answers: "Take the free one\."\. .* Its work is on this branch already, from feat\/one\./);
 	assert.equal(record('feat-two').sections[0]!.parts.has('Remember'), false);
 	assert.equal(existsSync(at('feat-one')), true);
 	work('feat-two', true);

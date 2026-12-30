@@ -68,7 +68,7 @@ export function startApart(env: NodeJS.ProcessEnv, when: When, checkout?: string
 /**
  * After a command that wrote to the Shared home: the write goes out with the
  * end of the turn, and after the idle minutes at the latest, since a turn that
- * the Operator interrupts raises no event.
+ * the user interrupts raises no event.
  */
 export function followWrite(env: NodeJS.ProcessEnv): void {
 	if (started || !hasWritten()) return;

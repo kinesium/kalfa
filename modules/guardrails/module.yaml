@@ -1,12 +1,26 @@
-schema: 1
-advice:
-  recommended: true
-  why: No agent pushes to a protected branch, and git commands that throw work away ask first.
-description: No push lands on a protected branch, and git commands that throw work away ask first.
+schema: 2
+title: Guardrails
+summary: No push to a protected branch, and git commands that lose work ask first
+about: >
+  The agent's git runs a push check in a hook of its own, which refuses a push that writes a protected branch.
+  A command that would skip that hook is refused before it runs.
+  Your own git, in your own shell, does not see any of it.
+recommended: true
+why: No agent pushes to a protected branch, and git commands that throw work away ask first.
 needs:
   - capability: command-block
     without: the shell rule does not run, so a command that skips the agent's git hooks (--no-verify, core.hooksPath for one command, git config in the environment) is not refused; the pre-push hook still checks every other push
-commands:
+events:
+  # Every command the rule refuses has one of these words in its payload (core.hooksPath in any case).
+  command.before: { matches: 'push|GIT_CONFIG_|[Hh][Oo][Oo][Kk][Ss][Pp][Aa][Tt][Hh]', on-failure: block }
+settings:
+  protected-branches:
+    description: The branches that no agent pushes to
+    type: array
+    items: { type: string, minLength: 1 }
+    minItems: 1
+    default: [main, master]
+approvals:
   ask:
     - git reset --hard*
     - git checkout -- *

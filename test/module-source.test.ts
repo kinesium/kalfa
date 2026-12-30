@@ -1,17 +1,16 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { coreIn, loadModuleSource, moduleFolders, modulesOn, parseRule } from '../src/core/module-source.ts';
+import { loadModuleSource, moduleFolders, parseRule } from '../src/core/module-source.ts';
 import { moduleDirs, moduleDirsOrOwn } from '../src/core/module-dirs.ts';
 import { modulesRoot, packageRoot } from '../src/core/package-root.ts';
-import { coreModule } from '../src/modules/core.ts';
-import { modules, withFolderModules } from '../src/modules/index.ts';
+import { FolderModules } from '../src/core/registry.ts';
 import { tempRepo } from './helpers.ts';
 
 const PIN = 'a'.repeat(40);
 
 test('a Module folder: skills and rules found from the folder, the rest from module.yaml', () => {
 	const root = tempRepo({
-		'guardrails/module.yaml': `schema: 1\ndescription: Hard rules.\nneeds:\n  - capability: command-block\n    without: the push gate only warns\ncommands:\n  ask: ['terraform *']\nthird-party:\n  - name: grill-me\n    source: https://example.com/skills.git\n    path: skills/grill-me\n    commit: ${PIN}\n    overlay: overlays/grill-me.md\n`,
+		'guardrails/module.yaml': `schema: 2\nsummary: Hard rules\nneeds:\n  - capability: command-block\n    without: the push gate only warns\napprovals:\n  ask: ['terraform *']\nthird-party:\n  - name: grill-me\n    source: https://example.com/skills.git\n    path: skills/grill-me\n    commit: ${PIN}\n    overlay: overlays/grill-me.md\n`,
 		'guardrails/overlays/grill-me.md': 'Start each question with a Background section.\n',
 		'guardrails/skills/push-gate/SKILL.md': '---\nname: push-gate\n---\nbody\n',
 		'guardrails/skills/push-gate/scripts/check.sh': 'echo\n',
@@ -24,19 +23,19 @@ test('a Module folder: skills and rules found from the folder, the rest from mod
 		{ name: 'always', body: 'Ask before every push.\n' },
 		{ name: 'infra', paths: ['core/**/*.yaml'], body: 'Pin every image.\n' },
 	]);
-	assert.deepEqual(source.manifest.commands, { allow: [], ask: ['terraform *'], deny: [] });
+	assert.deepEqual(source.manifest.approvals, { allow: [], ask: ['terraform *'], deny: [] });
 	assert.equal(source.manifest.needs[0]!.capability, 'command-block');
 	assert.equal(source.manifest['third-party'][0]!.commit, PIN);
 });
 
 const refusals: Array<[string, Record<string, string>, RegExp]> = [
 	['an unknown Module', {}, /unknown Module 'm'/],
-	['an unknown Capability', { 'm/module.yaml': 'schema: 1\ndescription: d\nneeds: [{capability: telepathy, without: x}]\n' }, /capability/],
-	['a short commit pin', { 'm/module.yaml': 'schema: 1\ndescription: d\nthird-party: [{name: s, source: u, path: p, commit: abc123}]\n' }, /full 40-character commit/],
-	['a missing overlay', { 'm/module.yaml': `schema: 1\ndescription: d\nthird-party: [{name: s, source: u, path: p, commit: ${PIN}, overlay: o.md}]\n` }, /overlay o\.md does not exist/],
-	['a skill without SKILL.md', { 'm/module.yaml': 'schema: 1\ndescription: d\n', 'm/skills/s/README.md': '' }, /needs SKILL\.md/],
-	['a skill name used twice', { 'm/module.yaml': `schema: 1\ndescription: d\nthird-party: [{name: s, source: u, path: p, commit: ${PIN}}]\n`, 'm/skills/s/SKILL.md': '' }, /'s' is used twice/],
-	['a rule with other frontmatter', { 'm/module.yaml': 'schema: 1\ndescription: d\n', 'm/rules/r.md': '---\napplyTo: x\n---\n' }, /holds only `paths:`/],
+	['an unknown Capability', { 'm/module.yaml': 'schema: 2\nsummary: d\nneeds: [{capability: telepathy, without: x}]\n' }, /capability/],
+	['a short commit pin', { 'm/module.yaml': 'schema: 2\nsummary: d\nthird-party: [{name: s, source: u, path: p, commit: abc123}]\n' }, /full 40-character commit/],
+	['a missing overlay', { 'm/module.yaml': `schema: 2\nsummary: d\nthird-party: [{name: s, source: u, path: p, commit: ${PIN}, overlay: o.md}]\n` }, /overlay o\.md does not exist/],
+	['a skill without SKILL.md', { 'm/module.yaml': 'schema: 2\nsummary: d\n', 'm/skills/s/README.md': '' }, /needs SKILL\.md/],
+	['a skill name used twice', { 'm/module.yaml': `schema: 2\nsummary: d\nthird-party: [{name: s, source: u, path: p, commit: ${PIN}}]\n`, 'm/skills/s/SKILL.md': '' }, /'s' is used twice/],
+	['a rule with other frontmatter', { 'm/module.yaml': 'schema: 2\nsummary: d\n', 'm/rules/r.md': '---\napplyTo: x\n---\n' }, /holds only `paths:`/],
 ];
 
 for (const [what, files, message] of refusals) {
@@ -53,12 +52,20 @@ test('the package root is found from the source', () => {
 	assert.equal(packageRoot(), process.cwd());
 });
 
-test('a Module folder without handlers is a known Module; a folder without module.yaml is not', () => {
-	const root = tempRepo({ 'rules-only/module.yaml': 'schema: 1\ndescription: d\n', 'stray/notes.md': 'x\n' });
-	const registry = withFolderModules(new Map([['core', coreModule]]), [root]);
-	assert.deepEqual([...registry.keys()], ['core', 'rules-only']);
+test('a Module folder without code is a known Module; a folder without module.yaml is not', () => {
+	const root = tempRepo({ 'rules-only/module.yaml': 'schema: 2\nsummary: d\n', 'stray/notes.md': 'x\n' });
+	const registry = new FolderModules([root, `${root}/missing`]);
+	assert.deepEqual([...registry.keys()], ['rules-only']);
 	assert.deepEqual(registry.get('rules-only')?.handlers, {});
-	assert.equal(withFolderModules(new Map([['core', coreModule]]), [`${root}/missing`]).size, 1);
+	assert.equal(registry.get('stray'), undefined);
+});
+
+test('a manifest from before ADR 0008 is read as it was meant: its description, its advice and its commands', () => {
+	const root = tempRepo({
+		'old/module.yaml': "schema: 1\nkind: core\ndescription: >\n  What it gives. And more on it.\nadvice:\n  recommended: false\n  why: It is for one machine.\ncommands:\n  ask: ['terraform *']\n",
+	});
+	const { summary, about, recommended, why, approvals } = loadModuleSource([root], 'old').manifest;
+	assert.deepEqual([summary, about, recommended, why, approvals.ask], ['What it gives', 'What it gives. And more on it.\n', false, 'It is for one machine.', ['terraform *']]);
 });
 
 test('KALFA_MODULES_DIR moves the Module folders', () => {
@@ -67,12 +74,12 @@ test('KALFA_MODULES_DIR moves the Module folders', () => {
 });
 
 test('a second Module folder adds its Modules; a name in two folders is refused', () => {
-	const own = tempRepo({ 'docs/module.yaml': 'schema: 1\ndescription: d\n' });
-	const extra = tempRepo({ 'platform/module.yaml': 'schema: 1\ndescription: p\n', 'platform/rules/r.md': 'Text.\n' });
+	const own = tempRepo({ 'docs/module.yaml': 'schema: 2\nsummary: d\n' });
+	const extra = tempRepo({ 'platform/module.yaml': 'schema: 2\nsummary: p\n', 'platform/rules/r.md': 'Text.\n' });
 	assert.deepEqual(moduleFolders([own, extra]), ['docs', 'platform']);
 	assert.equal(loadModuleSource([own, extra], 'platform').dir, `${extra}/platform`);
 	assert.throws(() => loadModuleSource([own, extra], 'nope'), { name: 'KalfaError', message: new RegExp(`unknown Module 'nope' .*${extra}`) });
-	const clash = tempRepo({ 'docs/module.yaml': 'schema: 1\ndescription: d\n' });
+	const clash = tempRepo({ 'docs/module.yaml': 'schema: 2\nsummary: d\n' });
 	assert.throws(() => loadModuleSource([own, clash], 'docs'), { name: 'KalfaError', message: /more than one Module folder/ });
 	assert.equal(loadModuleSource([own, own], 'docs').dir, `${own}/docs`);
 });
@@ -90,7 +97,7 @@ test('module-dirs follows the package folder; ~/ is the home; bad settings fall 
 
 test('every Module folder this kalfa ships loads', () => {
 	const names = moduleFolders([modulesRoot({})]);
-	assert.deepEqual(names, ['agents', 'docs', 'guardrails', 'herdr', 'infra', 'memory', 'meter', 'planner', 'sync']);
+	assert.deepEqual(names, ['agents', 'docs', 'guardrails', 'herdr', 'infra', 'memory', 'meter', 'planner', 'rules', 'sync']);
 	for (const name of names) assert.equal(loadModuleSource([modulesRoot({})], name).name, name);
 });
 
@@ -103,26 +110,4 @@ test('every shipped path-scoped rule fits the smallest per-file limit', () => {
 			if (rule.paths) assert.ok(rule.body.length < SCOPED_RULE_LIMIT, `${name}/${rule.name}: ${rule.body.length} characters`);
 		}
 	}
-});
-
-test('a core Module is on with no list, first and once; only the first Module folder, the package\'s own, can hold one', () => {
-	const own = tempRepo({
-		'docs/module.yaml': 'schema: 1\ndescription: d\n',
-		'planner/module.yaml': 'schema: 1\nkind: core\ndescription: p\n',
-		'broken/module.yaml': 'schema: 1\nkind: other\n',
-	});
-	const extra = tempRepo({ 'mine/module.yaml': 'schema: 1\nkind: core\ndescription: m\n' });
-	assert.deepEqual(modulesOn([own, extra], []), ['planner']);
-	assert.deepEqual(modulesOn([own, extra], ['docs', 'plans', 'planner']), ['planner', 'docs']);
-	assert.deepEqual(modulesOn([], ['docs']), ['docs']);
-	assert.equal(loadModuleSource([own, extra], 'planner').manifest.kind, 'core');
-	assert.equal(loadModuleSource([own, extra], 'docs').manifest.kind, 'optional');
-	assert.throws(() => loadModuleSource([own, extra], 'mine'), { name: 'KalfaError', message: /says kind: core, and only the Module folder of the kalfa package holds core Modules/ });
-});
-
-test('the code of each Module of the package says the kind that its module.yaml says', () => {
-	const dirs = [modulesRoot({})];
-	const isCore = coreIn(dirs);
-	assert.deepEqual(modulesOn(dirs, []), ['planner']);
-	for (const [name, { kind }] of modules) if (name !== 'core') assert.equal(kind === 'core', isCore(name), name);
 });

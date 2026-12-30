@@ -14,7 +14,7 @@ Open Plans in this repository (kalfa planner plan list):
 - Lighthouse (active, 1 of 2 steps done; docs/b.md)
   Next: Build the lighthouse and everything that goes with it, up to the last detail.
 
-Open Tasks in this repository (a text that ends in … is cut; kalfa planner task show --handoff --task <id> has it whole):
+Open Tasks in this repository (a text that ends in … is cut; kalfa planner task show --brief --task <id> has it whole):
 - feat-harbour: Build the harbour (1 Section(s))
   Done when: a ship docks
   Next: the gate.
@@ -22,10 +22,10 @@ Open Tasks in this repository (a text that ends in … is cut; kalfa planner tas
 - ferries: Paint the ferries in the colours of the coast
 - cranes: Paint the cranes in the colours of the coast
 - … and 1 more open (kalfa planner task list)
-Record each closed Section with `kalfa planner section close "<title>"` (parts on stdin); close the Task with `kalfa planner task close` once its Done when line holds.
+Keep where your Task stands current with `kalfa planner task update` and `kalfa planner task step <n>`; record each closed Section with `kalfa planner section close "<title>"` (parts on stdin); close the Task with `kalfa planner task close` once its Done when line holds.
 
-The short id of this session is v3u5. The Operator can refer to it by that, and any agent finds it with kalfa agents find v3u5.
+The short id of this session is v3u5. The user can refer to it by that, and any agent finds it with kalfa agents find v3u5.
 
-== the Operator sees
+== the user sees
 
-kalfa: memory: 1 rule, 1 index line · 2 open Plans · Task feat-harbour open on this branch (after /clear, "continue" loads its Handoff) · 4 other open Tasks
+kalfa: memory: 1 rule, 1 index line · 2 open Plans · Task feat-harbour open on this branch (after /clear, "continue" loads its brief) · 4 other open Tasks

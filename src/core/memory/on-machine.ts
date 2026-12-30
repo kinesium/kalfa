@@ -28,3 +28,9 @@ export function machinesNamed(layers: readonly Layer[]): Map<string, number> {
 	for (const { machine } of things) if (machine !== undefined) counts.set(machine, (counts.get(machine) ?? 0) + 1);
 	return new Map([...counts].sort(([a], [b]) => a.localeCompare(b)));
 }
+
+/** Whether a record or a rule of the layers names another machine, so that this one leaves it out. */
+export function namesOtherMachines(env: NodeJS.ProcessEnv, layers: readonly Layer[]): boolean {
+	const here = thisMachine(env);
+	return [...machinesNamed(layers).keys()].some((name) => name !== here);
+}

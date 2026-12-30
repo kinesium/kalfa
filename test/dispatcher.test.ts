@@ -6,7 +6,7 @@ import { dispatch } from '../src/core/dispatcher.ts';
 import type { CoreEvent } from '../src/core/events.ts';
 import type { HandlerContext } from '../src/core/modules.ts';
 import { wakePath } from '../src/core/wake.ts';
-import { handlerContext, registry } from './fakes.ts';
+import { handlerContext, machineWith, registry } from './fakes.ts';
 import { gitRepo } from './helpers.ts';
 
 const command: CoreEvent = { harness: 'fake', cwd: '/repo', name: 'command.before', command: 'git push' };
@@ -27,7 +27,7 @@ test('a repository without kalfa.yaml runs the Core alone', async () => {
 });
 
 test('the machine\'s Modules run in every repository, before the project\'s, and each Module once', async () => {
-	const machine = (modules: string[] | undefined) => ({ ...handlerContext(modules), settings: { schema: 1 as const, modules: ['docs'] } });
+	const machine = (modules: string[] | undefined) => ({ ...handlerContext(modules), machine: machineWith({ modules: ['docs'] }) });
 	assert.deepEqual((await dispatch(command, registry(core, docs, guard), machine(undefined))).context, ['from core', 'from docs']);
 	assert.deepEqual((await dispatch(command, registry(core, docs, guard), machine(['guardrails', 'docs']))).context, ['from core', 'from docs', 'why']);
 });
@@ -153,21 +153,14 @@ test('a subagent neither sets nor takes a wake, and a checkout that does not ign
 	assert.ok(!existsSync(join(open, '.kalfa')), 'nothing written');
 });
 
-const planner = { name: 'planner', kind: 'core' as const, handlers: { 'command.before': () => ({ context: 'from planner' }), 'session.start': () => undefined } };
+const planner = { name: 'planner', handlers: { 'command.before': () => ({ context: 'from planner' }), 'session.start': () => undefined } };
 
-test('a core Module runs right after the Core where no list names it; the gone name plans in a list adds nothing to it', async () => {
-	const ran = async (modules: string[] | undefined) => (await dispatch(command, registry(core, docs, planner), handlerContext(modules))).context;
-	assert.deepEqual(await ran(undefined), ['from core', 'from planner']);
-	assert.deepEqual(await ran(['docs', 'plans']), ['from core', 'from planner', 'from docs']);
-});
-
-test('a list that names a gone or a core Module gets one notice at a session start, and none with the other events', async () => {
+test('a list that names a Module that is gone runs the one of today, and gets one notice at a session start and none with the other events', async () => {
 	const start: CoreEvent = { harness: 'fake', cwd: '/repo', name: 'session.start', source: 'startup' };
-	const context = { ...handlerContext(['planner', 'docs']), settings: { schema: 1 as const, modules: ['plans'] } };
+	const context = { ...handlerContext(['planner', 'docs']), machine: machineWith({ modules: ['plans'] }) };
 	const { notice } = await dispatch(start, registry(core, docs, planner), context);
-	assert.deepEqual(notice, [
-		'kalfa: modules: of the machine settings names plans, which is now planner; the core Module planner is always on, so the name can go. modules: of kalfa.yaml names planner; the core Module planner is always on, so the name can go',
-	]);
+	assert.deepEqual(notice, ['kalfa: modules: of the machine settings names plans, which is now planner; write planner in its place']);
 	assert.deepEqual((await dispatch({ ...start, subagent: true }, registry(core, docs, planner), context)).notice, []);
-	assert.deepEqual((await dispatch(command, registry(core, planner), { ...context, project: undefined })).notice, []);
+	const result = await dispatch(command, registry(core, planner), { ...context, project: undefined });
+	assert.deepEqual([result.context, result.notice], [['from core', 'from planner'], []]);
 });

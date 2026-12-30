@@ -1,23 +1,23 @@
 // The close of an autonomous Task (ADR 0005): its three ends, what each needs,
-// and the brief that the Operator reads. A guided Task closes as it did.
+// and the debrief that the user reads. A guided Task closes as it did.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { taskCommand } from '../src/cli/commands/task.ts';
+import { taskCommand } from '../modules/planner/commands/task.ts';
+import type { TaskDetailJson } from '../modules/planner/json.ts';
 import { main } from '../src/cli/main.ts';
-import type { TaskDetailJson } from '../src/cli/json.ts';
 import { UsageError } from '../src/cli/command.ts';
 import { AUTONOMOUS, STOP_REASONS } from '../src/core/work-mode.ts';
 import { readRecord } from '../src/core/task-store.ts';
 import { coreModule } from '../src/modules/core.ts';
-import { fakeAdapter, registry } from './fakes.ts';
+import { fakeAdapter, ownModule, registry } from './fakes.ts';
 import { captureIo, gitRepo, tempDir } from './helpers.ts';
 import { markedNote } from './note-fixtures.ts';
 import { git } from './space-fixtures.ts';
 import { putRecord } from './task-fixtures.ts';
 
-const task = taskCommand(new Map([['fake', fakeAdapter]]), registry(coreModule));
+const task = taskCommand(new Map([['fake', fakeAdapter]]), registry(coreModule, ownModule('planner')));
 const ID = 'feat-dark';
 
 /** A repository with the open Task feat-dark, autonomous or guided, on its branch. */
@@ -50,7 +50,7 @@ const parts = (more: Record<string, string> = {}): string =>
 		.join('');
 const DONE = { 'Done when': 'holds — the test ran', See: 'Open the window, version 2.', Undo: 'Revert abc1234.' };
 
-test('done: the finish line holds, and the brief says what changed, the decisions, how to see it, the proof and how to undo it', async () => {
+test('done: the finish line holds, and the debrief says what changed, the decisions, how to see it, the proof and how to undo it', async () => {
 	const { close, show } = await open(AUTONOMOUS);
 	assert.deepEqual([(await show()).mode, (await show()).brief, (await show()).end], ['autonomous', undefined, undefined]);
 	const decisions = '- It follows the\n  system, as the shell does. Alternative: a switch\n  in the settings.\n- The icons stay. Alternative: a second set.';
@@ -98,7 +98,7 @@ test('stopped: one of the seven reasons, with what is needed', async () => {
 	assert.deepEqual([listed.mode, listed.end, listed.brief], ['autonomous', end, undefined]);
 });
 
-test('a close that is none of the three ends, or has no whole brief, is refused with how to close, and the Task stays open', async () => {
+test('a close that is none of the three ends, or has no whole debrief, is refused with how to close, and the Task stays open', async () => {
 	const { close, status } = await open(AUTONOMOUS);
 	const notMet = { 'Done when': 'not met — no key' };
 	const design = ['--end', 'design'];
@@ -115,16 +115,16 @@ test('a close that is none of the three ends, or has no whole brief, is refused 
 		[parts({ ...notMet, Decisions: 'It is blue. Alternative: red.' }), design, /neither: "It is blue/],
 	];
 	for (const [text, args, why] of cases) {
-		await assert.rejects(close(text, ...args), (error: Error) => why.test(error.message) && /the question to the Operator, in one or two sentences, then the recommendation with its reason, which begins with "I recommend"/.test(error.message) && /ask nobody/.test(error.message) && !/ask the Operator whether/.test(error.message), why.source);
+		await assert.rejects(close(text, ...args), (error: Error) => why.test(error.message) && /the question to the user, in one or two sentences, then the recommendation with its reason, which begins with "I recommend"/.test(error.message) && /ask nobody/.test(error.message) && !/ask the user whether/.test(error.message), why.source);
 		assert.equal(status(), 'open', why.source);
 	}
 });
 
-test('a guided Task refuses an end, See and Undo, and closes as before with no brief', async () => {
+test('a guided Task refuses an end, See and Undo, and closes as before with no debrief', async () => {
 	const { env, root, close, show, status } = await open();
 	await assert.rejects(close(parts({ 'Done when': 'not met — later' }), '--end', 'design'), /this Task is guided/);
 	for (const part of ['See', 'Undo']) await assert.rejects(close(parts({ 'Done when': 'holds — it ran', [part]: 'So.' })), new RegExp(`${part}`));
-	await assert.rejects(close(parts()), /ask the Operator whether it holds/);
+	await assert.rejects(close(parts()), /ask the user whether it holds/);
 	assert.equal(status(), 'open');
 	const before = await show();
 	assert.deepEqual(['mode', 'end', 'brief'].filter((key) => key in before), []);

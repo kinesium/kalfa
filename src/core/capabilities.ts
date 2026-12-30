@@ -1,5 +1,6 @@
-// A Capability is a harness feature a Module needs. An Adapter declares the
-// set its harness has; `kalfa setup doctor` lists what a Module loses without one.
+// A Capability is a harness feature a Module needs. An Adapter declares the set
+// its harness has, and a harness that speaks the contract says it itself
+// (src/contract); `kalfa setup doctor` lists what a Module loses without one.
 
 export const CAPABILITIES = {
 	'context-injection': 'the agent reads text a hook prints at session start, on a prompt or after a tool',
@@ -21,4 +22,21 @@ export type Capability = keyof typeof CAPABILITIES;
 
 export function isCapability(name: string): name is Capability {
 	return Object.hasOwn(CAPABILITIES, name);
+}
+
+/**
+ * A duty that an environment can have itself. A Module that names it in `does`
+ * stays out there, and one that does it beside other things leaves that out, so
+ * that no two programs do the same thing (ADR 0008).
+ */
+export const DUTIES = {
+	'context-renewal': 'it renews the context of a session itself, before that grows too large or its prompt cache ends',
+	usage: 'it shows how full a context is, and what a session and an account have used',
+	'work-view': 'it shows the user the open Tasks and Notes itself',
+} as const;
+
+export type Duty = keyof typeof DUTIES;
+
+export function isDuty(name: string): name is Duty {
+	return Object.hasOwn(DUTIES, name);
 }

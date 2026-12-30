@@ -1,7 +1,7 @@
 // What a change makes of one Note or one topic (ADR 0006), and who may make it.
-// An agent adds a Note, shapes it and ties it to a Task. The Operator's words,
+// An agent adds a Note, shapes it and ties it to a Task. The user's words,
 // what they gave it themselves, and their yes, the one to autonomous work too,
-// are theirs: a change of those needs the Operator's rights. Their reply to a Task
+// are theirs: a change of those needs the user's rights. Their reply to a Task
 // that has ended is written here whole, from its one field. Nothing here reads
 // or writes a file (note-store.ts).
 import { z } from 'zod';
@@ -37,12 +37,12 @@ const noteFields = {
 	booster: boosterBlock.nullable().optional(),
 };
 
-const replyField = z.strictObject({ is: z.enum(REPLIES), text: longText.optional() }).refine(({ is, text }) => is === 'undo' || text !== undefined, { path: ['text'], message: 'a go-on says what the Operator wants' });
+const replyField = z.strictObject({ is: z.enum(REPLIES), text: longText.optional() }).refine(({ is, text }) => is === 'undo' || text !== undefined, { path: ['text'], message: 'a go-on says what the user wants' });
 
 const noteSet = z
 	.strictObject({
 		...noteFields,
-		/** The Operator's reply to the Task that the Note has, which gives the mark anew and is the newest of the words. */
+		/** The user's reply to the Task that the Note has, which gives the mark anew and is the newest of the words. */
 		reply: replyField.optional(),
 	})
 	.refine(({ reply, mode, words }) => reply === undefined || (mode === undefined && words === undefined), { path: ['reply'], message: 'a reply writes the mode and the words itself, so give neither beside it' });
@@ -109,14 +109,14 @@ function withRawBooster(checked: NoteChange, raw: Record<string, unknown>): Note
 
 /** Who makes a change, when and where. */
 export interface Writer {
-	/** Whether it has the rights of the Operator. */
+	/** Whether it has the rights of the user. */
 	operator: boolean;
 	now: Date;
 	machine?: string;
 }
 
 function onlyOperator({ operator }: Writer, id: string, what: string): void {
-	if (!operator) throw new KalfaError(`${id}: ${what} is the Operator's alone: it needs --operator, which only they give`);
+	if (!operator) throw new KalfaError(`${id}: ${what} is the user's alone: it needs --operator, which only they give`);
 }
 
 /** The new value of a field: what the change sets, none for null, else the one it has. */
@@ -143,7 +143,7 @@ function timed(words: NonNullable<NoteSet['words']>, now: Date): Words {
 
 const isSame = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
-/** The words after a change. Those that would be read as a reply are refused where the Note does not have them already: a text that the Operator pasted starts no work. */
+/** The words after a change. Those that would be read as a reply are refused where the Note does not have them already: a text that the user pasted starts no work. */
 function wordsOf(was: Note, set: NoteSet, task: Note['task'], writer: Writer): Note['words'] {
 	const { id } = was;
 	const { reply } = set;
@@ -207,7 +207,7 @@ function modeOf(was: Note, next: Note, set: NoteSet, moves: boolean, writer: Wri
 	return kept && (TEXT_PARTS.some((part) => !isSame(next[part], was[part])) ? { ...kept, changed: at } : kept);
 }
 
-/** The parts that the Operator gave, after a change of these: what they write is theirs until they empty it. */
+/** The parts that the user gave, after a change of these: what they write is theirs until they empty it. */
 function given<T extends string>(yours: readonly T[] | undefined, changed: ReadonlyMap<T, boolean>): T[] | undefined {
 	const kept = (yours ?? []).filter((part) => changed.get(part) !== false);
 	const added = [...changed].flatMap(([part, isTheirs]) => (isTheirs && !kept.includes(part) ? [part] : []));

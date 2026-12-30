@@ -1,5 +1,5 @@
 // What a Task goes on from: an earlier Task of the same card that has ended, and
-// the Operator's reply to it (ADR 0005, 0006). The first Section of the record
+// the user's reply to it (ADR 0005, 0006). The first Section of the record
 // says it, in parts of the agents Module: a kalfa from before the replies reads
 // any such part, and refuses a header with a key that it does not know. The end
 // of the earlier Task stands there too, so the session can be told of it from
@@ -46,7 +46,7 @@ const onOneLine = (text: string): string => text.replace(/\s+/g, ' ').trim();
 /** What the Cleanup keeps of a reply that refuses what the Task before did, so that the next session does not decide the same again. */
 function refusalIn({ task, end, reply: { is, text } }: After): string | undefined {
 	if (!text || (is === 'go-on' && end.is !== 'done')) return undefined;
-	return `- The Operator refused ${is === 'undo' ? 'the work' : 'a part'} of Task ${task} (kalfa planner task show --task ${task}) and says: "${onOneLine(text)}"`;
+	return `- The user refused ${is === 'undo' ? 'the work' : 'a part'} of Task ${task} (kalfa planner task show --task ${task}) and says: "${onOneLine(text)}"`;
 }
 
 /** The first Section of a Task that goes on from another one. */
@@ -54,7 +54,7 @@ export function afterSection(after: After, closedAt: string, origin: SectionOrig
 	const { task, end, branch, reply, undoes } = after;
 	const refusal = refusalIn(after);
 	const parts: Parts = new Map([
-		['Done', `This Task goes on from Task ${task}, after the Operator's reply to it.`],
+		['Done', `This Task goes on from Task ${task}, after the user's reply to it.`],
 		...(refusal ? [[REMEMBER_PART, refusal] as const] : []),
 		[BEFORE_PART, `${task}, ${endWords(end)}, closed ${after.closedAt}${branch ? `, its work on ${branch}` : ''}`],
 		[REPLY_PART, [`${reply.is}, written ${reply.written}`, ...(reply.text ? [quoted(reply.text)] : [])].join('\n\n')],
@@ -120,7 +120,7 @@ export function workAt({ close }: Pick<TaskRecord, 'close'>): WorkAt | undefined
 	return commit ? { commit, ...(machine && { machine }) } : undefined;
 }
 
-/** The most characters of the Operator's words in a first prompt; the Task has them whole. */
+/** The most characters of the user's words in a first prompt; the Task has them whole. */
 const WORDS_MAX = 600;
 
 const showTask = (id: string): string => `kalfa planner task show --task ${id}`;
@@ -130,11 +130,11 @@ export function afterLines(after: After | undefined, hasBranch: boolean): string
 	if (!after) return [];
 	const { task, end, closedAt, branch, reply, undoes } = after;
 	const says = reply.text ? `"${oneLine(reply.text, WORDS_MAX)}"` : '';
-	const undo = undoes && `The Operator wants the work of this card undone: ${undoes.length === 1 ? 'Task' : 'Tasks'} ${undoes.join(', ')}. Read the close of each (${undoes.map(showTask).join('; ')}). Take back what they merged by a pull request, close their open ones, and build nothing in its place.`;
+	const undo = undoes && `The user wants the work of this card undone: ${undoes.length === 1 ? 'Task' : 'Tasks'} ${undoes.join(', ')}. Read the close of each (${undoes.map(showTask).join('; ')}). Take back what they merged by a pull request, close their open ones, and build nothing in its place.`;
 	if (undo && reply.is === 'undo') return [`${undo}${says ? ` They say: ${says}.` : ''}`];
 	const read = `read its close first (${showTask(task)})`;
 	const words = 'Where their words and the goal differ, their words hold.';
-	if (end.is === 'done') return [`This card goes on from Task ${task}, which was done on ${closedAt}: ${read}. The Operator refused a part of it and wants: ${says}. ${words} What it merged stays until yours is merged, and See and Undo of your close cover all that the card merged.`];
+	if (end.is === 'done') return [`This card goes on from Task ${task}, which was done on ${closedAt}: ${read}. The user refused a part of it and wants: ${says}. ${words} What it merged stays until yours is merged, and See and Undo of your close cover all that the card merged.`];
 	const where = branch ? ` Its work is on ${hasBranch ? `this branch already, from ${branch}` : `the branch ${branch}`}. When your pull request replaces an open one of it, close that one.` : '';
-	return [`This card goes on from Task ${task}, which stopped${end.is === 'stopped' ? ` (${end.for})` : ''} on ${closedAt}: ${read}. The Operator answers: ${says}. ${words}${where}`, ...(undo ? [undo] : [])];
+	return [`This card goes on from Task ${task}, which stopped${end.is === 'stopped' ? ` (${end.for})` : ''} on ${closedAt}: ${read}. The user answers: ${says}. ${words}${where}`, ...(undo ? [undo] : [])];
 }

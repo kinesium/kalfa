@@ -1,8 +1,8 @@
 // Work on two machines (ADR 0004; Part 6 of docs/plan-memory-sync.md): each has
 // its own HOME, settings, Memory homes, checkouts and session host, and one
 // bare repository here stands for the remote between them. A request session
-// starts where the Operator is, and what a session on the other machine holds
-// goes on here only when the Operator says so.
+// starts where the user is, and what a session on the other machine holds
+// goes on here only when the user says so.
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
@@ -42,7 +42,7 @@ interface Place {
 	calls: string[][];
 	/** Sends and takes in, as the end of a turn and the next session start do. */
 	sync(): Promise<void>;
-	/** The Operator types here, this many minutes ago. */
+	/** The user types here, this many minutes ago. */
 	types(minutesAgo?: number): void;
 	thread(id: string): Thread;
 }
@@ -114,7 +114,7 @@ test('a new thread gets its request session on the machine in use only, also whe
 	await two.sync();
 	const asked = await request(two.app, inSession(two.env, 'w1'), ['new', '--to', 'infra', '--summary', 'A database'], 'Please.', two.host);
 	assert.equal(asked.error, undefined);
-	assert.match(asked.out, /no nudge to Agent infra: one is the machine in use \(the Operator typed there last, .*\), so its request session starts there, and the thread waits for that\. Once the Operator types a prompt here, kalfa agents request nudge starts it on this machine/);
+	assert.match(asked.out, /no nudge to Agent infra: one is the machine in use \(the user typed there last, .*\), so its request session starts there, and the thread waits for that\. Once the user types a prompt here, kalfa agents request nudge starts it on this machine/);
 	assert.deepEqual(two.calls, []);
 	assert.equal(two.thread('a-database').nudged, undefined);
 	await two.sync();
@@ -131,7 +131,7 @@ test('a new thread gets its request session on the machine in use only, also whe
 	assert.match((await renudge(two)).out, /a-database: no nudge to Agent infra: booster session new0 on one holds its side of the thread/);
 	assert.deepEqual(two.calls, [], 'nor where the mark is now, since a session on the other machine has it');
 
-	// A thread that waits starts where the Operator types next.
+	// A thread that waits starts where the user types next.
 	one.types(5);
 	await two.sync();
 	await one.sync();
@@ -179,7 +179,7 @@ const readMark = (place: Place) => {
 	return main(['sync', 'machines', '--json'], io).then(() => JSON.parse(io.stdout.join('')).machines.find((m: { 'in-use': boolean }) => m['in-use']).name);
 };
 
-test('a thread that a session on the other machine holds starts nothing here until the Operator goes on with it; the thread names the new session, and the other side is told', async () => {
+test('a thread that a session on the other machine holds starts nothing here until the user goes on with it; the thread names the new session, and the other side is told', async () => {
 	const { one, two } = await twoPlaces();
 	one.types(3);
 	await request(one.app, inSession(one.env, 'w1'), ['new', '--to', 'infra', '--summary', 'A database'], 'Please.', one.host);
@@ -191,7 +191,7 @@ test('a thread that a session on the other machine holds starts nothing here unt
 	const listed = sessionStartHandler(() => two.host)({ name: 'session.start', harness: 'claude', sessionId: 's', cwd: two.infra, source: 'startup' }, handlerContext(two.infra, { ...two.env, KALFA_AGENT: 'infra', KALFA_AGENT_ROLE: 'main' }));
 	assert.match(listed?.context ?? '', /- a-database \(taken, work → infra\) \[taken on one, asked on one\]: A database/);
 	const refused = await renudge(two, 'a-database');
-	assert.match(refused.error!, /^Thread 'a-database' is held by booster session new0 on one, another machine, so nothing starts for it here\.\nMachine one: last synced this minute; booster session new0 was in work on it then\.\nTell the Operator\. To go on with it on this machine, after their yes: kalfa agents request nudge a-database --here$/);
+	assert.match(refused.error!, /^Thread 'a-database' is held by booster session new0 on one, another machine, so nothing starts for it here\.\nMachine one: last synced this minute; booster session new0 was in work on it then\.\nTell the user\. To go on with it on this machine, after their yes: kalfa agents request nudge a-database --here$/);
 	assert.equal(two.calls.length, 0);
 
 	assert.match((await renudge(two, 'a-database', '--here')).error!, /nothing is written there from a Local project or from outside every repository/);
@@ -234,7 +234,7 @@ test("a worker's Task goes on here with --here, after what is known of the other
 
 	const m2 = inSession(two.env, 'm2');
 	const refused = await worker(two.app, m2, START, two.host);
-	assert.match(refused.error!, /^Task 'feat-own' is held by booster session m1 on one, another machine, so nothing starts for it here\.\nMachine one: last synced this minute; booster session new0 was in work on it then\.\nIts code: the branch feat\/own is not on this machine, nor on origin as of the last fetch\.\nThe last Section closed on one, another machine, at commit [0-9a-f]{12} with 1 commit not pushed\. That commit is NOT in this repository: push it on one.*\nTell the Operator\. To go on with it on this machine, after their yes: kalfa agents continue feat-own, which brings its code too; or without that code: kalfa agents worker --branch feat\/own --here$/);
+	assert.match(refused.error!, /^Task 'feat-own' is held by booster session m1 on one, another machine, so nothing starts for it here\.\nMachine one: last synced this minute; booster session new0 was in work on it then\.\nIts code: the branch feat\/own is not on this machine, nor on origin as of the last fetch\.\nThe last Section closed on one, another machine, at commit [0-9a-f]{12} with 1 commit not pushed\. That commit is NOT in this repository: push it on one.*\nTell the user\. To go on with it on this machine, after their yes: kalfa agents continue feat-own, which brings its code too; or without that code: kalfa agents worker --branch feat\/own --here$/);
 	assert.equal(two.calls.length, 0);
 	assert.match((await worker(two.app, m2, ['--branch', 'feat/other', '--here'], two.host)).error!, /there is no open Task 'feat-other' to go on with/);
 

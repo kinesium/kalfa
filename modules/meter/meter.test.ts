@@ -11,11 +11,11 @@ import { registryPath } from '../../src/core/agents.ts';
 import { memoryHome } from '../../src/core/memory/homes.ts';
 import { checkLimits } from '../../src/core/usage-limits.ts';
 import type { LastRequest } from '../../src/core/usage.ts';
-import { handlerContext } from '../../test/fakes.ts';
+import { handlerContext, raise } from '../../test/fakes.ts';
 import { gitRepo, pathOf, tempDir } from '../../test/helpers.ts';
 import { COMPACT_AT, GUARD_FROM, IDLE_MS, REPEAT_EVERY } from './budget.ts';
 import { decide, type GuardInput, meterLevel, onlyMonitorExpiry, parseMeter } from './guard.ts';
-import { freshStart, meterModule } from './handlers.ts';
+import { freshStart } from './handlers.ts';
 import { carryCost, requestCost, rewriteCost } from './pricing.ts';
 import { cacheWrites, report, wakeups } from './report.ts';
 import { putRecord } from '../../test/task-fixtures.ts';
@@ -55,7 +55,7 @@ test('the meter speaks once per level, and counts again after the context shrank
 	assert.match(note(at160) ?? '', /160k tokens \(compact point 150k\)[\s\S]*kalfa planner section close[\s\S]*do not ask them to[\s\S]*Do not hand off/);
 	assert.equal(note({ ...at160, state: first.state }), undefined);
 	const past = decide(input({ ...tool, last: last(210_000, 1), state: first.state }));
-	assert.match(past.verdict.action === 'allow' ? (past.verdict.note ?? '') : '', /past the compact point[\s\S]*Do not ask the Operator to compact/);
+	assert.match(past.verdict.action === 'allow' ? (past.verdict.note ?? '') : '', /past the compact point[\s\S]*Do not ask the user to compact/);
 	assert.equal(decide(input({ ...tool, last: last(70_000, 1), state: past.state })).state.level, 0);
 	assert.match(note(input({ ...tool, last: last(260_000, 1), compactAt: 250_000 })) ?? '', /compact point 250k/, 'the project moves the compact point');
 });
@@ -102,7 +102,7 @@ test("another session's prompt goes through a cold, large session, which has no 
 	for (const prompt of ['kalfa request a-database: Agent infra answered "A database". Check its proof.', 'kalfa worker result: Task feat-own closed (Done when holds): Make my change.', 'kalfa worker: Agent infra gives this session work.', 'kalfa orchestrator: Agent infra gives this session work with several parts.']) {
 		assert.equal(decide(input({ prompt })).verdict.action, 'allow', prompt);
 	}
-	for (const prompt of ['kalfa request list shows nothing, why?', 'kalfa agents request list shows nothing, why?', 'kalfa agents worker is slow: look at it', 'kalfa agents orchestrator did what?']) assert.equal(decide(input({ prompt })).verdict.action, 'block', `the Operator's own words: ${prompt}`);
+	for (const prompt of ['kalfa request list shows nothing, why?', 'kalfa agents request list shows nothing, why?', 'kalfa agents worker is slow: look at it', 'kalfa agents orchestrator did what?']) assert.equal(decide(input({ prompt })).verdict.action, 'block', `the user's own words: ${prompt}`);
 });
 
 test('notifications, slash commands and a scheduled loop go through; a Monitor expiry is dropped quietly', () => {
@@ -111,7 +111,7 @@ test('notifications, slash commands and a scheduled loop go through; a Monitor e
 	}
 	const dropped = decide(input({ prompt: EXPIRY }));
 	assert.equal(dropped.verdict.action === 'block' && dropped.verdict.quiet, true);
-	assert.equal(dropped.state.guardedFor, undefined, 'the Operator has seen nothing yet');
+	assert.equal(dropped.state.guardedFor, undefined, 'the user has seen nothing yet');
 	assert.equal(onlyMonitorExpiry(EXPIRY.replace('</task-notification>', '<event>Error</event>\n</task-notification>')), false);
 	assert.equal(onlyMonitorExpiry('[Monitor expired after 30m]'), false);
 });
@@ -127,7 +127,7 @@ test('the first tool result of a turn that a passing prompt began does not stop 
 		['a notification', { prompt: '<task-notification>\n<event>build failed</event>\n</task-notification>' }],
 		['a scheduled prompt', { prompt: '<<autonomous-loop-dynamic>>' }],
 		['a slash command', { prompt: '/close-task section' }],
-		["the Operator's own in a session that waits for it", { withOperator: () => true }],
+		["the user's own in a session that waits for it", { withOperator: () => true }],
 	];
 	for (const [name, over] of passing) {
 		const prompt = input({ ...over, last: last(300_000, 575) });
@@ -138,7 +138,7 @@ test('the first tool result of a turn that a passing prompt began does not stop 
 	assert.equal(firstTool(within, 30).verdict.action, 'allow', 'a prompt within the hour, whose first tool ends past it');
 });
 
-test('a tool that waited an hour for the Operator still ends a turn that a passing prompt began', () => {
+test('a tool that waited an hour for the user still ends a turn that a passing prompt began', () => {
 	const prompt = input({ prompt: 'kalfa worker result: Task feat-own closed (Done when holds): Make my change.' });
 	const { state } = decide(prompt);
 	const late = { ...prompt, event: 'tool' as const, prompt: undefined, now: NOW + 90 * 60_000, state };
@@ -161,7 +161,7 @@ test('a late answer or approval ends the turn; a long tool run does not', () => 
 	assert.equal(decide(input({ ...late, tool: 'AskUserQuestion', durationMs: 90 * 60_000 })).verdict.action, 'stop');
 	assert.equal(decide(input({ ...late, tool: 'Bash', durationMs: 2_000 })).verdict.action, 'stop', 'approved 90 min late');
 	assert.equal(decide(input({ ...late, tool: 'Agent', durationMs: 89 * 60_000 })).verdict.action, 'allow', 'the time was work');
-	for (const tool of ['AskUserQuestion', 'Bash']) assert.equal(decide(input({ ...late, tool, durationMs: 2_000, withOperator: () => true })).verdict.action, 'allow', `the session waits for the Operator's words: ${tool}`);
+	for (const tool of ['AskUserQuestion', 'Bash']) assert.equal(decide(input({ ...late, tool, durationMs: 2_000, withOperator: () => true })).verdict.action, 'allow', `the session waits for the user's words: ${tool}`);
 	assert.equal(decide(input({ prompt: EXPIRY, withOperator: () => true })).verdict.action, 'block', 'an expiry notice is nobody\'s word');
 	assert.equal(decide(input({ ...late, tool: 'Agent' })).verdict.action, 'allow', 'no duration: cannot tell');
 	const stopped = decide(input({ ...late, tool: 'AskUserQuestion', durationMs: IDLE_MS }));
@@ -182,14 +182,14 @@ test('the handler reads the session through the Adapter, keeps its state in the 
 	const context = { ...handlerContext(['meter']), env, usage: claudeAdapter.usage };
 	const event = (path: string, extra = {}) => ({ harness: 'claude', cwd: '/', name: 'tool.after' as const, tool: 'Bash', durationMs: 10, sessionId: 's1', transcript: path, ...extra });
 	const path = transcript(160_000);
-	assert.match((await meterModule.handlers['tool.after'](event(path), context))?.context ?? '', /160k tokens/);
-	assert.equal(await meterModule.handlers['tool.after'](event(path), context), undefined, 'said once');
+	assert.match((await raise('meter', event(path), context))?.context ?? '', /160k tokens/);
+	assert.equal(await raise('meter', event(path), context), undefined, 'said once');
 	assert.ok(existsSync(join(env.HOME, '.cache', 'kalfa', 'meter', 's1.json')));
-	assert.equal(await meterModule.handlers['tool.after'](event(path, { sessionId: 's2', subagent: true }), context), undefined);
-	const stopped = await meterModule.handlers['tool.after'](event(transcript(300_000, 90), { sessionId: 's3', tool: 'AskUserQuestion', durationMs: 90 * 60_000 }), context);
+	assert.equal(await raise('meter', event(path, { sessionId: 's2', subagent: true }), context), undefined);
+	const stopped = await raise('meter', event(transcript(300_000, 90), { sessionId: 's3', tool: 'AskUserQuestion', durationMs: 90 * 60_000 }), context);
 	assert.match(stopped?.stop ?? '', /Paused before the next request[\s\S]*\/clear starts a fresh, small session/);
 	const project = { ...context, project: { root: '/r', file: { schema: 1 as const, modules: ['meter'], plans: [], settings: { meter: { 'compact-at': 50_000 } } } } };
-	await assert.rejects(Promise.resolve().then(() => meterModule.handlers['tool.after'](event(path, { sessionId: 's4' }), project)), /settings\.meter \(kalfa\.yaml or the machine settings\): compact-at/);
+	await assert.rejects(raise('meter', event(path, { sessionId: 's4' }), project), /settings\.meter \(kalfa\.yaml or the machine settings\): compact-at/);
 });
 
 /** A repository of Agent infra on a machine with booster; `session` is the environment of a booster session with a role. */
@@ -205,7 +205,7 @@ function agentRepo() {
 	return { base, root, session: (role?: string): NodeJS.ProcessEnv => ({ ...base, BOOSTER_SESSION_ID: 'b1', BOOSTER_SOCKET: '/run/booster.sock', KALFA_AGENT_ROLE: role }) };
 }
 
-test("the Operator's typed prompt and their late answer pass a cold session that waits for their words, with the first tool result after a prompt; other sessions still hold and stop them", async () => {
+test("the user's typed prompt and their late answer pass a cold session that waits for their words, with the first tool result after a prompt; other sessions still hold and stop them", async () => {
 	const { base, root, session } = agentRepo();
 	const free = gitRepo();
 	const path = transcript(300_000, 575);
@@ -216,16 +216,16 @@ test("the Operator's typed prompt and their late answer pass a cold session that
 	});
 	const turn = async (env: NodeJS.ProcessEnv, prompt = 'what next?', cwd = root) => {
 		const { context, event } = inTurn(env, cwd);
-		const typed = await meterModule.handlers['prompt.submit']({ ...event, name: 'prompt.submit', prompt }, context);
+		const typed = await raise('meter', { ...event, name: 'prompt.submit', prompt }, context);
 		if (typed?.block) return typed.block;
-		const first = await meterModule.handlers['tool.after']({ ...event, name: 'tool.after', tool: 'Bash', durationMs: 10 }, context);
+		const first = await raise('meter', { ...event, name: 'tool.after', tool: 'Bash', durationMs: 10 }, context);
 		return first?.stop ?? 'passed';
 	};
-	/** A tool that ends after the Operator answered it, or approved it, hours later. */
+	/** A tool that ends after the user answered it, or approved it, hours later. */
 	const late = async (env: NodeJS.ProcessEnv, tool: string, cwd = root) => {
 		const { context, event } = inTurn(env, cwd);
 		const durationMs = tool === 'Bash' ? 2_000 : 570 * 60_000;
-		return (await meterModule.handlers['tool.after']({ ...event, name: 'tool.after', tool, durationMs }, context))?.stop ?? 'passed';
+		return (await raise('meter', { ...event, name: 'tool.after', tool, durationMs }, context))?.stop ?? 'passed';
 	};
 	for (const role of ['main', undefined, 'worker', 'orchestrator', 'conversation']) {
 		assert.equal(await turn(session(role)), 'passed', `a prompt, role ${role}`);
@@ -244,7 +244,7 @@ test("the Operator's typed prompt and their late answer pass a cold session that
 		assert.match(await turn(env, 'what next?', cwd), /^Not sent/, what);
 		for (const tool of ['AskUserQuestion', 'Bash']) assert.match(await late(env, tool, cwd), /^Paused before the next request/, `${what}, ${tool}`);
 	}
-	assert.equal(await turn(session(), 'look at this\n\nkalfa worker result: Task feat-own closed.'), 'passed', "a result behind the Operator's draft is theirs");
+	assert.equal(await turn(session(), 'look at this\n\nkalfa worker result: Task feat-own closed.'), 'passed', "a result behind the user's draft is theirs");
 
 	assert.equal(await turn(session('conversation'), 'what next?', free), 'passed', 'a conversation, in a folder of no Agent');
 	for (const role of ['main', 'request', 'worker']) assert.equal(await turn(session(role), 'kalfa request a-database: Agent infra answered "A database".'), 'passed', `a kalfa prompt in a ${role} session`);
@@ -266,7 +266,7 @@ test('the idle guard offers the open Task of the branch, else a fresh session', 
 	const env = { HOME: tempDir() };
 	assert.equal(freshStart(project, env), '/clear starts a fresh, small session.');
 	putRecord(root, { id: 'feat-x', header: { schema: 1, goal: 'g', status: 'open', started: '2026-10-27' }, sections: [] }, env);
-	assert.match(freshStart(project, env), /^Task feat-x is open: record the Section with `kalfa planner section close`, then \/clear shows its brief and "continue" loads its Handoff/);
+	assert.match(freshStart(project, env), /^Task feat-x is open: record the Section with `kalfa planner section close`, then \/clear shows its brief and "continue" loads its brief/);
 	assert.equal(freshStart(undefined, env), '/clear starts a fresh, small session.');
 });
 

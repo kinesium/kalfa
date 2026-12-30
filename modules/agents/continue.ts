@@ -1,23 +1,22 @@
 // `kalfa agents continue`: goes on here with the work of another machine (ADR
 // 0004). Without a Task it lists what there is, from this machine alone, so it
 // never waits for the remote; with one it goes on with it in one step
-// (continue-run.ts). booster runs both, and the Operator's click there is the
+// (continue-run.ts). booster runs both, and the user's click there is the
 // yes that `--here` stands for in kalfa agents worker.
 import type { Adapter } from '../../src/adapters/adapter.ts';
 import { parseCommandArgs, UsageError } from '../../src/cli/command.ts';
 import type { Io } from '../../src/cli/io.ts';
-import { type CodeThereJson, type ContinuedJson, type ContinueJson, jsonOption, printJson } from '../../src/cli/json.ts';
+import type { CodeThereJson, ContinuedJson, ContinueJson } from './json.ts';
+import { jsonOption, printJson } from '../../src/cli/json.ts';
 import { type Item, plural, printList, say } from '../../src/cli/output.ts';
 import { refusedJson } from '../../src/cli/refusal.ts';
 import type { HostOf } from '../../src/core/agent-host.ts';
 import { sessionHere } from '../../src/core/host-session.ts';
 import { oneLine } from '../../src/core/one-line.ts';
 import { ago } from '../../src/core/recap.ts';
-import { LISTED_MAX, nextLine, taskIdOf } from '../../src/core/task-record.ts';
+import { LISTED_MAX, nextLine, taskBranches, taskIdOf } from '../../src/core/task-record.ts';
 import { lastWrite } from '../../src/core/task-store.ts';
-import { startApart } from '../sync/apart.ts';
-import { codeWords } from '../sync/code-words.ts';
-import { didWords, heardWords, machineLine } from '../sync/machines.ts';
+import { codeWords, didWords, heardWords, machineLine, startApart } from '../sync/api.ts';
 import { awayOf, type AwayWork, checkBranch, groundOf, readyFor, type View, viewOf } from './continue-look.ts';
 import { type ContinueDeps, goOn } from './continue-run.ts';
 
@@ -46,7 +45,7 @@ function itemJson(work: AwayWork, view: View): ContinueJson {
 		goal: header.goal,
 		doneWhen: header['done-when'],
 		kind: header.kind,
-		branch: header.branch,
+		branch: taskBranches(header)[0],
 		next: nextLine(record),
 		updated: lastWrite(record).toISOString(),
 		folder: orRefused(() => view.folderOf(project)).value,
@@ -64,7 +63,7 @@ function codeText({ state, same, commits = 0, edits = false, untracked, why }: C
 	return state === 'none' ? 'nothing unfinished is known there' : `does not come: ${why}`;
 }
 
-/** A Task for the Operator: on which machine, what comes and what goes on with it. */
+/** A Task for the user: on which machine, what comes and what goes on with it. */
 function itemOf(work: AwayWork, json: ContinueJson, now: Date): Item {
 	const { machine, said, inWork } = work.from;
 	return {

@@ -36,7 +36,7 @@ export type CodeBundleResult =
 	| { state: 'made'; bundle: CodeBundle; isNew: boolean; files: number }
 	/** Nothing is unfinished but for untracked files. */
 	| { state: 'nothing'; untracked: Untracked }
-	/** There is unfinished code and no bundle of it: the reason as a line for the Operator, and the secrets that were found. */
+	/** There is unfinished code and no bundle of it: the reason as a line for the user, and the secrets that were found. */
 	| { state: 'stopped'; reason: string; findings: SecretFinding[] };
 
 export interface MakeOptions {

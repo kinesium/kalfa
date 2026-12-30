@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
-import type { SyncStateJson } from '../../src/cli/json.ts';
+import type { SyncStateJson } from './json.ts';
 import { captureIo, tempDir } from '../../test/helpers.ts';
 import { putRecord } from '../../test/task-fixtures.ts';
 import { commit, git } from './bundle-fixtures.ts';

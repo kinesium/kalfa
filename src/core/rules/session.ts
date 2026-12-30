@@ -35,7 +35,7 @@ export interface RuleLayouts {
 export interface RulesPart {
 	context?: string;
 	notice?: string;
-	/** How many rules the report holds, for the Operator's summary line. */
+	/** How many rules the report holds, for the user's summary line. */
 	inReport: number;
 	/** Whether a rule was left out because it holds on another machine. */
 	elsewhere: boolean;
@@ -84,6 +84,18 @@ export function refreshEachHarness(env: NodeJS.ProcessEnv, adapters: Iterable<Ad
 	return { written, problems };
 }
 
+/** The rules of a layer for a harness that no Adapter writes files for: the report is their place, and no fault. */
+function reportPart(env: NodeJS.ProcessEnv, layer: Layer, capabilities: ReadonlySet<Capability>, why?: string): RulesPart {
+	const { rules: pack, problems, elsewhere } = packHere(env, layer);
+	const rules = loadedRules(layer, pack, capabilities);
+	return {
+		context: rulesReport(rules, why) || undefined,
+		notice: problems.map((p) => `kalfa: rules: left out: ${p}`).join('\n') || undefined,
+		inReport: rules.always.length + rules.scoped.length,
+		elsewhere,
+	};
+}
+
 function personalPart(env: NodeJS.ProcessEnv, harness: string, layout: RuleLayout | undefined, capabilities: ReadonlySet<Capability>): RulesPart {
 	const layer = commonPersonalLayer(env);
 	const { rules: pack, problems, elsewhere } = packHere(env, layer);
@@ -124,18 +136,6 @@ function projectPart(env: NodeJS.ProcessEnv, layer: Layer, project: Project, lay
 	return { context: reports.filter(Boolean).join('\n\n') || undefined, notice: notices.join('\n') || undefined, inReport, elsewhere };
 }
 
-/** The rules of an Agent that the session host named for a folder it does not own: the report is their normal way there, and no fault. */
-function hostedPart(env: NodeJS.ProcessEnv, layer: Layer, capabilities: ReadonlySet<Capability>): RulesPart {
-	const { rules: pack, problems, elsewhere } = packHere(env, layer);
-	const rules = loadedRules(layer, pack, capabilities);
-	return {
-		context: rulesReport(rules, 'no Agent of this folder, so no build writes them here') || undefined,
-		notice: problems.map((p) => `kalfa: rules: left out: ${p}`).join('\n') || undefined,
-		inReport: rules.always.length + rules.scoped.length,
-		elsewhere,
-	};
-}
-
 /** The rules of the Local home's own Personal layer: all in the report. */
 function localPersonalPart(env: NodeJS.ProcessEnv, layer: Layer, capabilities: ReadonlySet<Capability>): RulesPart {
 	const { rules: pack, problems, elsewhere } = packHere(env, layer);
@@ -148,15 +148,15 @@ function localPersonalPart(env: NodeJS.ProcessEnv, layer: Layer, capabilities: R
 	};
 }
 
-/** The rules part of the session report: empty when every layer's rules load from their files. */
-export function sessionRules(project: Project | undefined, env: NodeJS.ProcessEnv, harness: string, layouts: RuleLayouts, capabilities: ReadonlySet<Capability>): RulesPart {
+/** The rules part of the session report: empty when every layer's rules load from their files. A harness that has no `layouts` gets them all here. */
+export function sessionRules(project: Project | undefined, env: NodeJS.ProcessEnv, harness: string, layouts: RuleLayouts | undefined, capabilities: ReadonlySet<Capability>): RulesPart {
 	const { hostedLayer, projectLayer, place } = sessionContext(env, project);
 	const localPersonal = personalLayers(place).find((layer) => layer.local);
 	const parts = [
-		personalPart(env, harness, layouts.user, capabilities),
+		layouts ? personalPart(env, harness, layouts.user, capabilities) : reportPart(env, commonPersonalLayer(env), capabilities),
 		...(localPersonal ? [localPersonalPart(env, localPersonal, capabilities)] : []),
-		...(hostedLayer ? [hostedPart(env, hostedLayer, capabilities)] : []),
-		...(project && projectLayer ? [projectPart(env, projectLayer, project, layouts.project, capabilities)] : []),
+		...(hostedLayer ? [reportPart(env, hostedLayer, capabilities, 'no Agent of this folder, so no build writes them here')] : []),
+		...(project && projectLayer ? [layouts ? projectPart(env, projectLayer, project, layouts.project, capabilities) : reportPart(env, projectLayer, capabilities)] : []),
 	];
 	const context = parts.map((p) => p.context).filter(Boolean).join('\n\n');
 	const notice = parts.map((p) => p.notice).filter(Boolean).join('\n');

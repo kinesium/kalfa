@@ -234,7 +234,7 @@ test('a session start stays within its limit with a remote that is slow, does no
 		assert.match(how === 'slow' ? report.notice : 'kalfa: Shared home: last', /Shared home/);
 		assert.equal(filesOf(two.home)[two.path('own')], before);
 		if (how === 'slow') continue;
-		assert.match(report.notice, /^kalfa: Shared home: last synced/m, 'the Operator sees it too');
+		assert.match(report.notice, /^kalfa: Shared home: last synced/m, 'the user sees it too');
 		const again = Date.now();
 		assert.match(line(await start(two, repo))[0]!, says, 'a try that failed is shared too, and still told');
 		assert.ok(Date.now() - again < 2_000, how);
@@ -274,7 +274,7 @@ test('a merge that waits for a person is named at each session start and in doct
 	const repo = checkout();
 	for (const n of [1, 2]) {
 		const report = await start(two, repo);
-		assert.match(line(report)[0]!, new RegExp(`^Shared home: a merge waits for a person since .*: ${path} \\(both machines changed it\\)\\. Until it is repaired this machine neither sends nor receives; every session goes on reading and writing\\. Tell the Operator, and repair it together: kalfa sync now shows both texts and what to do\\.$`), `start ${n}`);
+		assert.match(line(report)[0]!, new RegExp(`^Shared home: a merge waits for a person since .*: ${path} \\(both machines changed it\\)\\. Until it is repaired this machine neither sends nor receives; every session goes on reading and writing\\. Tell the user, and repair it together: kalfa sync now shows both texts and what to do\\.$`), `start ${n}`);
 		assert.match(report.notice, /^kalfa: Shared home: a merge waits for a person/m);
 		assert.equal(two.read(path), recordText('Another text'));
 	}
@@ -482,8 +482,8 @@ test('with the Module off, or without a sync list, no event reaches the remote o
 		assert.ok(!existsSync(`${two.home}.sync`), 'no sync has run here');
 		assert.match(run(['sync', 'away']).stderr, refused);
 		assert.ok(existsSync(bare));
-		// The shim starts no Node at the end of a turn: no table names it.
-		assert.doesNotMatch(readFileSync(join(two.env.HOME!, '.cache/kalfa/events'), 'utf8'), /^turn\.end/m);
+		// With the Module off no table names the end of a turn, so the shim starts no Node for it.
+		if (refused === offs[0]![1]) assert.doesNotMatch(readFileSync(join(two.env.HOME!, '.cache/kalfa/events'), 'utf8'), /^turn\.end/m);
 	}
 });
 

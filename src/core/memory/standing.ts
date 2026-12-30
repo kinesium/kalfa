@@ -102,7 +102,7 @@ export function renderLayer(view: LayerView): string {
 	return blocks.length ? `${title}\n${blocks.join('\n\n')}` : '';
 }
 
-/** One line for the Operator when a layer's rules are over their count; the Stored tier is normal and needs no line. */
+/** One line for the user when a layer's rules are over their count; the Stored tier is normal and needs no line. */
 export function overBudgetNotice(view: LayerView, budget: LayerBudget): string | undefined {
 	if (!view.overRules) return undefined;
 	return `kalfa: memory: the ${view.layer.label} layer has ${view.rules.length} rules, limit ${budget.rules} (all loaded; the upkeep in the Cleanup at Task close merges them)`;

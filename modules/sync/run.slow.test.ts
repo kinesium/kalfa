@@ -8,7 +8,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import type { SyncStateJson } from '../../src/cli/json.ts';
+import type { SyncStateJson } from './json.ts';
 import { main } from '../../src/cli/main.ts';
 import { HOME_FORMAT } from '../../src/core/memory/home-format.ts';
 import { tryFileLock } from '../../src/core/memory/home-lock.ts';

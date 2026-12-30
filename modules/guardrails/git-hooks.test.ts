@@ -59,7 +59,7 @@ function agentRepo() {
 	execFileSync('git', ['init', '-q', '-b', 'main', work], { env });
 	execFileSync('git', ['-C', work, 'commit', '-q', '--allow-empty', '-m', 'x'], { env });
 	execFileSync('git', ['-C', work, 'remote', 'add', 'origin', join(at, 'remote')], { env });
-	/** Runs a shell command line in the work tree as the agent (or as the Operator, without the hooks folder). */
+	/** Runs a shell command line in the work tree as the agent (or as the user, without the hooks folder). */
 	const sh = (line: string, as: NodeJS.ProcessEnv = agent) => spawnSync('sh', ['-c', line], { cwd: work, env: as, encoding: 'utf8' });
 	/** Writes the repository's own hook `name` into `folder` (relative to the work tree); it logs its name, arguments and input and exits with `status`. */
 	const ownHook = (folder: string, name: string, status = 0) => {
@@ -86,7 +86,7 @@ test("a push from the agent to a protected branch is refused by the pre-push hoo
 		assert.match(out.stderr, /kalfa guardrails refused a push to the protected branch 'main' \(remote origin\)/, line);
 	}
 	assert.equal(sh('git push -q origin main:feat/x').status, 0);
-	assert.equal(sh('git push -q origin main', env).status, 0, 'the Operator pushes main');
+	assert.equal(sh('git push -q origin main', env).status, 0, 'the user pushes main');
 	assert.match(sh('git push -q origin :main').stderr, /refused a delete of the protected branch 'main'/);
 	assert.match(sh('git push -q --delete origin main').stderr, /refused a delete of the protected branch 'main'/);
 });
@@ -114,7 +114,7 @@ test("the repository's own hooks still run: the common git folder's hooks, core.
 
 test("only the agent's git is checked; a kalfa that cannot run refuses the push; kalfa's folder as the repository's own runs once", () => {
 	const { sh, env, agent } = agentRepo();
-	assert.equal(sh('git push -q origin main', env).status, 0, "the Operator's own push is not checked");
+	assert.equal(sh('git push -q origin main', env).status, 0, "the user's own push is not checked");
 
 	const broken = sh('git push -q origin main:feat/b', { ...agent, KALFA_NODE: '/nonexistent/node' });
 	assert.notEqual(broken.status, 0);

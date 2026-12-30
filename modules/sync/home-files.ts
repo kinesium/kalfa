@@ -3,7 +3,7 @@
 // made without a conflict, but that gives a file nobody can read, stops too.
 import { checkDays } from '../../src/core/active-days.ts';
 import { registryFormat } from '../../src/core/agents.ts';
-import { checkCheckpoint } from '../../src/core/checkpoint.ts';
+import { checkHandoff } from '../../src/core/handoff.ts';
 import { KalfaError } from '../../src/core/errors.ts';
 import { LAYER_FOLDERS, shortestKey } from '../../src/core/memory/home.ts';
 import { parseFormat } from '../../src/core/memory/home-format.ts';
@@ -12,8 +12,8 @@ import { checkNoteFile } from '../../src/core/planner/note-files.ts';
 import { parsePackRule, parseSkill } from '../../src/core/rules/pack.ts';
 import { parseRecord } from '../../src/core/task-record.ts';
 import { parseVersioned } from '../../src/core/versioned-file.ts';
-import { parseItem } from '../planner/deferred.ts';
-import { threadFormat } from '../agents/threads.ts';
+import { parseItem } from '../planner/api.ts';
+import { threadFormat } from '../agents/api.ts';
 
 /** `format` is the number of the home that the file is in. */
 type Parser = (text: string, path: string, id: string, format: number | undefined) => unknown;
@@ -29,7 +29,7 @@ const IN_HOME: readonly (readonly [RegExp, Parser])[] = [
 const IN_LAYER: readonly (readonly [RegExp, Parser])[] = [
 	[/^([^/]+)\.md$/, parseMemoryRecord],
 	[/^(?:archive\/)?tasks\/([^/]+)\.md$/, parseRecord],
-	[/^(?:archive\/)?checkpoints\/([^/]+)\/[^/]+\.md$/, checkCheckpoint],
+	[/^(?:archive\/)?checkpoints\/([^/]+)\/[^/]+\.md$/, checkHandoff],
 	[/^active-days\/([^/]+)$/, checkDays],
 	[/^deferred\/([^/]+)\.md$/, parseItem],
 	[/^notes\/([^/.][^/]*)\.json$/, (text, path, _id, format) => checkNoteFile(text, path, format)],

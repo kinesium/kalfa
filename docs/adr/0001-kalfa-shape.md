@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted, amended by ADR 0008
 date: 2026-10-27
 ---
 
@@ -113,3 +113,9 @@ shipped Module. The registry that the hooks use falls back to the package's
 folder when the machine settings are bad, because the dispatcher reports the
 settings itself and a hook must not break on them; every command reports the
 error. `kalfa doctor` lists the folders and flags a missing one.
+
+## Amendment (2026-12-29)
+
+[ADR 0008](0008-environments-and-modules.md) lets a harness speak to the Core itself, so an Adapter is only for one that cannot.
+A Module is one folder also outside kalfa, and can have code there.
+kalfa has a release with one file, which `install.sh` and a harness install; APM is not used for it.

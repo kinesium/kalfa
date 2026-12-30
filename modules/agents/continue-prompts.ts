@@ -6,8 +6,7 @@
 import type { HostSession } from '../../src/core/host-session.ts';
 import { afterOf } from '../../src/core/task-after.ts';
 import type { WorkMode } from '../../src/core/work-mode.ts';
-import { codeWords } from '../sync/code-words.ts';
-import type { Brought } from '../sync/bring-code.ts';
+import { type Brought, codeWords } from '../sync/api.ts';
 import type { AwayWork } from './continue-look.ts';
 import { ORCHESTRATOR_LINE } from './orchestrator.ts';
 import { workLines } from './start.ts';
@@ -47,7 +46,7 @@ function codeLines(from: string, { branch, brought, ahead }: CodeHere): string[]
 }
 
 const partLines = (parts: readonly string[]): string[] =>
-	parts.length ? [`These parts are still on another machine: ${parts.join(', ')}. The Operator's step for this Task is the yes for them too: bring each one here with kalfa agents continue <part>, which starts its worker.`] : [];
+	parts.length ? [`These parts are still on another machine: ${parts.join(', ')}. The user's step for this Task is the yes for them too: bring each one here with kalfa agents continue <part>, which starts its worker.`] : [];
 
 /** The prompt that has the session go on. */
 export function continuePrompt({ work, mode, agent, starter, isBack, code, partsAway }: PromptOf): string {
@@ -56,8 +55,8 @@ export function continuePrompt({ work, mode, agent, starter, isBack, code, parts
 	const where = code ? `, in this checkout on branch ${code.branch}` : '';
 	return [
 		isBack
-			? `kalfa ${role}: Task ${id} is back in this session${where}: ${machine} had it since you last worked on it, and the Operator has it go on here now. What you know of it is old, and files that you read can be others now.`
-			: `kalfa ${role}: this session of Agent ${agent} goes on with Task ${id}, which ${machine} had until now${where}. The Operator asked for that.`,
+			? `kalfa ${role}: Task ${id} is back in this session${where}: ${machine} had it since you last worked on it, and the user has it go on here now. What you know of it is old, and files that you read can be others now.`
+			: `kalfa ${role}: this session of Agent ${agent} goes on with Task ${id}, which ${machine} had until now${where}. The user asked for that.`,
 		readTask(id),
 		...workLines({ kind: header.kind, mode, after: afterOf(record) }, role, !!code),
 		...(code ? codeLines(work.codeOn, code) : []),

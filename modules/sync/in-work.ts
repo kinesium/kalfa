@@ -15,7 +15,7 @@ import { repoRootOf } from '../../src/core/project.ts';
 import { listShares } from '../../src/core/sync-list.ts';
 import { taskIdOf } from '../../src/core/task-record.ts';
 import { readRecord } from '../../src/core/task-store.ts';
-import { isLive, isOn, scanThreads, type Thread } from '../agents/threads.ts';
+import { isLive, isOn, scanThreads, type Thread } from '../agents/api.ts';
 import type { SessionsDoing, WorkSession } from './machines.ts';
 
 /** The project of the repository around `dir`, when it is a Shared one. */

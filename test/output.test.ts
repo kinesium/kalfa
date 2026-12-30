@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { before, test } from 'node:test';
 import { stripVTControlCharacters } from 'node:util';
 import { type Io, PIPE, type Screen, screenOf } from '../src/cli/io.ts';
-import { commands, main } from '../src/cli/main.ts';
+import { commandTree, main } from '../src/cli/main.ts';
 import { firstOf, type List, MOST, printDetail, printFacts, printList, printTable, say } from '../src/cli/output.ts';
 import { cutTo, widthOf, wrapTo } from '../src/cli/text-width.ts';
 import { entriesOf } from '../src/cli/tree.ts';
@@ -14,6 +14,8 @@ import { personalLayer, writeRecords } from '../src/core/memory/home.ts';
 import { memoryHome } from '../src/core/memory/homes.ts';
 import { modulesRoot } from '../src/core/package-root.ts';
 import { captureIo, gitRepo, tempDir } from './helpers.ts';
+
+const commands = await commandTree();
 
 const LONG = 'the quick brown fox jumps over the lazy dog and goes on with it '.repeat(8).trim();
 
@@ -95,6 +97,9 @@ const LINES: Record<string, readonly string[]> = {
 	'setup init': ['--dry-run'],
 	'setup build': ['--dry-run'],
 	'setup modules': [],
+	'setup modules new': ['One'],
+	'setup modules add': ['.', '--dry-run'],
+	'setup modules remove': ['no-such'],
 	'setup doctor': [],
 	'setup install': ['--dry-run'],
 	'setup uninstall': ['--dry-run'],
@@ -113,6 +118,8 @@ const LINES: Record<string, readonly string[]> = {
 	'agents request release': ['no-such'],
 	'memory search': ['quick fox'],
 	'memory list': [],
+	'memory recent': [],
+	'memory undo': ['0123456'],
 	'memory show': ['record-1'],
 	'herdr board': ['--yes'],
 	'herdr space new': ['--bogus'],

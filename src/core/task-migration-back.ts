@@ -168,7 +168,7 @@ export function takeHomeBack(env: NodeJS.ProcessEnv, backup: Backup): void {
 /**
  * The files of the layer's live records, its archive and its Active days that
  * were written after the move, by their path in the home. The copy of a closed
- * record and its Checkpoints are none: after a run that stopped, the repository
+ * record and its handoffs are none: after a run that stopped, the repository
  * went on with its own records, and the copy can be all that is left of one.
  */
 function laterFiles(backup: Backup, layer: Layer): string[] {

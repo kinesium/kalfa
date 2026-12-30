@@ -1,11 +1,11 @@
-// The Operator's reply to a Task that has ended (ADR 0006): what it writes in the
+// The user's reply to a Task that has ended (ADR 0006): what it writes in the
 // Note, when it waits for its start, what it is refused for, and that no other
 // words are ever read as one.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import type { NoteJson } from '../src/cli/json.ts';
+import type { NoteJson } from '../modules/planner/json.ts';
 import { registryPath } from '../src/core/agents.ts';
 import { commitHome, projectLayerOfKey } from '../src/core/memory/home.ts';
 import { homeFormat, MODES_FORMAT } from '../src/core/memory/home-format.ts';
@@ -79,7 +79,7 @@ test('an undo needs no words, opens a Note that they accepted, and by hand both 
 	assert.deepEqual([note.reply!.is, note.reply!.text], ['go-on', 'Leave it, but in blue.'], 'the newest one counts');
 	assert.match((await run(shop, ['show', ID])).out, /Reply: go-on, which waits for its start since/);
 	assert.equal((await get()).words!.length, 3);
-	const wrong: [string[], RegExp][] = [[['--reply', 'go-on'], /a go-on says what the Operator wants/], [['--words', 'Blue.'], /give --reply go-on or --reply undo with it/], [['--reply', 'maybe'], /--reply is go-on or undo, not 'maybe'/]];
+	const wrong: [string[], RegExp][] = [[['--reply', 'go-on'], /a go-on says what the user wants/], [['--words', 'Blue.'], /give --reply go-on or --reply undo with it/], [['--reply', 'maybe'], /--reply is go-on or undo, not 'maybe'/]];
 	for (const [args, why] of wrong) assert.match(await refusal(shop, ['change', ID, '--operator', ...args]), why);
 });
 
@@ -104,17 +104,17 @@ test('when the newest of two replies is taken out, the older one does not wait a
 	assert.deepEqual([reply, mode], [undefined, undefined]);
 });
 
-test('a reply is refused, with nothing written, without the Operator, with no Task, and for a Task that did not end as one that can go on', async () => {
+test('a reply is refused, with nothing written, without the user, with no Task, and for a Task that did not end as one that can go on', async () => {
 	const { refused, set, setRegistry, task, get } = await world();
 	for (const { reply } of [goOn(), undo]) {
-		assert.equal(await refused({ reply }, []), `${ID}: a reply is the Operator's alone: it needs --operator, which only they give`);
+		assert.equal(await refused({ reply }, []), `${ID}: a reply is the user's alone: it needs --operator, which only they give`);
 		task(TASK, { status: 'open', closed: undefined, 'closed-at': undefined });
 		assert.equal(await refused({ reply }), `${ID}: its Task card-one has not ended yet, so there is nothing to reply to`);
 		task(TASK, { mode: undefined });
 		assert.equal(await refused({ reply }), `${ID}: its Task card-one was guided, so it goes on in guided work`);
 		task();
 		setRegistry(false);
-		assert.equal(await refused({ reply }), `${ID}: ${KEY} is closed to autonomous work; the Operator opens it: kalfa agents change shop --autonomous open`);
+		assert.equal(await refused({ reply }), `${ID}: ${KEY} is closed to autonomous work; the user opens it: kalfa agents change shop --autonomous open`);
 		setRegistry(true);
 	}
 	await set({ task: { id: 'elsewhere' } });

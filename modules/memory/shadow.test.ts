@@ -4,9 +4,10 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { tempDir } from '../../test/helpers.ts';
-import { memoryModule, promptWords } from './handlers.ts';
+import { promptWords } from './handlers.ts';
 import type { Hit } from './search.ts';
 import { SHADOW_HITS, shadowEntry, shadowLogPath } from './shadow.ts';
+import { ownModule } from '../../test/fakes.ts';
 
 /** Prompts and whether `promptWords` gives them words to search with. */
 const PROMPTS: [string, boolean][] = [
@@ -45,7 +46,7 @@ function bashMatches(filter: string, payloads: string[], locale: string): boolea
 
 test("the shim's prompt filter starts Node exactly for the prompts promptWords keeps, in any locale and payload layout", () => {
 	for (const [prompt, searchable] of PROMPTS) assert.equal(promptWords(prompt) !== '', searchable, JSON.stringify(prompt));
-	const filter = memoryModule.filters['prompt.submit'];
+	const filter = ownModule('memory').filters!['prompt.submit']!;
 	const compact = PROMPTS.map(([prompt]) => JSON.stringify({ session_id: 's', transcript_path: '/t.jsonl', cwd: '/r', hook_event_name: 'UserPromptSubmit', prompt }));
 	const pretty = PROMPTS.map(([prompt]) => JSON.stringify({ prompt, session_id: 's' }, null, 2));
 	for (const locale of ['C', 'C.UTF-8'])

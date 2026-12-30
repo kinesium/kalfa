@@ -4,9 +4,11 @@
 // others by the old ones.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { commands } from '../src/cli/main.ts';
+import { commandTree } from '../src/cli/main.ts';
 import { entriesOf, find, onceAlone } from '../src/cli/tree.ts';
 import { as, filled, LOCAL, threadOf } from './homes-fixtures.ts';
+
+const commands = await commandTree();
 
 type World = Awaited<ReturnType<typeof filled>>;
 
@@ -44,7 +46,6 @@ const STEPS: [string, Step][] = [
 	['planner task show', { args: ['--handoff', ...ownTask] }],
 	['planner task show', { args: ['--json', ...ownTask] }],
 	['planner task start', { args: ['A goal', '--done-when', 'it is done', '--task', 'new-task'] }],
-	['planner task start', { args: ['A goal'], code: 2 }],
 	['planner section close', { args: ['One', ...ownTask], stdin: '**Done:** The work.\n**Decisions:** None.\n**Next:** Nothing.\n' }],
 	['planner plan list', { code: 1 }],
 	['planner plan list', { args: ['--json'] }],
