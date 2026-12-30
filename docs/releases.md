@@ -24,7 +24,7 @@ A release has three files: `kalfa-<number>.tar.gz`, which is the package, `kalfa
 ## The review
 
 The review reads everything since the last tag as one change.
-It looks first where a fault costs the most: data that is lost or changed in the Memory home, the Notes and the Task Records; the locks and time limits of the sync; settings and files of the user that kalfa writes; and the commands and JSON that a harness or a session host reads, as [the contract](contract.md) and its `protocol` number promise them.
+It looks first where a fault costs the most: data that is lost or changed in the Memory home, the Notes and the Task Records; the locks and time limits of the sync; settings and files of the user that kalfa writes; the commands and JSON that a harness or a session host reads, as [the contract](contract.md) and its `protocol` number promise them; the guardrails, when they let through what they are there to stop; and the release pipeline, when it can publish without both good results or with other files than were judged.
 A fault in one of these is bad, and so is personal content in the repository or the package.
 A fault is proved by a run in a throwaway home, never against one that is in use.
 
