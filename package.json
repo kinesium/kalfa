@@ -1,6 +1,6 @@
 {
   "name": "kalfa",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A method and a toolset for working with coding agents across many projects.",
   "license": "MIT",
   "type": "module",

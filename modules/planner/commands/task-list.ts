@@ -21,6 +21,7 @@ import type { Io } from '../../../src/cli/io.ts';
 import { jsonOption, printJson } from '../../../src/cli/json.ts';
 import { requireProject } from '../../../src/cli/project.ts';
 import { taskJson } from '../json.ts';
+import { freeNotesOf } from '../note-task.ts';
 import { sessionsByTask } from '../sessions.ts';
 
 /** What to say of the Tasks whose branch is not here, with the unfinished code that another machine sent of it. */
@@ -98,6 +99,7 @@ export const removeCommand: Command = {
 			else for (const path of files) rmSync(path);
 		});
 		io.out(`Task ${id} removed`);
+		for (const note of freeNotesOf(id, taskProject(project.root, io.env), io.env)) io.out(`Note ${note} has no Task any more`);
 		return 0;
 	},
 };

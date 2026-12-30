@@ -91,6 +91,12 @@ test("a push from the agent to a protected branch is refused by the pre-push hoo
 	assert.match(sh('git push -q --delete origin main').stderr, /refused a delete of the protected branch 'main'/);
 });
 
+test('a repository that git is only making says nothing: its hooks run before it is one', () => {
+	const { sh } = agentRepo();
+	const made = sh('git init -q -b main new && git -C new commit -q --allow-empty -m x');
+	assert.deepEqual([made.status, made.stderr], [0, '']);
+});
+
 test("the repository's own hooks still run: the common git folder's hooks, core.hooksPath, a worktree", () => {
 	const { sh, ownHook, ownLog, work, at, agent } = agentRepo();
 	ownHook('.git/hooks', 'pre-push');

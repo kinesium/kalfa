@@ -25,7 +25,9 @@ import { findTask } from '../../../src/core/task-arrival.ts';
 import { taskShortId } from '../../../src/core/short-id.ts';
 import { changeRecord, liveOrArchivedRecord, readRecord, taskProject } from '../../../src/core/task-store.ts';
 import { slugOf } from '../../../src/core/memory/record.ts';
+import type { Live } from '../../../src/core/task-live.ts';
 import { currentHarness } from '../../../src/cli/current-harness.ts';
+import { endNotes, workInNote } from '../note-task.ts';
 import { briefOf, partsOf } from '../parts.ts';
 import type { WorkKind } from '../../../src/core/work-kind.ts';
 import { STOP_REASONS, type WorkMode } from '../../../src/core/work-mode.ts';
@@ -144,6 +146,11 @@ export interface NewTask {
 	named?: boolean;
 	/** Its branches, where they are not the one that is checked out. */
 	branches?: readonly string[];
+	live?: Live;
+}
+
+function refuseTaken(existing: TaskRecord | undefined, id: string): void {
+	if (existing) throw new KalfaError(`Task '${id}' already exists (${existing.header.status}); name another with --task <id>`);
 }
 
 /** Writes a new open Task Record, on the checked-out branch unless it is `named` or has others, and returns its path; refused when the id exists. */
@@ -152,10 +159,11 @@ export function startTask(project: Project, id: string, task: NewTask, env: Node
 	const now = new Date();
 	const branches = task.branches ?? [currentBranch(project.root)].filter((branch) => branch !== undefined);
 	const started = changeRecord(project.root, id, env, 'start', (existing) => {
-		if (existing) throw new KalfaError(`Task '${id}' already exists (${existing.header.status}); name another with --task <id>`);
+		refuseTaken(existing, id);
 		return {
 			id,
 			header: { schema: 1, goal: task.goal, ...branchFields(task.named ? [] : branches), plan: task.plan, 'done-when': task.doneWhen, kind: task.kind, mode: task.mode, thread: task.thread, starter: task.starter, parts: task.parts, status: 'open', started: localDay(now), 'started-at': now.toISOString() },
+			live: task.live,
 			sections: task.after ? [afterSection(task.after, now.toISOString(), { machine: thisMachine(env), ...headCommit(project.root) })] : [],
 		};
 	});
@@ -187,20 +195,28 @@ function uniqueId(isFree: (id: string) => boolean, wanted: string): string {
 export function taskCommand(adapters: ReadonlyMap<string, Adapter>, registry: Registry, nameThreads: NameThreadSessions = () => [], homeSyncOf?: HomeSyncOf): CommandGroup {
 	const subcommands = {
 		async start(args, io) {
-			const { values, positionals } = parseCommandArgs(args, { ...taskOption, plan: { type: 'string' }, 'done-when': { type: 'string' }, branch: { type: 'string', multiple: true }, 'no-branch': { type: 'boolean' } }, true);
-			const goal = positionals.join(' ').trim();
-			if (!goal) throw new UsageError('give the Task goal');
+			const { values, positionals } = parseCommandArgs(args, { ...taskOption, ...jsonOption, note: { type: 'string' }, plan: { type: 'string' }, 'done-when': { type: 'string' }, branch: { type: 'string', multiple: true }, 'no-branch': { type: 'boolean' } }, true);
+			const given = positionals.join(' ').trim();
+			if (!given && values.note === undefined) throw new UsageError('give the Task goal, or the Note that has it with --note <id>');
 			if (values.branch && values['no-branch']) throw new UsageError('--branch and --no-branch cannot go together');
-			const doneWhen = values['done-when']?.replace(/\s+/g, ' ').trim();
-			if (!doneWhen && currentHarness(io.env, adapters)) throw new UsageError('give --done-when "<what is true when the Task is done>"; work found after it becomes an open record or a new Plan');
 			// A folder outside git becomes a project with its first Task.
 			const project = loadProject(io.cwd) ?? markFolder(io.cwd);
+			const note = values.note === undefined ? undefined : workInNote(values.note, project, io.env);
+			const goal = given || note!.goal;
+			const doneWhen = values['done-when']?.replace(/\s+/g, ' ').trim() || note?.doneWhen;
+			if (!doneWhen && currentHarness(io.env, adapters)) throw new UsageError('give --done-when "<what is true when the Task is done>"; work found after it becomes an open record or a new Plan');
 			const branches = values['no-branch'] ? [] : (values.branch ?? ownBranch(project.root));
 			const there = values.task ? undefined : branches.map((branch) => openTaskOn(project.root, branch, io.env)).find((record) => record !== undefined);
 			if (there) throw new KalfaError(`Task '${there.id}' is open on this branch already; go on with it, or name another with --task <id>`);
 			const id = newTaskId(project, goal, values.task, branches, io.env);
-			io.out(`Task ${id} started: ${startTask(project, id, { goal, doneWhen, plan: values.plan, branches }, io.env)}`);
+			// Before a Note names it.
+			if (values.plan) requirePlan(project, values.plan);
+			refuseTaken(readRecord(project.root, id, io.env), id);
+			const start = () => startTask(project, id, { goal, doneWhen, kind: note?.kind, plan: values.plan, branches, live: note?.live }, io.env);
+			const path = note ? note.becomes(id, start) : start();
 			takeOn(io.env, project.root, id);
+			if (values.json) printJson(io, { task: taskDetailJson(readRecord(project.root, id, io.env)!, taskProject(project.root, io.env)) });
+			else io.out(`Task ${id} started${values.note === undefined ? '' : ` from Note ${values.note}`}: ${path}`);
 			return 0;
 		},
 		async close(args, io) {
@@ -228,14 +244,16 @@ export function taskCommand(adapters: ReadonlyMap<string, Adapter>, registry: Re
 			// First, so that a close which is cut short here runs again: the Task is still open then.
 			if (mode && afterOf(found)?.undoes && verdictOf({ ...found, close }) === 'holds') for (const note of freeNotes(id, key, io.env)) io.out(`Note ${note} has no Task any more: it is in the inbox, guided`);
 			const now = new Date();
-			const { path } = changeRecord(project.root, id, io.env, 'close', (current) => {
+			const closed = changeRecord(project.root, id, io.env, 'close', (current) => {
 				const { header: was, ...record } = requireOpen(current, id);
 				const { mode: _, ...rest } = was;
 				const as: TaskHeader = mode ? was : rest;
 				check(as, close);
 				return { ...record, header: { ...as, end, status: 'closed', closed: localDay(now), 'closed-at': now.toISOString() }, close };
 			});
+			const { path } = closed;
 			io.out(`Task ${id} closed: ${path}`);
+			for (const note of endNotes(closed, key, io.env)) io.out(`Note ${note} is done with it`);
 			markWork(io.env, project.root, id);
 			report(await raise({ name: 'task.close', task: id, record: path }, project, io, adapters, registry), io);
 			return 0;
@@ -283,7 +301,8 @@ export function taskCommand(adapters: ReadonlyMap<string, Adapter>, registry: Re
 				name: 'start',
 				audience: 'agent',
 				summary: 'Start a Task, on this branch or on none',
-				usage: '"<goal>" --done-when "<finish line>" [--branch <branch>... | --no-branch] [--plan <path>] [--task <id>]',
+				usage: ['"<goal>" --done-when "<finish line>" [--branch <branch>... | --no-branch] [--plan <path>] [--task <id>] [--json]', '--note <id> ["<goal>"] [--done-when "<finish line>"] …'],
+				options: [['--note', 'the work of a Note: the goal, the Done when, the kind and the text come from it, and the two are one piece of work from then on, which ends with the Task']],
 				about: 'A Task has the branch that is checked out, when that is not the default one, or those that you name, or none: then its session holds it. It works in a folder outside git too.',
 				run: subcommands.start,
 			},

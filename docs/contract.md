@@ -145,12 +145,17 @@ kalfa's files change under a lock, and with a commit each, so a screen never wri
 
 | For | Read | Change |
 |---|---|---|
-| Tasks | `kalfa planner task list --json`, `kalfa planner task show <id> --json` | `kalfa planner task start`, `update`, `close` |
+| Tasks | `kalfa planner task list --json`, `kalfa planner task show <id> --json` | `kalfa planner task start`, `update`, `close`, `reopen` |
 | Notes | `kalfa planner note list --json`, `kalfa planner note show <id> --json` | `kalfa planner note apply` |
 | Plans | `kalfa planner plan list --json` | the page itself |
 | Rules | `kalfa rules list --json` | `kalfa rules add`, `change`, `remove` |
 | Memory | `kalfa memory recent --json`, `kalfa memory list --json` | `kalfa memory add`, `undo`, and `move`, the user's answer when an origin changed |
 | Modules | `kalfa setup modules --json` | `kalfa setup enable`, `disable` |
+
+A Note and the Task that it became are one piece of work: `kalfa planner task start --note <id>` makes the Task and names it in the `task` of the Note in one step.
+So show such a pair once, by its Task while that is open.
+A guided Task ends its Note as it closes.
+The result of a worker or of an autonomous Task waits for the user, and the Note stays open until they accept it.
 
 `kalfa setup doctor --json` names under `watch` what to watch for a change: the settings, the Memory home, and which session has which Task.
 One of them may not be there yet.
