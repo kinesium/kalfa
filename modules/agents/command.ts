@@ -25,6 +25,7 @@ import { withHomeLock } from '../../src/core/memory/home-lock.ts';
 import { modeInWork } from '../../src/core/mode-in-work.ts';
 import { sessionContext } from '../../src/core/memory/session-layers.ts';
 import { mainCheckout } from '../../src/core/private-dir.ts';
+import { isModuleOn } from '../../src/core/listed-modules.ts';
 import { loadProject } from '../../src/core/project.ts';
 import { CONVERSATION, isConversation } from '../../src/core/session-env.ts';
 import { loadSettings } from '../../src/core/settings.ts';
@@ -35,6 +36,7 @@ import { WORK_KINDS } from '../../src/core/work-kind.ts';
 import { choiceOf, type Command, type CommandGroup, commandGroup, parseCommandArgs, UsageError } from '../../src/cli/command.ts';
 import { listAgents } from './list.ts';
 import type { Io } from '../../src/cli/io.ts';
+import { turnOn } from '../../src/cli/help.ts';
 import { jsonOption, printJson } from '../../src/cli/json.ts';
 import { Refusal, refusedJson } from '../../src/cli/refusal.ts';
 import type { Kalfa, ModuleBranch } from '../../src/cli/module-commands.ts';
@@ -47,7 +49,7 @@ import { listPart, partsList, startOrchestrator, taskPart } from './orchestrator
 import { applyVerb, checkWritable, heldBy, isFromConversation, isLive, newThreadId, noteStep, openThread, readThread, type SessionRef, type Side, scanThreads, type Thread, type Verb, writeThread } from './threads.ts';
 import { requestDetailJson, requestJson, threadDetail, threadItem, waitLine } from './view.ts';
 import { hostTextIn, isFromNoSession, type NoteCaller, type NoteOrder, type NoteStarted, startedJson, starterIn, startFromNote } from './note-start.ts';
-import { bringTask, type StartDeps, type Started, type Work } from './start.ts';
+import { bringTask, MODULE, type StartDeps, type Started, type Work } from './start.ts';
 import { startThreadWorker, startWorker, type WorkerDeps, type WorkerOrder } from './worker.ts';
 
 interface Context {
@@ -398,12 +400,21 @@ async function startByThis(order: NoteOrder, values: { json?: boolean; repo?: st
 	if (!values.json) checkOldRepo(values.repo, agent, io);
 	const own = order.role === 'worker' ? partsList(io.env) : undefined;
 	const started = await noteStart(order, { session, agent, place: ctx.place }, deps.host, values.json, io, machine);
-	const listed = own ? [listPart(own, taskPart(own, started.task, mainCheckout(started.dir)), io.env)] : [];
-	if (values.json) printJson(io, { ...startedJson({ ...started, notes: [...started.notes, ...listed] }, order, deps.host, io.env) });
-	else if (order.role === 'worker') printStart(io, agent, started, '', tellsLater(ctx));
+	const part = own && taskPart(own, started.task, mainCheckout(started.dir));
+	if (values.json) {
+		const notes = own ? [...started.notes, listPart(own, part!, io.env)] : started.notes;
+		printJson(io, { ...startedJson({ ...started, notes }, order, deps.host, io.env) });
+		return 0;
+	}
+	if (order.role === 'worker') printStart(io, agent, started, '', tellsLater(ctx));
 	else printOrchestrator(io, agent, started, started.mode);
-	if (!values.json) for (const line of listed) io.out(line);
+	if (own) io.out(listPart(own, part!, io.env));
 	return 0;
+}
+
+/** Refuses a session where the Module is off, as the CLI refuses any command of such a Module. Both commands run with it off too: the session host calls them from any folder and needs the reason as a document, and for it the repository of the work decides. */
+function requireModule({ cwd, env }: Io): void {
+	if (!isModuleOn(MODULE, { project: loadProject(cwd), machine: loadSettings(env), env })) throw new Refusal('module-off', turnOn(MODULE).join('\n'));
 }
 
 /** `--note` of both commands. */
@@ -413,6 +424,7 @@ async function startNote(order: NoteOrder, values: { starter?: string; json?: bo
 	const starter = starterIn(values.starter);
 	const hostText = byHost ? hostTextIn(await io.stdin()) : undefined;
 	try {
+		if (!byHost) requireModule(io);
 		return byHost ? await startByHost({ ...order, hostText }, starter, values.json, io, machine) : await startByThis(order, values, io, machine);
 	} catch (error) {
 		const refused = values.json && refusedJson(error);
@@ -432,6 +444,7 @@ async function giveWork(args: string[], io: Io, machine: Machine): Promise<numbe
 		if (!where) throw new UsageError('give --branch <name>, or --name <name> for work with no file of the repository as its result');
 		return startNote({ note, role: 'worker', where }, { starter, json, repo: values.repo }, io, machine);
 	}
+	requireModule(io);
 	return id === undefined ? ownWorker({ values: order, words }, io, machine) : threadWorker(id, { values: order, words }, io, machine);
 }
 
@@ -440,6 +453,7 @@ async function threadWorkerOnce(args: string[], io: Io, machine: Machine): Promi
 	const { values, positionals } = parseCommandArgs(args, workerOptions, true);
 	const [id, ...words] = positionals;
 	if (!id) throw new UsageError(`give the request's id, and ${ORDER}`);
+	requireModule(io);
 	return threadWorker(id, { values, words }, io, machine);
 }
 
@@ -472,6 +486,7 @@ async function orchestrate(args: string[], io: Io, machine: Machine): Promise<nu
 		if (!name) throw new UsageError('give --name <name>');
 		return startNote({ note, role: 'orchestrator', where: { name }, plan }, values, io, machine);
 	}
+	requireModule(io);
 	const given = workOf(values, positionals);
 	if (!name || !given) throw new UsageError('give --name <name> "<goal>" --done-when "<finish line>"');
 	const { agent, session, deps } = orchestratorStarter(io, machine);
@@ -646,6 +661,7 @@ export function workerCommand(adapters: ReadonlyMap<string, Adapter>, hostOf: Ho
 			['--here', "after the user's yes: go on here with the open Task of a worker on another machine; with --for, also with a request that a session there holds"],
 		],
 		old: [{ name: 'worker' }, { name: 'request worker', run: (args, io) => threadWorkerOnce(args, io, machine) }],
+		runsOff: true,
 		run: (args, io) => giveWork(args, io, machine),
 	};
 }
@@ -664,6 +680,7 @@ export function orchestratorCommand(adapters: ReadonlyMap<string, Adapter>, host
 		about: "For a session the user talks to. The parts are workers and requests, and the result waits in this session until the user's next prompt brings it. After a start that the host refused, the same command runs again with the same Task.",
 		options: [kindHelp, noteHelp, ...hostHelp, ['--here', "after the user's yes: go on here with the open Task of an orchestrator on another machine"]],
 		old: [{ name: 'orchestrator' }],
+		runsOff: true,
 		run: (args, io) => orchestrate(args, io, { adapters, hostOf, homeSyncOf }),
 	};
 }

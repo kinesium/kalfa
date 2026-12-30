@@ -141,3 +141,18 @@ test('a session of another Agent does not start the card', async () => {
 	assert.ok(JSON.parse(out).refused.message.includes(KEY));
 	
 });
+
+test('where the Module is off a session is refused as by any command of it, with a document only for --json', async () => {
+	const setup = await ready();
+	const { calls, host, infra, main } = setup;
+	settingsText(setup, (text) => text.replace('[agents]', '[]'));
+	const off = /^the Module agents is off here\nTurn it on: kalfa setup enable agents/;
+	for (const [command, args] of [[worker, ownArgs()], [worker, ['--for', 'a-thread', ...ownArgs()]], [worker, ['--note', 'aa01', ...BRANCH]], [orchestrator, ['--name', 'x', 'Do it', '--done-when', 'done']]] as const) {
+		const { code, out, error } = await command(infra, main, [...args], host);
+		assert.deepEqual([code, out], [1, ''], args.join(' '));
+		assert.match(error!, off);
+	}
+	const { doc } = await setup.byHost(BRANCH, { env: main });
+	assert.equal(doc!.refused!.reason, 'module-off');
+	assert.deepEqual(calls, []);
+});

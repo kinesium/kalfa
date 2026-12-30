@@ -22,7 +22,7 @@ import type { WorkMode } from '../../src/core/work-mode.ts';
 import type { GitRun } from '../../src/core/worktree.ts';
 import { autonomousLines } from './autonomous.ts';
 
-const MODULE = 'agents';
+export const MODULE = 'agents';
 
 /** The most of the session host's text that goes into a Task, whose live part loads into every session of it. */
 const HOST_TEXT_IN_TASK = 4000;
