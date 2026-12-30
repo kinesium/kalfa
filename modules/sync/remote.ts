@@ -5,6 +5,7 @@
 import { homedir } from 'node:os';
 import { quote } from 'shell-quote';
 import { KalfaError } from '../../src/core/errors.ts';
+import { metLock } from '../../src/core/memory/git-locks.ts';
 import { SyncFault, type Trouble } from './trouble.ts';
 
 export interface Remote {
@@ -64,6 +65,7 @@ const NO_ANSWER =
 const REJECTED = /\[remote rejected\]/;
 
 function kindOfAnswer(stderr: string, said: string): Trouble['kind'] {
+	if (metLock(stderr)) return 'moment';
 	if (REFUSED.test(stderr)) return 'remote';
 	// ssh can end without a word, as when the network goes away.
 	if (!said || NO_ANSWER.test(stderr)) return 'offline';

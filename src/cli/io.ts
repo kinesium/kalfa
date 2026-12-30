@@ -15,6 +15,8 @@ export interface Io {
 	err(text: string): void;
 	/** What stdout writes to; a pipe when not given. */
 	screen?: Screen;
+	/** When the program started, in milliseconds since the epoch, for a command with a limit; its own start when not given. */
+	startedAt?: number;
 }
 
 /** A pipe, a file or an agent's shell. */
@@ -38,4 +40,5 @@ export const processIo: Io = {
 	out: (text) => process.stdout.write(`${text}\n`),
 	err: (text) => process.stderr.write(`${text}\n`),
 	screen: screenOf(process.stdout, process.env),
+	startedAt: performance.timeOrigin,
 };

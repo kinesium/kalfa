@@ -7,6 +7,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { HostOf } from '../../src/core/agent-host.ts';
 import { KalfaError } from '../../src/core/errors.ts';
+import { GitCutOff } from '../../src/core/git-limit.ts';
 import { machineName } from '../../src/core/machine-name.ts';
 import { tryFileLock } from '../../src/core/memory/home-lock.ts';
 import { twoHomes } from '../../src/core/memory/homes.ts';
@@ -71,10 +72,20 @@ const isSame = (known: MachineState, now: MachineState): boolean => known.prompt
 
 const isLater = (known: string | undefined, now: string | undefined): boolean => now !== undefined && (known === undefined || Date.parse(now) - Date.parse(known) >= SYNCED_MS);
 
+/** Whether the home has a commit; one that had no time to say so has, since the send that begins then says what stopped it. */
+function hasCommit(home: string): boolean {
+	try {
+		return commitOf(homeGit(home), 'HEAD') !== undefined;
+	} catch (error) {
+		if (error instanceof GitCutOff) return true;
+		throw error;
+	}
+}
+
 /** Sends what this machine says of itself when the remote has something else. It throws only on a fault of kalfa's own. */
 export async function sendMachine(env: NodeJS.ProcessEnv, options: MachineSend): Promise<MachineSent> {
 	const home = syncTarget(env) && twoHomes(env)?.shared;
-	if (!home || !commitOf(homeGit(home), 'HEAD')) return { outcome: 'off' };
+	if (!home || !hasCommit(home)) return { outcome: 'off' };
 	const deadline = options.limitMs === undefined ? Infinity : Date.now() + options.limitMs;
 	openPromptNote(home);
 	const free = await machineLock(home, 0);
@@ -88,7 +99,7 @@ export async function sendMachine(env: NodeJS.ProcessEnv, options: MachineSend):
 		return sent;
 	} catch (error) {
 		// The time went to the send before this one, and that says nothing of the remote.
-		if (error instanceof Late && !free) return { outcome: 'busy' };
+		if ((error instanceof Late || error instanceof GitCutOff) && !free) return { outcome: 'busy' };
 		const isOwn = !(error instanceof KalfaError);
 		const held = { trouble: troubleOf(error), reason: isOwn ? `a fault of kalfa itself: ${(error as Error).message}` : error.message };
 		noteOwnRef(home, held);
@@ -156,7 +167,16 @@ class MachineRun {
 			if (open) return { outcome: 'held', reason: open.reason, trouble: open.trouble };
 			return await this.sendBoth({ state, doing }, bundles, code, isStateNew);
 		} finally {
+			this.tidy();
+		}
+	}
+
+	/** The next send does it when this one has no time left for it. */
+	private tidy(): void {
+		try {
 			this.refs.clean();
+		} catch (error) {
+			if (!(error instanceof GitCutOff)) throw error;
 		}
 	}
 

@@ -1,6 +1,7 @@
 // The guided Task of a Note (modules/planner/note-task.ts): the two are one piece
 // of work from the start to the end, on any harness.
 import assert from 'node:assert/strict';
+import { type ChildProcess, spawn } from 'node:child_process';
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -198,9 +199,16 @@ test('a Task closes whole where its Note cannot be written: in a home from befor
 	await add({ title: 'One' });
 	await start(['--note', 'aa01', '--done-when', 'it is one']);
 	const lock = join(memoryHome(env), '.git', 'index.lock');
-	atClose = () => writeFileSync(lock, '');
-	const { stderr } = await run(['close', '--task', 'one'], HOLDS);
-	atClose = undefined;
+	// A lock with no living git behind it would go. This one lives until its input ends.
+	let other: ChildProcess | undefined;
+	atClose = () => {
+		other = spawn('git', ['cat-file', '--batch-check'], { cwd: memoryHome(env), stdio: ['pipe', 'ignore', 'ignore'] });
+		writeFileSync(lock, '');
+	};
+	const { stderr } = await run(['close', '--task', 'one'], HOLDS).finally(() => {
+		atClose = undefined;
+		other?.kill();
+	});
 	assert.ok(existsSync(lock));
 	assert.match(stderr.join('\n'), /^kalfa: Note aa01 stays as it is: /m);
 	assert.equal((await get('aa01')).state, 'inbox');

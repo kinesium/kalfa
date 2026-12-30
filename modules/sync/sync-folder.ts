@@ -42,6 +42,7 @@ export const makingPath = (home: string): string => join(folder(home), 'making.j
 export const goingOnPath = (home: string): string => join(folder(home), 'going-on.json');
 const proofPath = (home: string): string => join(folder(home), 'private.json');
 const ownPath = (home: string): string => join(folder(home), 'machine.json');
+const countedPath = (home: string): string => join(folder(home), 'counted.json');
 const statePath = (home: string): string => join(folder(home), 'state.json');
 const stopPath = (home: string): string => join(folder(home), 'stop.json');
 
@@ -66,6 +67,15 @@ const stateSchema = z.object({
 	passing: passingSchema.optional(),
 });
 export type SyncState = z.infer<typeof stateSchema>;
+
+const countedSchema = z.object({
+	/** The commits that the remote did not have. */
+	waiting: z.number(),
+	/** The other machines whose kalfa was too old for the home. */
+	oldKalfaOn: z.array(z.string()),
+});
+/** What the document on the sync asks git for. */
+export type Counted = z.infer<typeof countedSchema>;
 
 const proofSchema = z.object({ remote: z.string(), at: time });
 /** The remote that last refused a read without a login, and when it did. */
@@ -124,6 +134,10 @@ export const readState = (home: string): SyncState => readJson(statePath(home), 
 
 /** Changes what is kept; only the sync that holds the lock does. */
 export const noteState = (home: string, change: Partial<SyncState>): void => writeJson(statePath(home), { ...readState(home), ...change });
+
+/** What the last document counted, for one that has no time left to do it. */
+export const readCounted = (home: string): Counted | undefined => readJson(countedPath(home), countedSchema);
+export const noteCounted = (home: string, counted: Counted): void => writeJson(countedPath(home), counted);
 
 /** A file of its own, since the branch and the machine's ref ask for it under two locks. */
 export const readProof = (home: string): PrivateProof | undefined => readJson(proofPath(home), proofSchema);

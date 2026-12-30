@@ -6,13 +6,14 @@
 // takes a home, or a layer, which knows its own.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { KalfaError } from '../errors.ts';
 import { dropEmptyFolders } from '../files-below.ts';
+import { gitSync } from '../git-limit.ts';
 import { isInGit } from '../private-dir.ts';
 import { realPath } from '../same-path.ts';
-import { sleepSync } from '../sleep.ts';
+import { freeLocks, metLock } from './git-locks.ts';
 import { type ChangedFile, conflictIn } from './home-conflict.ts';
 import { formatFile, formatPath, formatWrites, homeFormat, newerFormat } from './home-format.ts';
 import { changeWithin, LOCK_WAIT_MS, withHomeLock } from './home-lock.ts';
@@ -76,7 +77,7 @@ export function keyFromRemote(url: string): string | undefined {
 
 /** The key of a project's layer: from its `origin` remote, else `local/<folder name>`, and for a folder outside git with a word for its path. */
 export function projectKey(root: string): string {
-	const out = spawnSync('git', ['remote', 'get-url', 'origin'], { cwd: root, encoding: 'utf8' });
+	const out = gitSync(['remote', 'get-url', 'origin'], { cwd: root, encoding: 'utf8' });
 	const key = out.status === 0 ? keyFromRemote(out.stdout.trim()) : undefined;
 	if (key) return key;
 	const name = basename(root).toLowerCase().replace(/[^a-z0-9._-]+/g, '-');
@@ -207,36 +208,16 @@ export const layerCheckpointsDir = (layer: Layer): string => join(layer.dir, 'ch
 // without the home's lock, beside the writes of others.
 const GIT_OPTIONS = ['--no-optional-locks', '-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false', '-c', 'user.name=kalfa', '-c', 'user.email=kalfa@localhost'];
 
-/** How long a write waits for a git that kalfa's lock does not cover; with the lock's own wait it stays under a hook's 10 s. */
-const INDEX_WAIT_MS = 2_000;
-/** An index lock this old belongs to no git that still works: one that was killed left it. */
-const INDEX_STALE_MS = 60_000;
-
-/**
- * Waits until no other git holds the home's index: one run by hand, or the
- * last one of a kalfa that was killed, which ends by itself. Throws when it
- * stays; a lock file that a killed git left is removed.
- */
-function freeIndex(home: string): void {
-	const lock = join(home, '.git', 'index.lock');
-	const end = Date.now() + INDEX_WAIT_MS;
-	for (;;) {
-		const since = statSync(lock, { throwIfNoEntry: false })?.mtimeMs;
-		if (since === undefined) return;
-		if (Date.now() - since > INDEX_STALE_MS) return rmSync(lock, { force: true });
-		if (Date.now() >= end) throw new KalfaError(`Memory home: another git command works in it (${lock}), so this change was not written`);
-		sleepSync(20);
-	}
-}
-
 /** The most a command may print: a log of a home with years of writes. */
 const MAX_OUTPUT = 256 * 1024 * 1024;
 
 function git(home: string, args: string[], input?: string): string {
-	const run = () => spawnSync('git', [...GIT_OPTIONS, ...args], { cwd: home, encoding: 'utf8', input, maxBuffer: MAX_OUTPUT });
+	// In plain English, since metLock reads what git says.
+	const env = { ...process.env, LC_ALL: 'C' };
+	const run = () => gitSync(args, { cwd: home, env, encoding: 'utf8', input, maxBuffer: MAX_OUTPUT }, GIT_OPTIONS);
 	let out = run();
-	if (out.status !== 0 && out.stderr?.includes('index.lock')) {
-		freeIndex(home);
+	if (out.status !== 0 && metLock(out.stderr)) {
+		freeLocks(home);
 		out = run();
 	}
 	if (out.status !== 0) throw new KalfaError(`Memory home: git ${args[0]} failed: ${(out.stderr || out.error?.message || '').trim()}`);
@@ -369,17 +350,17 @@ export function commitHome(home: string, change: HomeChange, message: string): v
 }
 
 /** What was changed by hand since the last write; refused when a person has to end something there first. */
-function handEdits(home: string): ChangedFile[] {
-	freeIndex(home);
+function handEdits(home: string, waitMs?: number): ChangedFile[] {
+	freeLocks(home, { waitMs });
 	const changed = changedFiles(home);
 	const conflict = conflictIn(home, changed);
 	if (conflict) throw new KalfaError(`Memory home: this change was not written: ${conflict.text}`);
 	return changed;
 }
 
-/** Commits what was changed by hand in a home since its last write, as each write does first. Refused as a write is, after `waitMs` at the latest. A note that does not hold still can differ from the commit afterwards. */
-export function commitHandEdits(home: string, waitMs = LOCK_WAIT_MS): void {
-	changeWithin(home, waitMs, () => commitEdits(home, handEdits(home)));
+/** Commits what was changed by hand in a home since its last write, as each write does first. Refused as a write is, or after `waitMs` for each of the two waits: for the home's lock, and for another git in it. A note that does not hold still can differ from the commit afterwards. */
+export function commitHandEdits(home: string, waitMs?: number): void {
+	changeWithin(home, waitMs ?? LOCK_WAIT_MS, () => commitEdits(home, handEdits(home, waitMs)));
 }
 
 /** The files that a change brings into the home. */

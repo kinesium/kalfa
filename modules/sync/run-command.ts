@@ -11,18 +11,20 @@ import type { SyncStateJson } from './json.ts';
 import { say } from '../../src/cli/output.ts';
 import { hostWithin } from '../../src/core/agent-host.ts';
 import { checkoutsOf } from '../../src/core/git.ts';
+import { withinLimit } from '../../src/core/git-limit.ts';
 import { twoHomes } from '../../src/core/memory/homes.ts';
 import { noteTurn } from './checkout-store.ts';
 import { heldLine } from './code-words.ts';
 import { followRules, type Run, type SyncDeps } from './command.ts';
 import { sendMachine } from './machine-ref.ts';
-import { syncState } from './state-document.ts';
+import { orInTime, syncState } from './state-document.ts';
 import { syncHome } from './sync.ts';
 
 /** The most that a run without a limit of its own takes, as one in the background does. */
 const RUN_MS = 2 * 60_000;
-/** What the start of kalfa and the answer take, inside the limit. */
+/** What the answer takes, inside the limit, and what the end of the program does. */
 const ANSWER_MS = 400;
+const EXIT_MS = 100;
 /** How long a run without a limit waits for a lock: a look at it, as `kalfa sync state` takes, is over by then, and a sync is not. */
 const LOOK_MS = 100;
 /** The most that the session host has for an answer. */
@@ -45,8 +47,8 @@ interface Asked {
 /** What a run did, beside how the sync stands after it. */
 type Did = Required<Pick<SyncStateJson, 'changed' | 'sent' | 'busy'>>;
 
-async function runOnce(io: Io, { ask, writeRules, sharedCheckouts, hostOf }: SyncDeps, { code, limitMs }: Asked): Promise<Did> {
-	const until = Date.now() + (limitMs === undefined ? RUN_MS : limitMs - ANSWER_MS);
+async function runOnce(io: Io, { ask, writeRules, sharedCheckouts, hostOf }: SyncDeps, { code, limitMs }: Asked, end: number): Promise<Did> {
+	const until = end - ANSWER_MS;
 	const left = () => Math.max(1, until - Date.now());
 	const waitMs = () => (limitMs === undefined ? LOOK_MS : left());
 	const result = await syncHome(io.env, { limitMs: left(), waitMs: waitMs(), ask });
@@ -55,11 +57,15 @@ async function runOnce(io: Io, { ask, writeRules, sharedCheckouts, hostOf }: Syn
 	// A remote that was not reached a moment ago is not tried again, and without right settings there is none.
 	if (['busy', 'off', 'failed'].includes(outcome) || trouble?.kind === 'settings') return { changed, sent, busy: outcome === 'busy' };
 	const hostMs = () => Math.min(HOST_MS, left());
-	if (code) {
+	const noteCheckouts = () => {
 		const home = twoHomes(io.env)!.shared;
 		for (const { path } of sharedCheckouts(hostMs()).flatMap(checkoutsOf)) if (existsSync(path)) noteTurn(home, path);
-	}
-	const said = await sendMachine(io.env, { hostOf: hostOf ?? hostWithin(hostMs()), ask, branchSent: sent > 0, fetch: outcome !== 'synced', limitMs: left(), waitMs: waitMs(), codeMs: 0 });
+	};
+	const said = await withinLimit(until, () => {
+		// Without the time for it the send below says so.
+		if (code) orInTime(noteCheckouts);
+		return sendMachine(io.env, { hostOf: hostOf ?? hostWithin(hostMs()), ask, branchSent: sent > 0, fetch: outcome !== 'synced', limitMs: left(), waitMs: waitMs(), codeMs: 0 });
+	});
 	return { changed, sent, busy: said.outcome === 'busy' };
 }
 
@@ -78,14 +84,15 @@ function words({ syncs, state, block, reason, waiting }: SyncStateJson): string 
 export const run: Run = async (args, io, deps) => {
 	const { values } = parseCommandArgs(args, { ...jsonOption, code: { type: 'boolean' }, limit: { type: 'string' } });
 	const asked = { code: values.code ?? false, limitMs: limitOf(values.limit) };
+	const end = (io.startedAt ?? Date.now()) + (asked.limitMs ?? RUN_MS);
 	let did: Did | undefined;
 	try {
-		did = await runOnce(io, deps, asked);
+		did = await runOnce(io, deps, asked, end);
 	} catch (error) {
 		// A fault of kalfa itself. The sync noted it, so the document says it too.
 		io.err((error as Error).stack ?? String(error));
 	}
-	const state = syncState(io.env, did?.busy);
+	const state = withinLimit(end - EXIT_MS, () => syncState(io.env, did?.busy));
 	return print(io, values.json, state.syncs && did ? { ...state, changed: did.changed, sent: did.sent } : state);
 };
 

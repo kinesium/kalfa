@@ -10,6 +10,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { KalfaError } from './errors.ts';
+import { gitSync } from './git-limit.ts';
 import { realPath } from './same-path.ts';
 
 export const PRIVATE_DIR = '.kalfa';
@@ -50,7 +51,7 @@ export function mainCheckout(root: string): string {
 	if (main === undefined) {
 		main = realPath(root);
 		if (statSync(join(root, '.git'), { throwIfNoEntry: false })?.isFile()) {
-			const common = spawnSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: root, encoding: 'utf8' }).stdout?.trim();
+			const common = gitSync(['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: root, encoding: 'utf8' }).stdout?.trim();
 			if (common && basename(common) === '.git') main = dirname(common);
 		}
 		mains.set(root, main);

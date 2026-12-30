@@ -26,7 +26,7 @@ export const BLOCK_KINDS = [
 ] as const;
 export type BlockKind = (typeof BLOCK_KINDS)[number];
 
-/** `offline`: the remote did not answer or did not take it. `moment`: another process wrote or sent at the same time. */
+/** `offline`: the remote did not answer or did not take it. `moment`: another process wrote or sent at the same time, or this machine was too slow for the limit. */
 const PASSING_KINDS = ['offline', 'moment'] as const;
 export type PassingKind = (typeof PASSING_KINDS)[number];
 

@@ -455,6 +455,27 @@ hangs too: the memory goes first, then the code, and large code gets no extra ti
 Time that went to the wait is no fault of the remote, so such a run says that
 another sync is at work and notes nothing.
 
+The limit holds for the git on this machine too (`src/core/git-limit.ts`). A run
+starts some forty short gits, and on a machine under a high load they passed a
+limit of 20 s by more than 5 s (2026-12-30). A git that is still at work when the
+time ends gets SIGTERM, on which it takes its own locks away. The run then answers
+that the sync is `waiting`, with the reason, and the next one goes on. What the
+answer counts (`waiting`, `old-kalfa-on`) is then as the last document had it. A
+git that was ended this way is never read as an answer: "no such commit" would say
+that the home is not there. One step has no limit, from the first live file that a
+sync replaces to the commit that the files are of. It begins only with enough time
+left for it, so on a very slow machine this step alone can pass the limit.
+
+A sync that is killed leaves nothing that stops the next one. That one removes the
+locks of a dead git and a half-made worktree of the merge at its start, by the rule
+of ADR 0002: only when no living git is at work there. While one is, the sync waits
+for it for 5 s at most and then says `waiting`, not `blocked`, since a person has
+nothing to do. The git that talks to the remote runs in a process group of its own,
+so that a limit ends its ssh as well. No signal to kalfa's group reaches it, so
+kalfa ends it itself on SIGTERM and SIGINT, and then ends as the signal says. After
+a SIGKILL to kalfa that git goes on until ssh gives up, so whoever ends kalfa sends
+SIGTERM first.
+
 With `--code` a run also takes the code that was edited where no turn ended. A full
 look at a checkout takes about 0.16 s, so forty of them took 6.6 s on 2026-12-26. A
 quick look comes before it now, for every send (`modules/sync/glance.ts`): git says

@@ -6,15 +6,17 @@
 import { chmodSync, closeSync, existsSync, openSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { KalfaError } from '../../src/core/errors.ts';
+import { GitCutOff, needTime, withinLimit } from '../../src/core/git-limit.ts';
 import { machineName } from '../../src/core/machine-name.ts';
+import { freeLocks, metLock } from '../../src/core/memory/git-locks.ts';
 import { commitHandEdits, type HomeProblem, problemsIn } from '../../src/core/memory/home.ts';
-import { LOCK_WAIT_MS, tryFileLock } from '../../src/core/memory/home-lock.ts';
+import { changeWithin, LOCK_WAIT_MS, tryFileLock } from '../../src/core/memory/home-lock.ts';
 import { twoHomes } from '../../src/core/memory/homes.ts';
 import type { Git } from './git-run.ts';
 import { changesBetween, commitOf, commitsBeyond, contains, homeGit, moveLiveFiles } from './home-git.ts';
 import { type Deadline, timeLeft } from './limited-git.ts';
 import type { Fault } from './home-files.ts';
-import { clearMerge, faultsIn, finishMerge, mergeCommits, newerAt } from './merge.ts';
+import { clearLeftMerge, clearMerge, faultsIn, finishMerge, mergeCommits, newerAt } from './merge.ts';
 import { type Held, putJoined, scanOutgoing, secretsFound } from './outgoing.ts';
 import { type AskWithoutLogin, provePrivate } from './private-remote.ts';
 import { Late, REMOTE_REF, RemoteHome } from './remote-home.ts';
@@ -117,9 +119,10 @@ export async function syncHome(env: NodeJS.ProcessEnv, options: SyncOptions = {}
 		return { outcome: 'refused', trouble: { kind: 'settings' }, reason: kalfaReason(error), changed: [], sent: 0, waiting: 0 };
 	}
 	if (!home) return { outcome: 'off', changed: [], sent: 0, waiting: 0 };
-	const run = new SyncRun(env, home, target, options, deadline);
-	const result = await run.underLock();
-	return { ...result, ...(run.joined && { joined: run.joined }), changed: [...run.changed].sort(), sent: run.sent, waiting: countOrNone(home), lastSynced: readState(home).synced };
+	const shared = home;
+	const run = new SyncRun(env, shared, target, options, deadline);
+	const { result, waiting } = await withinLimit(deadline, async () => ({ result: await run.underLock(), waiting: countOrNone(shared) }));
+	return { ...result, ...(run.joined && { joined: run.joined }), changed: [...run.changed].sort(), sent: run.sent, waiting, lastSynced: readState(shared).synced };
 }
 
 /** What a KalfaError says; any other error is kalfa's own fault. */
@@ -222,6 +225,9 @@ export async function dropRepair(env: NodeJS.ProcessEnv): Promise<boolean> {
 	});
 }
 
+/** A lock of git that a sync meets in the home is of one that lives, since those of the dead went at its start. */
+const troubleHere = (error: unknown): Trouble => (error instanceof KalfaError && metLock(error.message) ? { kind: 'moment' } : troubleOf(error));
+
 type Outcome = Pick<SyncResult, 'outcome' | 'reason' | 'wayOut' | 'trouble' | 'stop'>;
 
 /** What a problem of the home here is to a sync. */
@@ -295,14 +301,14 @@ class SyncRun {
 			return { outcome: 'synced' };
 		} catch (error) {
 			// The time went to the sync before this one, and that says nothing of the remote.
-			if (error instanceof Late && this.hasWaited) {
+			if ((error instanceof Late || error instanceof GitCutOff) && this.hasWaited) {
 				note({ tried });
 				return { outcome: 'busy' };
 			}
 			const stop = error instanceof Halt ? error.stop : undefined;
 			const wayOut = error instanceof Halt ? error.wayOut : undefined;
 			const reason = this.reasonOf(error);
-			const { block, passing } = stop ? {} : foundOf(troubleOf(error), { reason, wayOut }, Object.values(blocks));
+			const { block, passing } = stop ? {} : foundOf(troubleHere(error), { reason, wayOut }, Object.values(blocks));
 			const why = stop ? undefined : reason;
 			note({ blocks: blocksAt(this.step, blocks, block), passing, ...(this.step === 'send' ? { fault: undefined, unsent: why, wayOut } : { fault: why }) });
 			return this.halted(error);
@@ -315,7 +321,7 @@ class SyncRun {
 	}
 
 	private halted(error: unknown): Outcome {
-		const why = { reason: this.reasonOf(error), trouble: troubleOf(error) };
+		const why = { reason: this.reasonOf(error), trouble: troubleHere(error) };
 		if (error instanceof Halt) return { outcome: error.outcome, ...why, ...(error.wayOut && { wayOut: error.wayOut }), ...(error.stop && { stop: { ...error.stop, dir: mergeDir(this.home) } }) };
 		if (error instanceof KalfaError) return { outcome: 'failed', ...why };
 		throw error;
@@ -329,8 +335,13 @@ class SyncRun {
 
 	private async steps(): Promise<'done' | 'idle'> {
 		this.step = 'home';
+		// First, since it needs no git: a sync without the time for one says it too.
+		const stop = readStop(this.home);
+		if (stop && !this.options.finish) throw stopped(stop);
 		if (!commitOf(this.git, 'HEAD')) throw new Halt('refused', { kind: 'settings' }, NO_HOME);
-		this.repaired();
+		// Before the first git that changes something, so what a dead one left stops none of them.
+		changeWithin(this.home, this.lockWait(), () => freeLocks(this.home, { all: true, waitMs: this.lockWait() }));
+		this.repaired(stop);
 		const [problem] = problemsIn(this.home);
 		if (problem) throw new Halt('refused', { kind: HOME_TROUBLE[problem.kind], files: problem.files }, problem.text);
 		commitHandEdits(this.home, this.lockWait());
@@ -355,21 +366,20 @@ class SyncRun {
 		throw new Halt('failed', { kind: 'offline' }, 'the remote moved during each try; the next sync goes on');
 	}
 
-	/** A merge that waits for a person: it stays, or its repair becomes a commit to merge. What a killed sync left goes. */
-	private repaired(): void {
-		const stop = readStop(this.home);
-		if (!stop) return clearMerge(this.home);
-		const finished = this.options.finish ? finishMerge(this.home, stop) : { stop };
+	/** The repair of a merge that waited for a person becomes a commit to merge. Without one, what a killed sync left goes. */
+	private repaired(stop: Stop | undefined): void {
+		if (!stop) return clearLeftMerge(this.home, this.lockWait());
+		const finished = finishMerge(this.home, stop);
 		if (finished === 'gone') return;
 		if ('stop' in finished) throw stopped(finished.stop);
 		this.git.run(['update-ref', REPAIRED_REF, finished.commit]);
+		clearMerge(this.home);
 	}
 
-	/** How long a change of the live files may wait for the home's lock. */
+	/** How long a change of the live files may wait for the home's lock, or for another git there. */
 	private lockWait(): number {
-		const left = timeLeft(this.deadline);
-		if (left <= 0) throw new Late();
-		return Math.min(LOCK_WAIT_MS, left);
+		needTime(1, 'a change of the Shared home');
+		return Math.min(LOCK_WAIT_MS, timeLeft(this.deadline));
 	}
 
 	/** Merges the commit at `ref` into the home, again when the home moved meanwhile. */

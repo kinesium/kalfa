@@ -4,15 +4,17 @@
 // something that kalfa cannot read, waits there for a person: the agent joins
 // the texts with the user, and the next `kalfa sync now` checks the result like
 // any other. No rule joins two texts here.
-import { mkdirSync, rmSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { KalfaError } from '../../src/core/errors.ts';
+import { untilNoGitWorks } from '../../src/core/memory/git-locks.ts';
 import { UNFINISHED } from '../../src/core/memory/home.ts';
 import { markersIn } from '../../src/core/memory/home-conflict.ts';
 import { newerFormat, parseFormat } from '../../src/core/memory/home-format.ts';
 import { type Fault, faultsOf } from './home-files.ts';
 import { type Change, changesBetween, commitOf, contains, homeGit, readBlobs } from './home-git.ts';
 import type { Git } from './git-run.ts';
+import { unfinishedIn } from './new-worktree.ts';
 import { mergeDir, type Stop, type StoppedFile, writeStop } from './sync-folder.ts';
 import { SyncFault } from './trouble.ts';
 
@@ -60,11 +62,18 @@ export type Merged =
 	/** Files of this machine, as they are in the live home, that the other side must not get. */
 	| { own: Fault[] };
 
-/** Takes the worktree of a merge away, with what is in it. */
+/** Takes the worktree of a merge away, with what is in it, and with what git keeps of one that it did not finish. */
 export function clearMerge(home: string): void {
-	const git = homeGit(home);
-	rmSync(mergeDir(home), { recursive: true, force: true });
-	git.run(['worktree', 'prune']);
+	const dir = mergeDir(home);
+	for (const left of [dir, ...unfinishedIn(join(home, '.git'), dir)]) rmSync(left, { recursive: true, force: true });
+	homeGit(home).run(['worktree', 'prune']);
+}
+
+/** The same for what a dead sync left, after at most `waitMs` for the end of a git of it that still runs. */
+export function clearLeftMerge(home: string, waitMs: number): void {
+	const dir = mergeDir(home);
+	if (existsSync(dir) || unfinishedIn(join(home, '.git'), dir).length) untilNoGitWorks(home, dir, waitMs);
+	clearMerge(home);
 }
 
 /** An edit must never land in another file than the one it was made in. `ort`, git's own choice, ignores that wish in every git before 2.50; `recursive` follows it, and is a name for the repaired `ort` since. */
@@ -95,7 +104,9 @@ export function mergeCommits(home: string, ours: string, theirs: string, message
 		clearMerge(home);
 		return { own: result.own };
 	}
-	return { commit: commitMerge(home, there) };
+	const commit = commitMerge(there);
+	clearMerge(home);
+	return { commit };
 }
 
 const asStopped = ({ path, why }: Fault): StoppedFile => ({ path, kind: 'fault', why });
@@ -105,11 +116,9 @@ function stopWith(home: string, stop: Stop): Merged {
 	return { stop };
 }
 
-function commitMerge(home: string, there: Git): string {
+function commitMerge(there: Git): string {
 	there.run(['commit', '--quiet', '--no-verify', '--allow-empty', '--no-edit']);
-	const commit = commitOf(there, 'HEAD')!;
-	clearMerge(home);
-	return commit;
+	return commitOf(there, 'HEAD')!;
 }
 
 /** The files that git could not join and that nobody has added since. */
@@ -143,7 +152,7 @@ function leftMarkers(there: Git, ours: string, theirs: string): Fault[] {
 }
 
 export type Finished =
-	/** The repaired commit, checked as any other. */
+	/** The repaired commit, checked as any other. Only the worktree has it, so that goes after a ref of the home names it. */
 	| { commit: string }
 	| { stop: Stop }
 	/** The merge was ended by hand in the worktree, so it starts again. */
@@ -171,7 +180,8 @@ export function finishMerge(home: string, stop: Stop): Finished {
 	const marked = new Set(left.map(({ path }) => path));
 	const all = [...left, ...[...faults, ...own].filter(({ path }) => !marked.has(path))];
 	if (all.length) return { stop: keepStop(home, stop, all.map(asStopped)) };
-	return { commit: commitMerge(home, there) };
+	const isCommitted = !merging && there.ok(['diff', '--cached', '--quiet']);
+	return { commit: isCommitted ? head : commitMerge(there) };
 }
 
 function keepStop(home: string, stop: Stop, files: StoppedFile[]): Stop {
