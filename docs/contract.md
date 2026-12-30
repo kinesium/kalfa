@@ -154,8 +154,8 @@ kalfa's files change under a lock, and with a commit each, so a screen never wri
 
 A Note and the Task that it became are one piece of work: `kalfa planner task start --note <id>` makes the Task and names it in the `task` of the Note in one step.
 So show such a pair once, by its Task while that is open.
-A guided Task ends its Note as it closes.
-The result of a worker or of an autonomous Task waits for the user, and the Note stays open until they accept it.
+A Note is done on the user's word alone.
+So it ends with a guided Task that the user closes, which is one closed outside an agent's shell, and stays open after a close by an agent until the user accepts the result.
 
 `kalfa setup doctor --json` names under `watch` what to watch for a change: the settings, the Memory home, and which session has which Task.
 One of them may not be there yet.

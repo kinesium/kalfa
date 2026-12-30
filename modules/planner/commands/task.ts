@@ -27,7 +27,7 @@ import { changeRecord, liveOrArchivedRecord, readRecord, taskProject } from '../
 import { slugOf } from '../../../src/core/memory/record.ts';
 import type { Live } from '../../../src/core/task-live.ts';
 import { currentHarness } from '../../../src/cli/current-harness.ts';
-import { endNotes, workInNote } from '../note-task.ts';
+import { endNotes, resultOf, tellNotes, waitingNotes, workInNote } from '../note-task.ts';
 import { briefOf, partsOf } from '../parts.ts';
 import type { WorkKind } from '../../../src/core/work-kind.ts';
 import { STOP_REASONS, type WorkMode } from '../../../src/core/work-mode.ts';
@@ -199,12 +199,13 @@ export function taskCommand(adapters: ReadonlyMap<string, Adapter>, registry: Re
 			const given = positionals.join(' ').trim();
 			if (!given && values.note === undefined) throw new UsageError('give the Task goal, or the Note that has it with --note <id>');
 			if (values.branch && values['no-branch']) throw new UsageError('--branch and --no-branch cannot go together');
-			// A folder outside git becomes a project with its first Task.
-			const project = loadProject(io.cwd) ?? markFolder(io.cwd);
-			const note = values.note === undefined ? undefined : workInNote(values.note, project, io.env);
+			const isAgent = currentHarness(io.env, adapters) !== undefined;
+			const known = loadProject(io.cwd);
+			const project = known ?? { root: io.cwd, file: undefined };
+			const note = values.note === undefined ? undefined : workInNote(values.note, project, isAgent, io.env);
 			const goal = given || note!.goal;
 			const doneWhen = values['done-when']?.replace(/\s+/g, ' ').trim() || note?.doneWhen;
-			if (!doneWhen && currentHarness(io.env, adapters)) throw new UsageError('give --done-when "<what is true when the Task is done>"; work found after it becomes an open record or a new Plan');
+			if (!doneWhen && isAgent) throw new UsageError('give --done-when "<what is true when the Task is done>"; work found after it becomes an open record or a new Plan');
 			const branches = values['no-branch'] ? [] : (values.branch ?? ownBranch(project.root));
 			const there = values.task ? undefined : branches.map((branch) => openTaskOn(project.root, branch, io.env)).find((record) => record !== undefined);
 			if (there) throw new KalfaError(`Task '${there.id}' is open on this branch already; go on with it, or name another with --task <id>`);
@@ -212,7 +213,11 @@ export function taskCommand(adapters: ReadonlyMap<string, Adapter>, registry: Re
 			// Before a Note names it.
 			if (values.plan) requirePlan(project, values.plan);
 			refuseTaken(readRecord(project.root, id, io.env), id);
-			const start = () => startTask(project, id, { goal, doneWhen, kind: note?.kind, plan: values.plan, branches, live: note?.live }, io.env);
+			const start = () => {
+				// A folder outside git becomes a project with its first Task, so one that is refused leaves nothing there.
+				if (!known) markFolder(io.cwd);
+				return startTask(project, id, { goal, doneWhen, kind: note?.kind, plan: values.plan, branches, live: note?.live }, io.env);
+			};
 			const path = note ? note.becomes(id, start) : start();
 			takeOn(io.env, project.root, id);
 			if (values.json) printJson(io, { task: taskDetailJson(readRecord(project.root, id, io.env)!, taskProject(project.root, io.env)) });
@@ -253,9 +258,11 @@ export function taskCommand(adapters: ReadonlyMap<string, Adapter>, registry: Re
 			});
 			const { path } = closed;
 			io.out(`Task ${id} closed: ${path}`);
-			for (const note of endNotes(closed, key, io.env)) io.out(`Note ${note} is done with it`);
 			markWork(io.env, project.root, id);
 			report(await raise({ name: 'task.close', task: id, record: path }, project, io, adapters, registry), io);
+			// Last, since the Task is closed whatever comes of its Notes.
+			if (!currentHarness(io.env, adapters)) tellNotes(io, endNotes(closed, key, io.env), 'is done with it');
+			else for (const note of waitingNotes(closed, key, io.env)) io.out(`Note ${note} stays open until the user says that it is done; on their word: kalfa planner note change ${note} --state done --result "${resultOf(id)}"`);
 			return 0;
 		},
 		async reconciled(args, io) {
@@ -302,7 +309,7 @@ export function taskCommand(adapters: ReadonlyMap<string, Adapter>, registry: Re
 				audience: 'agent',
 				summary: 'Start a Task, on this branch or on none',
 				usage: ['"<goal>" --done-when "<finish line>" [--branch <branch>... | --no-branch] [--plan <path>] [--task <id>] [--json]', '--note <id> ["<goal>"] [--done-when "<finish line>"] …'],
-				options: [['--note', 'the work of a Note: the goal, the Done when, the kind and the text come from it, and the two are one piece of work from then on, which ends with the Task']],
+				options: [['--note', 'the work of a Note: the goal, the Done when, the kind and the text come from it, and the two are one piece of work from then on']],
 				about: 'A Task has the branch that is checked out, when that is not the default one, or those that you name, or none: then its session holds it. It works in a folder outside git too.',
 				run: subcommands.start,
 			},

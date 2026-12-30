@@ -622,11 +622,15 @@ The user wants one list of work, whatever shows it and also where nothing does.
   The goal, the Done when, the kind and the text come from the Note, and what the command line names comes first.
   A Note that the user marked as autonomous is refused: a worker starts that one.
 - **The Note keeps its state**, since its Task says how far the work is.
-  One that was deferred goes to the inbox, also where the user put it off: they are the one who has it taken up now.
-- **The Note ends with a guided Task.**
+  One that was deferred goes to the inbox.
+  Where the user put it off themselves, an agent's start is refused, as any other change of it by an agent is: the user alone brings it back.
+- **The Note is done on the user's word**, as every Note is.
+  When they close the guided Task themselves, that close is their word, and the Note ends with it.
+  When an agent closes it, the Note stays open, and the command tells the agent to ask them and how the Note is closed then.
   It opens again when the Task is reopened, and has no Task any more when that is removed.
-  It stays open where the finish line was not met, because the work is still to be done.
-  It also stays open after a worker or an autonomous Task, whose result waits for the user: a Task that has ended and a Note that has not say exactly that.
-- **The session start counts only the Notes that have no Task**, and says how one is taken up.
+- **A Task that has ended and a Note that has not mean that something is left**: work, where the finish line was not met, or a result that the user has not accepted.
+  An agent starts no second Task over such a result.
+- **The session start counts each open Note that no open Task has**, those whose Task has ended too, and says how one is taken up.
 
 To close the Note as its Task starts, as Castro did, was rejected: a Task that ended without its result left nothing to do on any list.
+To end the Note with the close of an agent was built and taken out on the same day: the user would not have seen the result of a guided Task where a screen shows what waits for them.
