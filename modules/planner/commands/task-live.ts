@@ -7,7 +7,8 @@ import { markWord, namedTask, takeOn } from '../../../src/core/own-task.ts';
 import { checkLive, isEmptyLive, type Live, livePart, type LivePart, LIVE_PARTS, noLive, STEPS, stepsDone, withPart } from '../../../src/core/task-live.ts';
 import { branchFields, DONE_WHEN_PART, liveParts, type Parts, taskBranches, type TaskHeader, type TaskRecord } from '../../../src/core/task-record.ts';
 import { changeRecord, taskProject } from '../../../src/core/task-store.ts';
-import { type Command, parseCommandArgs, UsageError } from '../../../src/cli/command.ts';
+import { WORK_KINDS } from '../../../src/core/work-kind.ts';
+import { choiceOf, type Command, parseCommandArgs, UsageError } from '../../../src/cli/command.ts';
 import { requireProject } from '../../../src/cli/project.ts';
 import { reopenNotes, tellNotes } from '../note-task.ts';
 import { briefOf } from '../parts.ts';
@@ -38,14 +39,16 @@ export function liveCommands(homeSyncOf?: HomeSyncOf): readonly Command[] {
 		summary: 'Change where a Task stands: steps, decisions, questions',
 		usage: [
 			"[--task <id>] <<'EOF'\n**Steps:**\n- [x] …\n- [ ] …\n**Decisions:** …\n**Questions:** …\n**Files:** …\n**Notes:** …\nEOF",
-			'[--task <id>] [--goal <goal>] [--done-when <finish line>] [--plan <path>] [--add-branch <branch>]... [--remove-branch <branch>]...   (nothing is read from stdin)',
+			'[--task <id>] [--goal <goal>] [--done-when <finish line>] [--kind <kind>] [--plan <path>] [--add-branch <branch>]... [--remove-branch <branch>]...   (nothing is read from stdin)',
 		],
+		options: [['--kind', `the kind of the work: ${WORK_KINDS.join(', ')}`]],
 		about: 'Each part that you give takes the place of the one that is there; "none" clears it, and the parts that you leave out stay. All of it loads into every session of the Task, so it has a limit: what is done goes into a Section.',
 		async run(args, io) {
-			const { values } = parseCommandArgs(args, { ...taskOption, goal: { type: 'string' }, 'done-when': { type: 'string' }, plan: { type: 'string' }, 'add-branch': { type: 'string', multiple: true }, 'remove-branch': { type: 'string', multiple: true } });
+			const { values } = parseCommandArgs(args, { ...taskOption, goal: { type: 'string' }, 'done-when': { type: 'string' }, kind: { type: 'string' }, plan: { type: 'string' }, 'add-branch': { type: 'string', multiple: true }, 'remove-branch': { type: 'string', multiple: true } });
 			const [goal, doneWhen] = [oneLineOf(values.goal), oneLineOf(values['done-when'])];
+			const kind = choiceOf('kind', values.kind, WORK_KINDS);
 			const [add, remove] = [values['add-branch'] ?? [], values['remove-branch'] ?? []];
-			const inHeader = [goal, doneWhen, values.plan].some((each) => each !== undefined) || add.length + remove.length > 0;
+			const inHeader = [goal, doneWhen, kind, values.plan].some((each) => each !== undefined) || add.length + remove.length > 0;
 			const project = requireProject(io);
 			if (values.plan) requirePlan(project, values.plan);
 			const parts = inHeader ? new Map() : liveParts(await io.stdin());
@@ -55,6 +58,7 @@ export function liveCommands(homeSyncOf?: HomeSyncOf): readonly Command[] {
 				...header,
 				...(goal && { goal }),
 				...(doneWhen && { 'done-when': doneWhen }),
+				...(kind && { kind }),
 				...(values.plan && { plan: values.plan }),
 				...branchFields([...taskBranches({ branch, branches }).filter((each) => !remove.includes(each)), ...add]),
 			});
@@ -63,7 +67,7 @@ export function liveCommands(homeSyncOf?: HomeSyncOf): readonly Command[] {
 				return { ...record, header: inHeader ? changeHeader(record.header) : record.header, live: withParts(record.live, parts) };
 			});
 			const branches = taskBranches(header);
-			io.out(`Task ${id} updated: ${inHeader ? `${header.goal}${header['done-when'] ? `; done when ${header['done-when']}` : ''}; ${branches.length ? `on ${branches.join(', ')}` : 'on no branch'}` : liveSummary(live)}`);
+			io.out(`Task ${id} updated: ${inHeader ? `${header.goal}${header['done-when'] ? `; done when ${header['done-when']}` : ''}${header.kind ? `; of the kind ${header.kind}` : ''}; ${branches.length ? `on ${branches.join(', ')}` : 'on no branch'}` : liveSummary(live)}`);
 			markWord(io.env, project.root, id);
 			return 0;
 		},
