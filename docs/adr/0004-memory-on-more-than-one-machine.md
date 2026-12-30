@@ -470,7 +470,8 @@ A sync that is killed leaves nothing that stops the next one. That one removes t
 locks of a dead git and a half-made worktree of the merge at its start, by the rule
 of ADR 0002: only when no living git is at work there. The same holds for the locks
 in the small repository beside the home that keeps what was sent
-(`modules/sync/sent-refs.ts`). While a git is at work, the sync waits
+(`modules/sync/sent-refs.ts`), and for the worktree of an export that was killed,
+which the next export takes away. While a git is at work, the sync waits
 for it for 5 s at most and then says `waiting`, not `blocked`, since a person has
 nothing to do. The git that talks to the remote runs in a process group of its own,
 so that a limit ends its ssh as well. No signal to kalfa's group reaches it, so

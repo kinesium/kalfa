@@ -16,7 +16,8 @@ import type { Git } from './git-run.ts';
 import { changesBetween, commitOf, commitsBeyond, contains, homeGit, moveLiveFiles } from './home-git.ts';
 import { type Deadline, timeLeft } from './limited-git.ts';
 import type { Fault } from './home-files.ts';
-import { clearLeftMerge, clearMerge, faultsIn, finishMerge, mergeCommits, newerAt } from './merge.ts';
+import { clearMerge, faultsIn, finishMerge, mergeCommits, newerAt } from './merge.ts';
+import { clearLeftWorktree, clearWorktree } from './new-worktree.ts';
 import { type Held, putJoined, scanOutgoing, secretsFound } from './outgoing.ts';
 import { type AskWithoutLogin, provePrivate } from './private-remote.ts';
 import { Late, REMOTE_REF, RemoteHome } from './remote-home.ts';
@@ -177,24 +178,21 @@ export async function exportHome(env: NodeJS.ProcessEnv, file: string): Promise<
 	if (held) throw new KalfaError(`${secretsFound(held.findings, 'nothing was written')}. ${held.wayOut}`);
 	// git would replace a file that is there, and make a new one for everyone to read.
 	closeSync(openSync(file, 'wx', 0o600));
-	const { ok, said } = bundleOf(git, exportDir(home), head, file);
+	const { ok, said } = bundleOf(home, git, head, file);
 	if (ok) return chmodSync(file, 0o600);
 	rmSync(file, { force: true });
 	throw new KalfaError(`git made no bundle: ${said}`);
 }
 
-/** Bundles the commit `head` under the name HEAD, through a worktree `dir` that stays at it: the home can have gone on to a commit that nobody has scanned. */
-function bundleOf(git: Git, dir: string, head: string, file: string): { ok: boolean; said: string } {
-	const clear = () => {
-		rmSync(dir, { recursive: true, force: true });
-		git.run(['worktree', 'prune']);
-	};
-	clear();
+/** Bundles the commit `head` of the home under the name HEAD, through a worktree that stays at it: the home can have gone on to a commit that nobody has scanned. */
+function bundleOf(home: string, git: Git, head: string, file: string): { ok: boolean; said: string } {
+	const dir = exportDir(home);
+	clearLeftWorktree(home, dir, LOCK_WAIT_MS);
 	git.run(['worktree', 'add', '--quiet', '--detach', '--no-checkout', dir, head]);
 	try {
 		return homeGit(dir).attempt(['bundle', 'create', '--quiet', file, 'HEAD']);
 	} finally {
-		clear();
+		clearWorktree(home, dir);
 	}
 }
 
@@ -365,7 +363,7 @@ class SyncRun {
 
 	/** The repair of a merge that waited for a person becomes a commit to merge. Without one, what a killed sync left goes. */
 	private repaired(stop: Stop | undefined): void {
-		if (!stop) return clearLeftMerge(this.home, this.lockWait());
+		if (!stop) return clearLeftWorktree(this.home, mergeDir(this.home), this.lockWait());
 		const finished = finishMerge(this.home, stop);
 		if (finished === 'gone') return;
 		if ('stop' in finished) throw stopped(finished.stop);

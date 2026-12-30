@@ -5,12 +5,13 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
-import { delimiter, join } from 'node:path';
+import { basename, delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { tempDir } from '../../test/helpers.ts';
 import { BIN, bin, bothWrote, GIT, gitInFront, NO_SETTINGS, run, start, until } from './cut-off-fixtures.ts';
 import { git, type Machine, overSsh, recordText, twoMachines } from './sync-fixtures.ts';
-import { mergeDir, sentDir } from './sync-folder.ts';
+import { exportHome } from './sync.ts';
+import { exportDir, mergeDir, sentDir } from './sync-folder.ts';
 
 const isAlive = (pid: number): boolean => {
 	try {
@@ -46,17 +47,19 @@ function killedCommit(machine: Machine): void {
 	assert.deepEqual(LOCKS.filter((lock) => existsSync(inGit(machine, lock))), LOCKS, 'the locks of the git that was killed');
 }
 
-/** Ends a git with SIGKILL while it fills the worktree of a merge. */
-function killedMergeWorktree(machine: Machine): void {
-	const [dir, attributes, stop] = [mergeDir(machine.home), inGit(machine, 'info/attributes'), join(tempDir(), 'stop')];
+/** Ends a git with SIGKILL while it fills a worktree of the sync. */
+function killedWorktree(machine: Machine, dir: string): void {
+	const [attributes, stop] = [inGit(machine, 'info/attributes'), join(tempDir(), 'stop')];
 	writeFileSync(stop, '#!/bin/sh\npid=$PPID\nwhile [ "$pid" -gt 1 ]; do\n\tcase "$(ps -o comm= -p "$pid")" in *git*) all="$all $pid" ;; *sh) ;; *) break ;; esac\n\tpid=$(ps -o ppid= -p "$pid" | tr -d " ")\ndone\nkill -9 $all\n', { mode: 0o755 });
 	mkdirSync(inGit(machine, 'info'), { recursive: true });
 	mkdirSync(join(dir, '..'), { recursive: true });
 	writeFileSync(attributes, '*.md filter=stop\n');
 	assert.equal(spawnSync(GIT, ['-c', `filter.stop.smudge=${stop}`, 'worktree', 'add', '-q', '--detach', dir, 'HEAD'], { cwd: machine.home, env: { ...process.env, ...NO_SETTINGS, LC_ALL: 'C' } }).signal, 'SIGKILL');
 	rmSync(attributes);
-	assert.equal(readFileSync(inGit(machine, 'worktrees/merge/locked'), 'utf8').trim(), 'initializing');
+	assert.equal(readFileSync(inGit(machine, `worktrees/${basename(dir)}/locked`), 'utf8').trim(), 'initializing');
 }
+
+const killedMergeWorktree = (machine: Machine): void => killedWorktree(machine, mergeDir(machine.home));
 
 test('the next run goes on after a git that was killed with the locks of a commit, and loses no change', async () => {
 	const { one, two } = await bothWrote();
@@ -169,6 +172,15 @@ test('a git that lives keeps its locks in the small repository of the sync, howe
 	await end;
 	assert.equal((await run(two, ['--limit', '20'])).document.state, 'in-step');
 	inStep();
+});
+
+test('kalfa sync export goes on after one that was killed while it made its worktree', async () => {
+	const { root, two } = await bothWrote();
+	killedWorktree(two, exportDir(two.home));
+	const file = join(root, 'home.bundle');
+	await exportHome(two.env, file);
+	assert.ok(existsSync(file));
+	assert.deepEqual([exportDir(two.home), inGit(two, 'worktrees/export')].filter((path) => existsSync(path)), []);
 });
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
