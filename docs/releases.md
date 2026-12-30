@@ -45,14 +45,17 @@ The lid of the Mac stays open until the command ends: it keeps an idle Mac awake
 So a failure in a run in which the Mac slept writes nothing, and the checks run again; a pass stays good.
 `release:review` ends with 0 when the result is written and with 2 when it is not.
 
-When a repair is urgent and the checks or the review cannot run in time, a maintainer sets the result by hand, with the reason:
+When a repair is urgent and the checks or the review cannot run in time, a maintainer sets the result by hand, in their own terminal and with the reason:
 
 ```sh
 npm run release:checks -- <commit> --urgent "<reason>"
 npm run release:review -- <commit> --urgent "<reason>"
 ```
 
-The result is then good and says `urgent: <reason>`.
+The command shows the commit, its number and what is missing or bad on it now, and asks for the number of the release.
+Only that answer writes the result, which is then good and says `urgent: <reason>`.
+With another answer, or without a terminal, as in the shell of an agent, it writes nothing and ends with 2, and no option or variable changes that.
+It does not stop an agent that sets out to get around it: one can make a pseudo terminal with `script` or `expect` and type the number, or write the status with `gh`, and GitHub cannot tell an agent from the person whose login it uses.
 
 ## The publication
 

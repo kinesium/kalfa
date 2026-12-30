@@ -22,6 +22,7 @@ export class StandIn implements GitHub {
 	tags = new Set<string>();
 	published = new Set<string>();
 	trees: Record<string, string> = { [RELEASE]: 'files', [MERGE]: 'files', [OTHER]: 'files' };
+	versions: Record<string, unknown> = { [RELEASE]: '1.2.3', [OTHER]: '1.2.3' };
 	statuses: Record<string, Status[]> = { [RELEASE]: good() };
 	pulls = [{ merged_at: '2026-12-30T16:00:00Z' as string | null, merge_commit_sha: MERGE, base: { ref: 'main' }, head: { ref: 'release/1.2.3', sha: RELEASE, repo: { full_name: 'kinesium/kalfa' } } }];
 	runs = [{ event: 'push', head_sha: RELEASE, run_number: 1, status: 'completed', conclusion: 'success' as string | null }];
@@ -37,6 +38,10 @@ export class StandIn implements GitHub {
 		if (commit) return { tree: { sha: this.trees[commit] } };
 		const [, judged] = /^commits\/(\w+)\/statuses$/.exec(asked) ?? [];
 		if (judged) return this.statuses[judged] ?? [];
+		if (asked === 'contents/package.json') {
+			const at = searchParams.get('ref') ?? '';
+			return at in this.versions ? { content: Buffer.from(JSON.stringify({ version: this.versions[at] })).toString('base64') } : undefined;
+		}
 		if (asked === 'pulls') return this.pulls.filter(({ head }) => `kinesium:${head.ref}` === searchParams.get('head'));
 		if (asked === 'actions/workflows/ci.yml/runs') return { workflow_runs: this.runs };
 		throw new Error(`the stand-in does not know ${path}`);
