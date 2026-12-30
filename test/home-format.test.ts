@@ -43,7 +43,7 @@ const session: Required<HostSession> = { host: 'booster', id: 's1', machine: 'on
 const commit = '0123456789abcdef0123456789abcdef01234567';
 const record: Required<MemoryRecord> = {
 	id: 'old-fact',
-	header: { schema: 1, type: 'fact', status: 'superseded', summary: 'An old fact.', created: day, confirmed: day, 'superseded-by': 'new-fact', source: 'Task feat-x', machine: 'one' } satisfies Required<MemoryRecord['header']>,
+	header: { schema: 1, type: 'fact', status: 'superseded', summary: 'An old fact.', created: day, confirmed: day, 'superseded-by': 'new-fact', source: 'Task feat-x', machine: 'one', probe: 'new' } satisfies Required<MemoryRecord['header']>,
 	body: 'More on it.',
 };
 const section: Required<Section> = { title: 'One', closedAt: time, machine: 'one', commit, unpushed: 2, parts: new Map([...CORE_PARTS.map((part) => [part, `The ${part} part.`] as const), ['docs.pages', 'A part of a Module.']]) };
@@ -205,6 +205,7 @@ function formatsNow(format = HOME_FORMAT) {
 	// The pattern behind a date or a time is zod's own way to check it, and can change with zod.
 	const fieldsNow = (schema: z.ZodType) => z.toJSONSchema(schema, { io: 'input', override: ({ jsonSchema }) => void (jsonSchema.format && delete jsonSchema.pattern) });
 	const fields = (schema: z.ZodType) => {
+		if (format < 11 && schema === recordFormat.schema) return withoutFields((hasLive ? fieldsNow(schema) : withFirstHosts(fieldsNow(schema))) as JsonSchema, 'probe');
 		const now = (hasLive ? fieldsNow(schema) : withFirstHosts(fieldsNow(schema))) as JsonSchema;
 		if (!hasModes && schema === registryFormat.schema) return registryGuided(now);
 		if (hasModes || (schema !== taskRecordFormat.schema && schema !== noteFormats.Note)) return now;
@@ -215,7 +216,7 @@ function formatsNow(format = HOME_FORMAT) {
 	const layer = layerOf(home);
 	const files = [
 		{ path: registryPath(home), text: hasModes ? registry : registryBefore },
-		{ path: recordPath(layer, record.id), text: renderMemoryRecord(record) },
+		{ path: recordPath(layer, record.id), text: renderMemoryRecord(format < 11 ? { ...record, header: { ...record.header, probe: undefined } } : record) },
 		{ path: join(layer.dir, 'tasks', `${task.id}.md`), text: renderRecord(taskNow) },
 		{ path: join(archiveOf(layer).tasks, `${task.id}.md`), text: renderRecord(taskNow) },
 		{ path: join(layerDaysDir(layer), 'one'), text: daysText([day, '2026-12-12']) },

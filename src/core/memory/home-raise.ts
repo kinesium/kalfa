@@ -117,6 +117,7 @@ function registryNeeds(text: string): number {
 
 function neededFor({ path, read }: Brought): number {
 	if (path === REGISTRY_FILE) return registryNeeds(read());
+	if (path.endsWith('.md') && /^---\n(?:(?!---).*\n)*probe:/.test(read())) return 11;
 	const folder = folderOf(path);
 	if (folder === 'notes' && path.endsWith('.json')) return noteNeeds(read());
 	if (folder === 'tasks' && path.endsWith('.md')) return taskNeeds(read());

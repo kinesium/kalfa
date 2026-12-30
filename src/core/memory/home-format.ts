@@ -21,7 +21,7 @@ import { KalfaError } from '../errors.ts';
  * The number that a home has is another thing (ADR 0006): home-raise.ts says
  * which one a write gives it, and WRITTEN_FORMAT how high that one can be.
  */
-export const HOME_FORMAT = 10;
+export const HOME_FORMAT = 11;
 
 /** The highest number that this kalfa gives a home. The CI refuses one that the newest release does not read (scripts/release-reads.ts), so it follows HOME_FORMAT in a later change (docs/releases.md). */
 export const WRITTEN_FORMAT = 10;

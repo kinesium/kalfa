@@ -55,6 +55,7 @@ const headerSchema = z
 		source: z.string().min(1).optional(),
 		/** The one machine it holds on (on-machine.ts); left out, it holds on every one. */
 		machine: machineField.optional(),
+		probe: z.string().optional(),
 	})
 	.refine((h) => (h.status === 'superseded') === (h['superseded-by'] !== undefined), {
 		message: 'a superseded record names its successor in superseded-by, and only a superseded one does',
