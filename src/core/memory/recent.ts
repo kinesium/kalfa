@@ -7,7 +7,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { KalfaError } from '../errors.ts';
 import { parsePackRule, parseSkill, SKILL_FILE } from '../rules/pack.ts';
-import { allLayers, commitHome, type Layer } from './home.ts';
+import { formatPath } from './home-format.ts';
+import { commitHome, LAYER_FOLDERS, shortestKey } from './home.ts';
 import type { Place } from './homes.ts';
 import { parseMemoryRecord } from './record.ts';
 
@@ -39,15 +40,21 @@ function git(home: string, args: readonly string[]): string {
 	return stdout;
 }
 
-/** What a path of the home holds, when it is something that an agent learned. */
-function learnedAt(path: string, layers: readonly { layer: Layer; folder: string }[]): Pick<LearnedChange, 'kind' | 'id' | 'layer'> | undefined {
-	const found = layers.filter(({ folder }) => path.startsWith(`${folder}/`)).sort((a, b) => b.folder.length - a.folder.length)[0];
-	if (!found) return undefined;
-	const { label: layer } = found.layer;
-	const [first = '', second, ...rest] = path.slice(found.folder.length + 1).split('/');
-	if (!second && first.endsWith('.md')) return { kind: 'record', id: first.slice(0, -3), layer };
-	if (first === 'rules' && second?.endsWith('.md') && !rest.length) return { kind: 'rule', id: second.slice(0, -3), layer };
-	return first === 'skills' && second && rest.join('/') === SKILL_FILE ? { kind: 'skill', id: second, layer } : undefined;
+/** The layer of a path of the home, by its label, and the path in it: from the path alone, since a removal can leave no folder of the layer. */
+function layerOfPath(path: string): { layer: string; inside: string[] } | undefined {
+	const [top, ...parts] = path.split('/');
+	if (top === 'personal') return { layer: 'personal', inside: parts };
+	if (top !== 'projects') return undefined;
+	const end = parts.findIndex((part, at) => at >= shortestKey(parts[0]) && (at === parts.length - 1 || LAYER_FOLDERS.has(part)));
+	return end < 0 ? undefined : { layer: parts.slice(0, end).join('/'), inside: parts.slice(end) };
+}
+
+/** What a path of the home holds, when it is something that an agent learned; `isMain` is false for a file beside the text of a skill. */
+function learnedAt(path: string): (Pick<LearnedChange, 'kind' | 'id' | 'layer'> & { isMain: boolean }) | undefined {
+	const { layer, inside: [first = '', second, ...rest] } = layerOfPath(path) ?? { layer: '', inside: [] };
+	if (!second && first.endsWith('.md')) return { kind: 'record', id: first.slice(0, -3), layer, isMain: true };
+	if (first === 'rules' && second?.endsWith('.md') && !rest.length) return { kind: 'rule', id: second.slice(0, -3), layer, isMain: true };
+	return first === 'skills' && second && rest.length ? { kind: 'skill', id: second, layer, isMain: rest.join('/') === SKILL_FILE } : undefined;
 }
 
 function summaryOf(text: string, { kind, id }: Pick<LearnedChange, 'kind' | 'id'>): string | undefined {
@@ -62,16 +69,16 @@ function summaryOf(text: string, { kind, id }: Pick<LearnedChange, 'kind' | 'id'
 /** The writes of one home since `since`, the newest first. */
 function learnedIn(home: string, since: Date): Learned[] {
 	if (!existsSync(join(home, '.git'))) return [];
-	const layers = allLayers(home).map((layer) => ({ layer, folder: layer.dir.slice(home.length + 1) }));
-	const log = git(home, ['log', `--since=${since.toISOString()}`, '--no-merges', '--no-renames', '--name-status', '--format=%x00%H%x09%cI%x09%s', '--', ...new Set(layers.map(({ folder }) => folder))]);
+	const log = git(home, ['log', `--since=${since.toISOString()}`, '--no-merges', '--no-renames', '--name-status', '--format=%x00%H%x09%cI%x09%s', '--', 'personal', 'projects']);
 	return log.split('\0').filter(Boolean).flatMap((entry) => {
 		const [head = '', ...lines] = entry.trim().split('\n').filter(Boolean);
 		const [commit = '', at = '', what = ''] = head.split('\t');
 		const changes = lines.flatMap((line): LearnedChange[] => {
 			const [status = '', path = ''] = line.split('\t');
-			const about = learnedAt(path, layers);
+			const found = learnedAt(path);
 			const change = CHANGES[status];
-			if (!about || !change) return [];
+			if (!found?.isMain || !change) return [];
+			const about = { kind: found.kind, id: found.id, layer: found.layer };
 			const text = git(home, ['show', `${commit}${change === 'removed' ? '^' : ''}:${path}`]);
 			return [{ ...about, change, summary: summaryOf(text, about) }];
 		});
@@ -82,13 +89,19 @@ function learnedIn(home: string, since: Date): Learned[] {
 /** What was learned in the homes that `place` reads since `since`, the newest first. */
 export const learnedSince = ({ reads }: Place, since: Date): Learned[] => reads.flatMap((home) => learnedIn(home, since)).sort((a, b) => b.at.localeCompare(a.at));
 
-/** Takes back the write `commit`: each file is again as it was before it. Refused when one of them was changed since. */
+/** Takes back the write `commit`: each rule, skill and record is again as it was before it. Refused for a commit with anything else in it, and when one of the files was changed since. The format of the home stays: other files can need it by now. */
 export function undoLearned({ reads }: Place, commit: string): { what: string; files: number } {
 	if (!/^[0-9a-f]{7,40}$/.test(commit)) throw new KalfaError(`'${commit}' is no commit; kalfa memory recent shows them`);
 	const home = reads.find((each) => existsSync(join(each, '.git')) && spawnSync('git', ['cat-file', '-e', `${commit}^{commit}`], { cwd: each }).status === 0);
 	if (!home) throw new KalfaError(`no Memory home of this place has the commit ${commit}; kalfa memory recent shows them`);
 	const what = git(home, ['log', '-1', '--format=%s', commit]).trim();
-	const files = git(home, ['diff-tree', '--no-commit-id', '--no-renames', '--name-status', '-r', '--root', commit]).trim().split('\n').filter(Boolean).map((line) => line.split('\t') as [string, string]);
+	const files = git(home, ['diff-tree', '--no-commit-id', '--no-renames', '--name-status', '-r', '--root', commit])
+		.trim()
+		.split('\n')
+		.filter(Boolean)
+		.map((line) => line.split('\t') as [string, string])
+		.filter(([, path]) => join(home, path) !== formatPath(home));
+	if (!files.length || !files.every(([, path]) => learnedAt(path))) throw new KalfaError(`${commit.slice(0, 8)} ("${what}") is no write of rules or records alone, so it is not taken back; kalfa memory recent shows those that are`);
 	const at = (ref: string, path: string) => git(home, ['show', `${ref}:${path}`]);
 	for (const [status, path] of files) {
 		const file = join(home, path);
