@@ -12,6 +12,7 @@ import { mainCheckout } from '../../src/core/private-dir.ts';
 import { loadProject } from '../../src/core/project.ts';
 import type { Settings } from '../../src/core/settings.ts';
 import { findTask } from '../../src/core/task-arrival.ts';
+import { type After, afterLines, afterOf } from '../../src/core/task-after.ts';
 import { type TaskRecord, taskIdOf } from '../../src/core/task-record.ts';
 import { changeRecord, checkTaskHome } from '../../src/core/task-store.ts';
 import type { WorkKind } from '../../src/core/work-kind.ts';
@@ -29,14 +30,15 @@ export interface Work {
 	mode?: WorkMode;
 	/** The Note that it comes from. */
 	card?: Card;
+	/** The Task of the same card that it goes on from. */
+	after?: After;
 }
 
-/** The marked Note that a start takes its work from (from-note.ts). Both refuse where it may not become the Task `task` of the repository at `main`. */
+/** The marked Note that a start takes its work from (from-note.ts). */
 export interface Card {
 	id: string;
-	check(main: string, task: string): void;
-	/** Ties the Note to the Task and runs `make`, which makes the Task and says so, with no other start of this Note between the two. */
-	claim(main: string, task: string, make: () => string): string;
+	/** Ties the Note to the Task and runs `make`, which makes the Task and says so, with no other start of this Note between the two; refused where the Note may not become it any more. */
+	claim(make: () => string): string;
 }
 
 /** What a first prompt says of the work beside where its Task is. */
@@ -44,6 +46,7 @@ export interface WorkWords {
 	kind?: WorkKind;
 	mode?: WorkMode;
 	card?: Pick<Card, 'id'>;
+	after?: After;
 }
 
 /** Whom the work is for, and so where the Task's close reports: a request thread, or the session that starts the worker. */
@@ -78,9 +81,10 @@ export function setStarter(root: string, { id, header }: TaskRecord, starter: Ho
 	if (!sameSession(header.starter, starter)) changeRecord(root, id, env, `started by ${sessionWords(starter)}`, (record) => record && { ...record, header: { ...record.header, starter } });
 }
 
-/** The sentences of a first prompt that name the kind of the Task's work and the Note that it comes from, and say how autonomous work goes; none of what the Task does not have. */
-export const workLines = ({ kind, mode, card }: WorkWords, role: TaskRole): string[] => [
+/** The sentences of a first prompt that name the Note that the work comes from, the Task that it goes on from and its kind, and say how autonomous work goes; none of what the Task does not have. */
+export const workLines = ({ kind, mode, card, after }: WorkWords, role: TaskRole, onBranch: boolean): string[] => [
 	...(card ? [`Read also its Note, which has the Operator's words: kalfa planner note show ${card.id}.`] : []),
+	...afterLines(after, onBranch),
 	...(kind ? [`The kind of this work is ${kind}.`] : []),
 	...autonomousLines(mode, role),
 ];
@@ -88,7 +92,7 @@ export const workLines = ({ kind, mode, card }: WorkWords, role: TaskRole): stri
 /** The words of the Task `earlier`, which goes on, or else of the new work. */
 export const wordsOf = (order: Work, earlier: TaskRecord | undefined): WorkWords => {
 	const { kind, mode } = earlier?.header ?? order;
-	return { kind, mode, card: order.card };
+	return { kind, mode, card: order.card, after: earlier ? afterOf(earlier) : order.after };
 };
 
 /** Refuses a start with no goal or finish line where no earlier one made the Task, which `what` names. */

@@ -4,6 +4,8 @@
 // left it. Each prompt is one line, since the session host types it, and begins
 // as every prompt of kalfa does (isAgentPrompt).
 import type { HostSession } from '../../src/core/host-session.ts';
+import { afterOf } from '../../src/core/task-after.ts';
+import type { WorkMode } from '../../src/core/work-mode.ts';
 import { codeWords } from '../sync/code-words.ts';
 import type { Brought } from '../sync/bring-code.ts';
 import type { AwayWork } from './continue-look.ts';
@@ -24,6 +26,8 @@ export interface CodeHere {
 
 export interface PromptOf {
 	work: AwayWork;
+	/** How the Task goes on now, which its Note can say otherwise than its record (src/core/mode-in-work.ts). */
+	mode?: WorkMode;
 	agent: string;
 	/** Who gets the result. */
 	starter: HostSession;
@@ -46,15 +50,16 @@ const partLines = (parts: readonly string[]): string[] =>
 	parts.length ? [`These parts are still on another machine: ${parts.join(', ')}. The Operator's step for this Task is the yes for them too: bring each one here with kalfa agents continue <part>, which starts its worker.`] : [];
 
 /** The prompt that has the session go on. */
-export function continuePrompt({ work, agent, starter, isBack, code, partsAway }: PromptOf): string {
-	const { record: { id, header }, role, from: { machine } } = work;
+export function continuePrompt({ work, mode, agent, starter, isBack, code, partsAway }: PromptOf): string {
+	const { record, role, from: { machine } } = work;
+	const { id, header } = record;
 	const where = code ? `, in this checkout on branch ${code.branch}` : '';
 	return [
 		isBack
 			? `kalfa ${role}: Task ${id} is back in this session${where}: ${machine} had it since you last worked on it, and the Operator has it go on here now. What you know of it is old, and files that you read can be others now.`
 			: `kalfa ${role}: this session of Agent ${agent} goes on with Task ${id}, which ${machine} had until now${where}. The Operator asked for that.`,
 		readTask(id),
-		...workLines(header, role),
+		...workLines({ kind: header.kind, mode, after: afterOf(record) }, role, !!code),
 		...(code ? codeLines(work.codeOn, code) : []),
 		...partLines(partsAway),
 		'Go on from its Next.',

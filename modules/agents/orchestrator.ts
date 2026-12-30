@@ -30,7 +30,7 @@ export const orchestratorPrompt = (agent: string, starter: HostSession, task: st
 	[
 		`kalfa orchestrator: Agent ${agent} gives this session work with several parts, which the Operator asked for in session ${starter.id}, as Task ${task}.`,
 		`Read the Task: kalfa planner task show --handoff --task ${task}.`,
-		...workLines(words, 'orchestrator'),
+		...workLines(words, 'orchestrator', false),
 		ORCHESTRATOR_LINE,
 		'The close reports to that session.',
 	].join(' ');
