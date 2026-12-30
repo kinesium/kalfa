@@ -8,7 +8,7 @@
 // there, so neither this checkout nor its version of the checks has a part in the
 // result. It is good when all of them passed and the CI of the commit is green.
 // Exit 0: good is written, 1: bad is written, 2: nothing is written.
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -53,6 +53,23 @@ function checksPass(commit: string, source: string): boolean {
 	}
 }
 
+type SecondsAsleep = () => number;
+
+function secondsAsleepSinceBoot(): number {
+	const [CLOCK_MONOTONIC_RAW, CLOCK_UPTIME_RAW] = [4, 8];
+	const difference = `printf "%.3f", clock_gettime(${CLOCK_MONOTONIC_RAW}) - clock_gettime(${CLOCK_UPTIME_RAW})`;
+	return Number(execFileSync('/usr/bin/perl', ['-MTime::HiRes=clock_gettime', '-e', difference], { encoding: 'utf8' }));
+}
+
+function keepMacAwake(): SecondsAsleep {
+	if (process.platform !== 'darwin') throw new Error('the checks run on a Mac');
+	const before = secondsAsleepSinceBoot();
+	const caffeinate = spawn('/usr/bin/caffeinate', ['-i', '-s', '-w', String(process.pid)], { stdio: 'ignore' });
+	caffeinate.once('error', (error) => console.error(`release:checks: the Mac is not kept awake: ${error.message}`));
+	caffeinate.unref();
+	return () => secondsAsleepSinceBoot() - before;
+}
+
 export interface Surroundings {
 	github: GitHub;
 	/** Where git fetches the commit from. */
@@ -60,9 +77,10 @@ export interface Surroundings {
 	/** Milliseconds before the next look at a CI that still runs, and how many looks it gets. */
 	pause: number;
 	looks: number;
+	keepAwake(): SecondsAsleep;
 }
 
-export async function checks(args: readonly string[], { github, source, pause, looks }: Surroundings): Promise<number> {
+export async function checks(args: readonly string[], { github, source, pause, looks, keepAwake }: Surroundings): Promise<number> {
 	const [id, flag, reason, ...more] = args;
 	if ((flag !== undefined && flag !== '--urgent') || more.length > 0) throw new Error(USAGE);
 	const commit = fullCommit(id);
@@ -72,10 +90,15 @@ export async function checks(args: readonly string[], { github, source, pause, l
 	};
 	if (flag) return write(true, urgentSentence(reason));
 
+	const secondsAsleep = keepAwake();
 	const before = linuxCi(github, commit);
 	if (before === 'none') throw new Error(`the CI has not run on ${commit}`);
 	if (before === 'red') return write(false, 'The Linux CI is not green');
-	if (!checksPass(commit, source)) return write(false, 'A check on macOS failed');
+	if (!checksPass(commit, source)) {
+		const asleep = secondsAsleep();
+		if (asleep >= 1) throw new Error(`a check failed, but the Mac slept for ${Math.ceil(asleep / 60)} min during the run, so that proves nothing. Run the checks again, with the lid open`);
+		return write(false, 'A check on macOS failed');
+	}
 	let ci = linuxCi(github, commit);
 	for (let left = looks; ci === 'running' && left > 0; left--) {
 		await sleep(pause);
@@ -84,4 +107,4 @@ export async function checks(args: readonly string[], { github, source, pause, l
 	return ci === 'green' ? write(true, 'Every check passed on macOS and in the Linux CI') : write(false, 'The Linux CI is not green');
 }
 
-if (import.meta.main) await command('release:checks', () => checks(process.argv.slice(2), { github: gh, source: `https://github.com/${REPOSITORY}.git`, pause: 15_000, looks: 120 }));
+if (import.meta.main) await command('release:checks', () => checks(process.argv.slice(2), { github: gh, source: `https://github.com/${REPOSITORY}.git`, pause: 15_000, looks: 120, keepAwake: keepMacAwake }));

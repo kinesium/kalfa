@@ -10,6 +10,9 @@ import { review } from '../scripts/release-review.ts';
 import { tempDir } from './helpers.ts';
 import { OTHER, RELEASE, StandIn } from './release-stand-in.ts';
 
+const awake = () => () => 0;
+const asleepFor = (seconds: number) => () => () => seconds;
+
 /** A repository whose newest commit has checks that end so, and an older one whose checks pass. */
 function source(ending: string): { path: string; commit: string } {
 	const path = tempDir();
@@ -28,12 +31,16 @@ function source(ending: string): { path: string; commit: string } {
 }
 
 async function judged(ending: string, ...ci: { status: string; conclusion: string | null; event?: string }[]) {
+	return judgedOnMac(awake, ending, ...ci);
+}
+
+async function judgedOnMac(keepAwake: () => () => number, ending: string, ...ci: { status: string; conclusion: string | null; event?: string }[]) {
 	const { path, commit } = source(ending);
 	const github = new StandIn();
 	github.statuses = {};
 	const runs = ci.map((run, index) => ({ event: 'push', head_sha: commit, run_number: index, ...run }));
 	github.runs = runs;
-	const code = await checks([commit], { github, source: path, pause: 0, looks: 2 });
+	const code = await checks([commit], { github, source: path, pause: 0, looks: 2, keepAwake });
 	assert.deepEqual(Object.keys(github.statuses), [commit], 'a result on another commit');
 	const [{ state, context, description } = assert.fail()] = github.statuses[commit]!;
 	assert.equal(context, 'release/checks');
@@ -60,12 +67,25 @@ test('checks that did not run, or a commit that GitHub or the CI does not know, 
 	const { path, commit } = source('process.exitCode = 2;');
 	const github = new StandIn();
 	github.statuses = {};
-	const around = { github, source: path, pause: 0, looks: 0 };
+	const around = { github, source: path, pause: 0, looks: 0, keepAwake: awake };
 	await assert.rejects(checks([commit], around), /the CI has not run/);
 	await assert.rejects(checks([RELEASE], around), /git/, 'the source has no such commit');
 	github.runs = [{ event: 'push', head_sha: commit, run_number: 1, ...green }];
 	await assert.rejects(checks([commit], around), /did not run to their end \(2\)/);
 	assert.deepEqual(github.statuses, {});
+});
+
+test('a failure in a run in which the Mac slept writes no result, and a pass stays good', async () => {
+	const { path, commit } = source('process.exitCode = 1;');
+	const github = new StandIn();
+	github.statuses = {};
+	github.runs = [{ event: 'push', head_sha: commit, run_number: 1, ...green }];
+	const around = { github, source: path, pause: 0, looks: 0 };
+	await assert.rejects(checks([commit], { ...around, keepAwake: asleepFor(26 * 60) }), /the Mac slept for 26 min .* Run the checks again, with the lid open/);
+	assert.deepEqual(github.statuses, {});
+	assert.equal(await checks([commit], { ...around, keepAwake: asleepFor(0.001) }), 1, 'the clocks are not read at the same instant');
+	assert.equal((await judgedOnMac(asleepFor(26 * 60), PASS, green)).state, 'success');
+	assert.equal((await judgedOnMac(asleepFor(26 * 60), PASS, red)).state, 'failure', 'the Linux CI does not run on the Mac');
 });
 
 test('a review writes its verdict and its sentence for the commit that it names', () => {
@@ -82,7 +102,7 @@ test('a review writes its verdict and its sentence for the commit that it names'
 test('an urgent result is written by hand, with the word and the reason', async () => {
 	const github = new StandIn();
 	github.statuses = {};
-	const around = { github, source: '/nowhere', pause: 0, looks: 0 };
+	const around = { github, source: '/nowhere', pause: 0, looks: 0, keepAwake: awake };
 	assert.equal(await checks([RELEASE, '--urgent', 'no Mac is there and v1.2.2 loses records'], around), 0);
 	assert.equal(review([RELEASE, '--urgent', 'v1.2.2 loses records'], github), 0);
 	assert.deepEqual(github.statuses[RELEASE], [
@@ -94,7 +114,7 @@ test('an urgent result is written by hand, with the word and the reason', async 
 test('what is no full commit id, no verdict or no plain sentence writes nothing', async () => {
 	const github = new StandIn();
 	github.statuses = {};
-	const around = { github, source: '/nowhere', pause: 0, looks: 0 };
+	const around = { github, source: '/nowhere', pause: 0, looks: 0, keepAwake: awake };
 	const ids = ['', 'main', 'aaaaaaaaaaaa', RELEASE.toUpperCase(), `${RELEASE}\n`, `${RELEASE}/../${OTHER}`, `--${RELEASE}`];
 	for (const id of ids) {
 		assert.throws(() => review([id, 'good', 'Fine'], github), /full id/, id);
