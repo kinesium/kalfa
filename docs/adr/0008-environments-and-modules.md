@@ -91,6 +91,7 @@ A repository names Modules and brings none, so a cloned repository can run nothi
 
 **A Module that does not load is left out with a notice.**
 Where it guards an action, the action is refused instead.
+A `module.yaml` that cannot be read counts as a guard of the commands, unless it still says for sure that it is none.
 
 ## One Task
 
@@ -138,6 +139,13 @@ A folder `checkpoints/` holds the handoffs, and a header still says `done-when`,
 **Agents write rules and records at once, and a person looks afterwards.**
 A review before did not work on either side: ADR 0003 ended it after 19 proposals waited, and 56 of 66 lessons waited in Castro.
 Each write is a commit of the Memory home already, so `kalfa memory recent` shows what is new, and `kalfa memory undo` takes one back.
+Nothing else of the home goes back that way, and never its format, which other files can need by then.
+
+**A repository whose origin changes keeps its memory where it is until the user says where it goes.**
+The key of a repository is its origin, so a new address, a fork and another repository in the same folder look alike.
+kalfa asks at each session start and moves nothing by itself.
+`kalfa memory move` takes the records, the Tasks and the Agent to the new key, and with `--leave` they stay.
+An agent's shell is refused the command, and nothing moves while another checkout on the machine keeps the old origin.
 
 ## Considered options
 

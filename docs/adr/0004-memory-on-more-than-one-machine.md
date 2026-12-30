@@ -219,7 +219,8 @@ On another machine, where init moves nothing, it only names them: their records
 can move into the Shared home later.
 
 A repository that gets another `origin` keeps its records in the layer of the old
-key until the same command moves them to the new one. Without a remote the key is
+key until the same command moves them to the new one, or until `kalfa memory
+move` takes the whole layer there (ADR 0008). Without a remote the key is
 the name of the folder. Such a repository no longer finds its records after its
 folder is renamed, and of two with one folder name the second is refused its
 first Task Record, because both would write into one layer.
