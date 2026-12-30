@@ -96,8 +96,9 @@ host's id of the session.
    build, a worker runs it in its worktree. A fault goes back to the part that
    holds it.
 3. Close the Task: `kalfa planner task close`, with the proof of the whole and the commit
-   of each part under **Done when**. The result goes as a prompt to the session
-   that started this one, which checks that proof and tells the user, so
+   of each part under **Done when**. The result waits in the session that
+   started this one until the user's next prompt there brings it. That session
+   checks the proof once at most and tells the user, so
    name there what it can check with read-only commands. Do the Cleanup in the
    same turn, then end it: the session closes by itself, and the session host
    tells the user the proof. When the Done
