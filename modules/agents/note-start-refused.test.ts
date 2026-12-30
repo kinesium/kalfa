@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import type { AgentHost } from '../../src/core/agent-host.ts';
 import { UnknownRole } from '../../src/core/agent-host.ts';
-import { KalfaError } from '../../src/core/errors.ts';
+import { HostRefused, KalfaError } from '../../src/core/errors.ts';
 import { tryFileLock } from '../../src/core/memory/home-lock.ts';
 import { machineCacheDir } from '../../src/core/machine-paths.ts';
 import { loadSettings, settingsPath } from '../../src/core/settings.ts';
@@ -60,7 +60,7 @@ test('a Note that is not there, a repository that the host does not list, a host
 	assert.equal((await reasonOf({ folderOf: thrown(new KalfaError('no core')) })).reason, 'no-host');
 	assert.equal((await reasonOf({ sessions: thrown(new KalfaError('no core')) })).reason, 'no-host');
 	assert.equal((await setup.get()).task, undefined, 'none of them ties the Note');
-	const refused = await reasonOf({ start: thrown(new KalfaError('booster is full')) });
+	const refused = await reasonOf({ start: thrown(new HostRefused('booster is full')) });
 	assert.deepEqual([refused.reason, refused.task], ['not-started', 'feat-own']);
 	assert.equal((await reasonOf({ start: thrown(new UnknownRole("'worker' is not a role")) })).reason, 'old-host');
 	assert.deepEqual([(await setup.tasks()), calls], [['feat-own'], []], 'the Task is made once, and no session');

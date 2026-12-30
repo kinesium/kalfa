@@ -30,7 +30,7 @@ export type Role = (typeof ROLES)[number];
 
 /** A role whose session does one Task and ends with it. */
 export type TaskRole = Extract<Role, 'orchestrator' | 'worker'>;
-const TASK_ROLES: readonly TaskRole[] = ['orchestrator', 'worker'];
+export const TASK_ROLES = ['orchestrator', 'worker'] as const satisfies readonly TaskRole[];
 
 /** The role of the session this runs in, when that session does one Task and ends with it. */
 export const taskRoleOf = (env: NodeJS.ProcessEnv): TaskRole | undefined => TASK_ROLES.find((role) => role === env[ROLE_ENV]);

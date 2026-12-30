@@ -735,6 +735,23 @@ in a mark in the cache of the machine until the start is complete. Starts from N
 one machine run one after the other. The claim reads the Note again after the worktree
 is made, and a card that was moved or rewritten meanwhile starts nothing.
 
+**A host that does not answer in time can still make the session.** The core of booster
+goes on with a start after its client gave up, and any host can break off its answer. Only
+a no of the host itself says that no session comes: then the mark that one was asked for
+goes, and the same call asks again at once. After every other fault the call is refused
+with `not-started` too, but the mark stays. The next call then looks for the session for
+half a minute from the fault, takes the one that came late as its own, and starts one only
+when none came. At first every fault counted as a no, and the review of 0.4.0 found two
+sessions on one Task by it.
+
+In the main checkout nothing tells which of two late sessions has which Task, until
+kalfa has written it down for one of them. So a start with a name first brings such an open
+ask of another card there to its end, and the second card can wait half a minute for it.
+
+One case stays open. When the session comes only after the half minute, and the next call
+has started another one by then, two have one Task. A longer wait would make that rarer,
+but the start of each other card waits behind it.
+
 `kalfa agents list --json` says with `starts` which kinds of Note the host can start in
 this way, so an application asks an older kalfa for nothing that it cannot do.
 

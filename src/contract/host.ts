@@ -6,7 +6,7 @@ import { basename } from 'node:path';
 import { z } from 'zod';
 import type { AgentHost, HostAgentSession } from '../core/agent-host.ts';
 import { ROLES } from '../core/agents.ts';
-import { KalfaError } from '../core/errors.ts';
+import { HostRefused, KalfaError } from '../core/errors.ts';
 import { folderOfProject } from '../core/known-folders.ts';
 import { AGENT_ENV, HARNESS_ENV, ROLE_ENV } from '../core/session-env.ts';
 import { PROTOCOL } from './documents.ts';
@@ -61,7 +61,7 @@ export function askHost<Verb extends HostVerb>(name: string, exec: HostExec, ver
 		throw new KalfaError(`${name} ${verb}: the answer is no JSON`);
 	}
 	const { error } = (answer ?? {}) as { error?: unknown };
-	if (typeof error === 'string') throw new KalfaError(`${name} ${verb}: ${error}`);
+	if (typeof error === 'string') throw new HostRefused(`${name} ${verb}: ${error}`);
 	const result = ANSWERS[verb].safeParse(answer);
 	if (!result.success) throw new KalfaError(`${name} ${verb}: ${result.error.issues.map((issue) => `${issue.path.join('.') || '(top)'}: ${issue.message}`).join('; ')}`);
 	return result.data as z.infer<(typeof ANSWERS)[Verb]>;
