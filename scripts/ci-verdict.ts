@@ -1,4 +1,4 @@
-// The last job of the CI, the check `test` that main requires: reads how the job
+// The last job of the CI, the check `test` that develop and main require: reads how the job
 // "changes" and each test group ended, from NEEDS (the `needs` context of GitHub
 // Actions as JSON). It fails unless each group passed or was left out by "changes".
 export interface Job {

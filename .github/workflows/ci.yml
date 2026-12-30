@@ -1,7 +1,7 @@
 # The three test levels of ADR 0001 and the leak scan, on every pull request and
-# on main. The test groups run side by side on standard Linux runners, which are
-# free for a public repository; a larger one never is. macOS is not here: its checks
-# run on a Mac (npm run check:macos).
+# on develop and main. The test groups run side by side on standard Linux runners,
+# which are free for a public repository; a larger one never is. macOS is not here:
+# its checks run on a Mac, for the commit of a release (docs/releases.md).
 #
 # Tests and the build run on the TypeScript source, so they need Node 24; the
 # bundle must run on every Node that package.json allows, so the smoke runs on
@@ -10,16 +10,17 @@
 # In a pull request the job "changes" may leave groups out: all of them when only
 # pages changed (scripts/pages-only.ts), and the slow tests of the sync when the
 # change cannot reach them (scripts/sync-tests-needed.ts). When it fails, every
-# group runs. main leaves nothing out, which finds what a wrong choice missed.
+# group runs. develop and main leave nothing out, which finds what a wrong choice
+# missed.
 #
-# main requires "test" and "leak-scan". GitHub takes a skipped check for a passed
+# Both require "test" and "leak-scan". GitHub takes a skipped check for a passed
 # one, so "test" always runs, and fails unless each group passed or was left out
 # by "changes" (scripts/ci-verdict.ts). A new group goes into its `needs`.
 name: ci
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [develop, main]
 permissions:
   contents: read
 # A newer push to a pull request ends the run before it.
@@ -37,7 +38,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2 # a pull request is checked out as its merge, whose first parent is main
+          fetch-depth: 2 # a pull request is checked out as its merge, whose first parent is its base
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -57,7 +58,7 @@ jobs:
           echo "tests=$tests" >> "$GITHUB_OUTPUT"
   unit:
     needs: changes
-    # `!cancelled()`: also when "changes" failed, or did not run, as on main
+    # `!cancelled()`: also when "changes" failed, or did not run, as on develop and main
     if: ${{ !cancelled() && needs.changes.outputs.pages-only != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
