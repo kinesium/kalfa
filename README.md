@@ -80,4 +80,4 @@ The scripts and the tests need Node 24, since they run the TypeScript source; th
 - `npm test` runs the tests, and `npm run test:sync` the slow ones of the sync.
 - `npm run test:built` and `npm run smoke` run the built kalfa in a throwaway home.
 - `npm run pack -- <folder>` makes the file of a release; [docs/releases.md](docs/releases.md) says how kalfa is released.
-- `node dist/kalfa.mjs setup link` runs your checkout as `kalfa`, and `setup unlink` ends that.
+- `node dist/kalfa.mjs setup link` runs your checkout as `kalfa`, and `setup unlink` ends that. While it does, `npm run build` there builds `main`, the releases, and refuses any other branch unless `KALFA_ALLOW_LIVE_BUILD=1` is set.
