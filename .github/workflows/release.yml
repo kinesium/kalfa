@@ -1,18 +1,72 @@
-# Publishes a release for each version tag: the package that install.sh and
-# Castro unpack, with GitHub's signed statement of which workflow built it from
-# what, and install.sh itself. Only the last job can write the repository or
-# sign, and it runs none of the repository's code. The release is a draft until
-# all its files are there.
+# Releases what a release pull request merged into main (docs/releases.md): the
+# package that install.sh and Castro unpack, with GitHub's signed statement of
+# which workflow built it from what, and install.sh itself.
+#
+# It runs twice. The merge into main proves the release and makes the tag, then
+# starts this workflow at the tag, which proves the same again, builds and
+# publishes: the signed statement names the ref of its run, and it has to name the
+# tag. GitHub lets a workflow's own token start a run only by workflow_dispatch, so
+# the tag alone starts nothing, whoever makes it.
+#
+# Only the jobs "tag" and "publish" can write or sign, and they run none of the
+# repository's code. The release is a draft until all its files are there.
 name: release
 on:
   push:
-    tags: ['v*.*.*']
+    branches: [main]
+  workflow_dispatch:
 permissions: {}
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: read
+    outputs:
+      tag: ${{ steps.gate.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: May this be released?
+        id: gate
+        run: |
+          tag=$(node scripts/release-gate.ts)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+  tag:
+    needs: gate
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - name: Make the tag, and start the publication at it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.gate.outputs.tag }}
+        run: |
+          # A repeated run finds the tag that it made the first time.
+          if ! gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" --silent &&
+            [ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" != "$GITHUB_SHA" ]; then
+            echo "::error::GitHub did not take the tag $TAG. It refuses one from a workflow when the default branch has other files in .github/workflows; docs/releases.md says how a maintainer goes on."
+            exit 1
+          fi
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG"
   package:
+    needs: gate
+    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:

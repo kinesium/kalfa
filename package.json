@@ -24,7 +24,9 @@
     "test:sync": "node --test --test-concurrency=3 '{test,modules}/**/*.slow.test.ts'",
     "test:built": "node --test 'test/built/*.story.ts'",
     "smoke": "node dist/kalfa.mjs setup doctor --smoke",
-    "check:macos": "node scripts/macos-checks.ts"
+    "check:macos": "node scripts/macos-checks.ts",
+    "release:checks": "node scripts/release-checks.ts",
+    "release:review": "node scripts/release-review.ts"
   },
   "dependencies": {
     "@inquirer/prompts": "8.7.5",

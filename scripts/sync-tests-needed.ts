@@ -2,9 +2,9 @@
 // (*.slow.test.ts and the story in test/built): `true` or `false` on stdout,
 // the reason on stderr. They run when the sync changes, or anything that it or
 // these tests import, and also when a file is of a kind that this cannot judge.
-// main runs them always, which finds what a file beyond the joints below broke.
+// develop and main run them always, which finds what a file beyond the joints below broke.
 //
-//   node scripts/sync-tests-needed.ts <base>     e.g. origin/main
+//   node scripts/sync-tests-needed.ts <base>     e.g. origin/develop
 import { execFileSync } from 'node:child_process';
 import { globSync } from 'node:fs';
 import { build } from 'esbuild';
