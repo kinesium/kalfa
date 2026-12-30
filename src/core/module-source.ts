@@ -150,11 +150,11 @@ function remainsIn(path: string): Remains {
 	}
 	const said = remainsSchema.safeParse(data);
 	if (!said.success) return NOTHING_KNOWN;
-	const guards = Object.entries(said.data.events).flatMap(([event, value]): CoreEventName[] => {
-		const conditions = eventConditions.safeParse(value);
-		if (conditions.success && conditions.data?.['on-failure'] !== 'block') return [];
-		if (!isCoreEventName(event)) return ['command.before'];
-		return BLOCKING_EVENTS.has(event) ? [event] : [];
+	const guards = Object.entries(said.data.events).flatMap(([name, value]): CoreEventName[] => {
+		const event = isCoreEventName(name) ? name : 'command.before';
+		const saysBlock = z.looseObject({ 'on-failure': z.literal('block') }).safeParse(value).success;
+		const isUnclear = event === 'command.before' && !eventConditions.safeParse(value).success;
+		return BLOCKING_EVENTS.has(event) && (saysBlock || isUnclear) ? [event] : [];
 	});
 	return { guards: [...new Set(guards)], recommended: said.data.recommended };
 }

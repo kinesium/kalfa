@@ -116,6 +116,12 @@ for (const [fault, files] of Object.entries(UNREADABLE_GUARDS)) {
 	});
 }
 
+test('a condition with a slip holds up a command, and never the prompt of the user', async () => {
+	const modules = new FolderModules([tempRepo({ 'guard/module.yaml': "schema: 2\nsummary: g\nevents:\n  prompt.submit: { on-failur: block }\n  command.before: { on-failur: block }\n" })]);
+	const { guards } = activeModules(modules, { project: undefined, machine: machineWith({ modules: ['guard'] }), env });
+	assert.deepEqual(guards.map(({ failClosed }) => failClosed), [['command.before']]);
+});
+
 test('a Module that cannot be read and guards nothing is left out, and the command passes', async () => {
 	const modules = new FolderModules([tempRepo({ 'watch/module.yaml': "schema: 2\nevents:\n  command.before: { matches: 'push' }\n  session.start:\n" })]);
 	const { block, notice } = await dispatch({ harness: 'fake', cwd: '/repo', name: 'command.before', command: 'git push' }, modules, { ...handlerContext([]), machine: machineWith({ modules: ['watch'] }) });
