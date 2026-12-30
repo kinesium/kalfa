@@ -141,9 +141,11 @@ function watchGits(home: string, held: string): () => boolean {
 	let last: { at: number; works: boolean } | undefined;
 	return () => {
 		if (last && Date.now() - last.at < LOOK_EVERY_MS) return last.works;
+		// From its start, since a git that begins during a look is not in it: a lock that has settled is older than the look that judges it.
+		const at = Date.now();
 		const works = gitWorksIn(home);
 		if (works === undefined) throw new KalfaError(`Memory home: a git left something there (${held}), and kalfa cannot see whether it still runs: when no git does, remove that by hand`);
-		last = { works, at: Date.now() };
+		last = { works, at };
 		return works;
 	};
 }

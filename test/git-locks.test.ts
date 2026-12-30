@@ -4,10 +4,11 @@
 import assert from 'node:assert/strict';
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, utimesSync, writeFileSync } from 'node:fs';
+import { delimiter, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
-import { gitWorksIn } from '../src/core/memory/git-locks.ts';
+import { freeLocks, gitWorksIn } from '../src/core/memory/git-locks.ts';
+import { HomeBusy } from '../src/core/memory/home-lock.ts';
 import { tempDir } from './helpers.ts';
 
 /** A home and another repository in one folder. */
@@ -51,4 +52,30 @@ test('a git in another folder that was sent to the home by its command line work
 		await once(child, 'close');
 		assert.equal(gitWorksIn(home), false);
 	}
+});
+
+test('a git that begins while the processes are looked at keeps its lock, also when the look takes longer than a lock needs to settle', async (t) => {
+	const { root, home } = places();
+	const [go, begun, ended, index, dead] = [join(root, 'go'), join(root, 'begun'), join(root, 'ended'), join(home, '.git', 'index.lock'), join(home, '.git', 'HEAD.lock')];
+	writeFileSync(join(home, 'a'), 'by hand');
+	execFileSync('git', ['add', 'a'], { cwd: home });
+	writeFileSync(dead, '');
+	utimesSync(dead, 0, 0);
+
+	// The first look lists the processes, and a commit with an open editor begins before it ends.
+	const ps = execFileSync('sh', ['-c', 'command -v ps'], { encoding: 'utf8' }).trim();
+	const editor = `while [ ! -e '${go}' ]; do sleep 0.05; done; false`;
+	const commit = `(cd '${home}' && GIT_EDITOR="${editor}" git -c user.name=t -c user.email=t@localhost commit -a; : > '${ended}') > /dev/null 2>&1 &`;
+	mkdirSync(join(root, 'bin'));
+	writeFileSync(join(root, 'bin', 'ps'), `#!/bin/sh\n'${ps}' "$@"\n[ -e '${begun}' ] && exit\n: > '${begun}'\n${commit}\nwhile [ ! -e '${index}' ]; do sleep 0.02; done\nsleep 1.2\n`, { mode: 0o755 });
+	const path = process.env.PATH;
+	t.after(async () => {
+		process.env.PATH = path;
+		writeFileSync(go, '');
+		while (existsSync(begun) && !existsSync(ended)) await new Promise((done) => setTimeout(done, 20));
+	});
+	process.env.PATH = [join(root, 'bin'), path].join(delimiter);
+
+	assert.throws(() => freeLocks(home, { all: true, waitMs: 3_000 }), HomeBusy);
+	assert.deepEqual([existsSync(begun), existsSync(index)], [true, true]);
 });

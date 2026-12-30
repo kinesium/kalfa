@@ -212,7 +212,9 @@ const GIT_OPTIONS = ['--no-optional-locks', '-c', 'core.hooksPath=/dev/null', '-
 const MAX_OUTPUT = 256 * 1024 * 1024;
 
 function git(home: string, args: string[], input?: string): string {
-	const run = () => gitSync(args, { cwd: home, encoding: 'utf8', input, maxBuffer: MAX_OUTPUT }, GIT_OPTIONS);
+	// In plain English, since metLock reads what git says.
+	const env = { ...process.env, LC_ALL: 'C' };
+	const run = () => gitSync(args, { cwd: home, env, encoding: 'utf8', input, maxBuffer: MAX_OUTPUT }, GIT_OPTIONS);
 	let out = run();
 	if (out.status !== 0 && metLock(out.stderr)) {
 		freeLocks(home);
