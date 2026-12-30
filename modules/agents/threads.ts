@@ -277,6 +277,8 @@ export function noteStep(home: string, id: string, step: Pick<Act, 'by' | 'at' |
 export const heldBy = (threads: readonly Thread[], agent: string, session: SessionRef | undefined): Thread[] =>
 	threads.filter((t) => t.to === agent && (t.status === 'taken' || t.status === 'question') && (sameSession(t.taker, session) || sameSession(t.sessions?.receiver, session)));
 
-/** Whether `session` is on `thread`: it asked, took it, or kalfa started it for a side. */
-export const isOn = (thread: Thread, session: SessionRef | undefined): boolean =>
-	[thread.from.session, thread.taker, thread.sessions?.asker, thread.sessions?.receiver].some((ref) => sameSession(ref, session));
+/** Whether `session` works `thread`: it took it, or kalfa started it for a side. */
+export const isWorkedBy = (thread: Thread, session: SessionRef | undefined): boolean => [thread.taker, thread.sessions?.asker, thread.sessions?.receiver].some((ref) => sameSession(ref, session));
+
+/** Whether `session` is on `thread`: it asked, or works it. */
+export const isOn = (thread: Thread, session: SessionRef | undefined): boolean => sameSession(thread.from.session, session) || isWorkedBy(thread, session);

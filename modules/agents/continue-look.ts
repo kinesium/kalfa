@@ -26,6 +26,7 @@ import { lastWrite, scanRecordsOf } from '../../src/core/task-store.ts';
 import { type Block, bothWentOn, type CodeStop, codeThere, type CodeThere, isJoinedIn, isSameThere, type Machines, machinesOf, newestOf, type Offer, offersOf, type OtherMachine, readStop, reasonLine, stateHere, stopBlock, type StopKind, type Trouble } from '../sync/api.ts';
 import { reportingCheckout } from './start.ts';
 import { scanThreads, type Thread } from './threads.ts';
+import { isFinished } from './work-over.ts';
 
 /** A Task of a Shared project. */
 export interface Work {
@@ -274,7 +275,7 @@ export function groundOf(work: Work, view: View): Ground {
 	const path = checkoutsOf(main).find((checkout) => checkout.branch === branch && existsSync(checkout.path))?.path;
 	const there = path ? sessionsIn(path, sessions) : [];
 	const own = path ? there.find((session) => hasWork(work, main, path, session, host, view.env)) : undefined;
-	return { agent, host, main, path, own, others: there.filter((session) => session !== own), sessions };
+	return { agent, host, main, path, own, others: there.filter((session) => session !== own && !isFinished(session, host, view.env)), sessions };
 }
 
 /** Refuses a session that cannot take the work back now: its files would change under it, and its prompt would wait. */

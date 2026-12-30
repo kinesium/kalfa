@@ -20,6 +20,7 @@ import { repoRootOf } from '../../src/core/project.ts';
 import { samePath } from '../../src/core/same-path.ts';
 import { taskIdOf } from '../../src/core/task-record.ts';
 import { readRecord } from '../../src/core/task-store.ts';
+import { isFinished } from '../agents/api.ts';
 import { startApart } from './apart.ts';
 import { type Brought, bringCode, newestOf, type Offer, offersOf } from './bring-code.ts';
 import type { CodeBundle } from './code-bundle.ts';
@@ -80,7 +81,7 @@ function mainFor({ bundle }: Offer, mains: readonly string[]): string {
 	return main;
 }
 
-/** Refuses a checkout that a session works in: its files would change under it. The session that runs the command knows of it. */
+/** Refuses a checkout that a session works in: its files would change under it. The session that runs the command knows of it, and one that is finished works there no more. */
 function checkSessions(env: NodeJS.ProcessEnv, path: string, hostOf: HostOf): void {
 	const host = hostOf(env);
 	if (!host) return;
@@ -92,7 +93,7 @@ function checkSessions(env: NodeJS.ProcessEnv, path: string, hostOf: HostOf): vo
 		throw new KalfaError(`whether a session works in ${path} is not known, so nothing was changed there: ${error.message}`);
 	}
 	const own = hostSessionOf(env)?.id;
-	const busy = sessions.filter(({ id, dir, shell }) => id !== own && !shell && samePath(repoRootOf(dir) ?? dir, path));
+	const busy = sessions.filter((session) => session.id !== own && !session.shell && samePath(repoRootOf(session.dir) ?? session.dir, path) && !isFinished(session, host, env));
 	if (busy.length) throw new KalfaError(`${busy.map(({ id, role }) => `${host.name} session ${id}${role ? ` (${role})` : ''}`).join(' and ')} ${busy.length === 1 ? 'works' : 'work'} in ${path}, so nothing was changed there; ${busy.length === 1 ? 'end it first, or run the command in it' : 'end them first'}`);
 }
 

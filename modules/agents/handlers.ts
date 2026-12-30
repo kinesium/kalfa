@@ -8,7 +8,7 @@
 // gets its way of working and no list: its Task names its parts. The report of
 // the Task close of a worker, in its thread with a nudge to the thread's own
 // session, or to the session that started it, and of an orchestrator, and the
-// close of such a session when its work is done; the results
+// word to the session host that the work of such a session is over; the results
 // that wait for this session, with its prompt (results.ts); and the
 // refusal of `kalfa agents request release` in an agent's shell, since the release of
 // a request that waits past its chain's hops is the user's. A worker
@@ -40,7 +40,7 @@ import { deliverAll, recordDeliveries } from './nudge.ts';
 import { waitingNotice } from './results.ts';
 import { isLive, isOn, noteStep, readThread, scanThreads, type Thread } from './threads.ts';
 import { threadLine } from './view.ts';
-import { closeNote, closeNudge, closeOwnSession, isDone, NAMED_WORKER_LINE, reportResult } from './worker.ts';
+import { closeNote, closeNudge, endOwnSession, NAMED_WORKER_LINE, reportResult } from './worker.ts';
 
 /** How many threads the session start names; the rest are in kalfa agents request list. */
 const SHOWN = 8;
@@ -66,11 +66,11 @@ export const DELEGATE_LINE =
 
 /** How a request session works its thread; the request skill has the steps. */
 export const requestSessionLine = (agent: string): string =>
-	`This is a request session of Agent ${agent}: it works its side of one request thread, the one its first prompt names, and nothing else. As the receiver, take it at once; answer a small request yourself (a lookup, a decision, a change of a few steps), give a larger one to a worker session (kalfa agents worker --for), and note each step in the thread (kalfa agents request note). As the asker, answer the question or check the answer's proof. kalfa closes this session once the thread is done or dropped and its turn has ended. The request skill says how.`;
+	`This is a request session of Agent ${agent}: it works its side of one request thread, the one its first prompt names, and nothing else. As the receiver, take it at once; answer a small request yourself (a lookup, a decision, a change of a few steps), give a larger one to a worker session (kalfa agents worker --for), and note each step in the thread (kalfa agents request note). As the asker, answer the question or check the answer's proof. Once the thread is done or dropped, this session has no more work and ends by itself, at the latest when the user has seen how the request ended. The request skill says how.`;
 
 /** How an orchestrator session works; the orchestrator skill has the steps. */
 export const orchestratorSessionLine = (agent: string, mode?: WorkMode): string =>
-	`This is an orchestrator session of Agent ${agent}: it holds one piece of the user's work with several parts together, its Task, and does nothing else. It starts the parts and acts on each result, and it changes no file itself: work of this Agent, a change or research, goes to a worker session (kalfa agents worker), and that of another one is a request to it (kalfa agents request new). Do not wait in a turn: each result and each answer comes as a prompt of its own. Its Task lists the parts with their state (kalfa planner task show --brief). ${mode ? '' : 'Ask the user in this session for what needs them. '}When the parts have ended, test the whole against the Done when line, then close the Task (kalfa planner task close): the close reports to the session that started this one, and this session closes once your turn has ended. The orchestrator skill says how.`;
+	`This is an orchestrator session of Agent ${agent}: it holds one piece of the user's work with several parts together, its Task, and does nothing else. It starts the parts and acts on each result, and it changes no file itself: work of this Agent, a change or research, goes to a worker session (kalfa agents worker), and that of another one is a request to it (kalfa agents request new). Do not wait in a turn: each result and each answer comes as a prompt of its own. Its Task lists the parts with their state (kalfa planner task show --brief). ${mode ? '' : 'Ask the user in this session for what needs them. '}When the parts have ended, test the whole against the Done when line, then close the Task (kalfa planner task close): the close reports to the session that started this one, and this session then ends by itself, at the latest once the user has seen the result. The orchestrator skill says how.`;
 
 /** The lead of the list in a session host with Agents: the list is for the user's view, since each thread has its own session. */
 const HOSTED_LEAD = 'Each has its own request session, which gets each nudge; work one here only when the user asks.';
@@ -239,10 +239,10 @@ const endsWithTask = (role: Role | undefined, record: TaskRecord): role is 'work
 
 /**
  * The close of the Task of a worker or an orchestrator: its result goes to the
- * thread or the session the work is for, and a session whose Done when holds
- * then closes itself once its turn has ended, as one that finished the Task, so
- * the host keeps showing it until the user has seen the result. One whose
- * result reached no one, or whose Done when does not hold, stays open.
+ * thread or the session the work is for, and then the host hears that the work of
+ * this session is over, whether the Done when holds or not. The result is left
+ * first, so the report is there when the host looks for it. Nothing is said of a
+ * session whose result reached no one: there is no report to see, so it stays open.
  */
 export const taskCloseHandler = (hostOf: HostOf) => (event: EventOf<'task.close'>, context: HandlerContext): HandlerResult | undefined => {
 	if (!context.project) return undefined;
@@ -257,7 +257,7 @@ export const taskCloseHandler = (hostOf: HostOf) => (event: EventOf<'task.close'
 	if (!report) return undefined;
 	const { reported, ...result } = report;
 	const role = agent?.role;
-	const ends = reported && isDone(record) && endsWithTask(role, record) ? closeOwnSession(role, record, hostSessionOf(context.env), closing.host) : undefined;
+	const ends = reported && endsWithTask(role, record) ? endOwnSession(role, record, hostSessionOf(context.env), closing.host) : undefined;
 	return ends ? { ...result, context: [result.context, ends].filter(Boolean).join('\n') } : result;
 };
 

@@ -241,13 +241,14 @@ function working(machine: Machine) {
 	line('w2', app, 'feat-done');
 	line('o1', app, 'many-parts');
 	line('l1', local, `feat-${LOCAL}`);
-	const thread = (home: string, id: string, session: string, from: string) => {
+	const thread = (home: string, id: string, session: string, from: string, asked?: string) => {
 		mkdirSync(join(home, 'requests'), { recursive: true });
-		const opened = openThread({ id, home, summary: `A request about ${id}`, from: { agent: from }, to: 'app', text: 'x', at: new Date().toISOString() });
+		const opened = openThread({ id, home, summary: `A request about ${id}`, from: { agent: from, ...(asked && { session: sessionHere('booster', asked, machine.env) }) }, to: 'app', text: 'x', at: new Date().toISOString() });
 		writeThread({ ...opened, status: 'taken', taker: sessionHere('booster', session, machine.env) }, 'a thread');
 	};
 	mkdirSync(machine.local, { recursive: true });
-	thread(machine.home, 'shared-thread', 'r1', 'infra');
+	// r3 asked for it and works on no thread that is live, since its own has ended.
+	thread(machine.home, 'shared-thread', 'r1', 'infra', 'r3');
 	thread(machine.local, `${LOCAL}-thread`, 'l2', LOCAL);
 	// r2 runs in the Shared project, and its thread is one of the Local home all the same.
 	thread(machine.local, `${LOCAL}-other`, 'r2', LOCAL);
@@ -257,6 +258,7 @@ function working(machine: Machine) {
 		{ id: 'o1', dir: app, agent: 'app', role: 'orchestrator' },
 		{ id: 'r1', dir: app, agent: 'app', role: 'request' },
 		{ id: 'r2', dir: app, agent: 'app', role: 'request' },
+		{ id: 'r3', dir: app, agent: 'app', role: 'request' },
 		{ id: 'm1', dir: app, agent: 'app', role: 'main' },
 		{ id: 'x1', dir: join(app, 'gone'), agent: 'app', role: 'worker' },
 	];

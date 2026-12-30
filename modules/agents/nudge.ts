@@ -3,8 +3,9 @@
 // thread itself is the record. Each thread has sessions of its own: a nudge
 // goes to the session on the thread for its side (the asking session or the
 // session that took it, then the request session kalfa started for that
-// side), and when none of them lives it starts a new request session in the
-// Agent's store and writes it in the thread. A session the user talks to is
+// side), also when it sleeps, and when none of them lives it starts a new request
+// session in the Agent's store and writes it in the thread. One whose own work is
+// over (work-over.ts) counts as one that has ended. A session the user talks to is
 // passed over, also when it asked or took the thread: the request session
 // goes on with its side, and only the end of the thread is left for it, which the
 // user's next prompt brings (results.ts). So a request never
@@ -17,17 +18,19 @@
 // the one where the user types next. A nudge that reaches no one loses nothing: the session start of the
 // Agent lists its threads, and `kalfa agents request nudge` sends again to a receiver
 // that has not taken its thread. A conversation that asked gets no nudge: what
-// comes back is a result for it (conversation.ts). When the thread is done or dropped, its request
-// sessions close once their turn has ended.
+// comes back is a result for it (conversation.ts). When the thread is done or
+// dropped, the session host hears that the work of its request sessions is over,
+// and ends them once the user has seen the report.
 import { type Agent, agentNamed } from '../../src/core/agents.ts';
-import type { AgentHost } from '../../src/core/agent-host.ts';
+import { type AgentHost, endSession } from '../../src/core/agent-host.ts';
 import { KalfaError } from '../../src/core/errors.ts';
-import { type HostSession, isElsewhere, sessionHere, sessionWords } from '../../src/core/host-session.ts';
+import { type HostSession, isElsewhere, sameSession, sessionHere, sessionWords } from '../../src/core/host-session.ts';
 import { withHomeLock } from '../../src/core/memory/home-lock.ts';
 import { oneLine } from '../../src/core/one-line.ts';
 import { nextSide, waitsElsewhere } from './elsewhere.ts';
 import { isActor, leaveFor, liveSession, receiverOf, takesPrompts } from './results.ts';
 import { askerWords, isFromConversation, isLive, readThread, type SessionRef, type Thread, type Verb, writeThread } from './threads.ts';
+import { isWorkOver } from './work-over.ts';
 
 /** How long a receiver may leave its thread untaken before `kalfa agents request nudge` sends again. */
 export const RENUDGE_MS = 5 * 60_000;
@@ -39,6 +42,8 @@ export type NudgeSide = 'asker' | 'receiver';
 
 export interface Nudge {
 	agent: string;
+	/** The id of the thread. */
+	thread: string;
 	/** The home of the thread, whose registry names the Agent. */
 	home: string;
 	side: NudgeSide;
@@ -56,6 +61,7 @@ export interface Nudge {
 /** The nudge of `text` to one side of `thread`. */
 export const nudgeTo = (thread: Thread, side: NudgeSide, text: string, start = true): Nudge => ({
 	agent: side === 'asker' ? thread.from.agent : thread.to,
+	thread: thread.id,
 	home: thread.home,
 	side,
 	sessions: side === 'asker' ? [thread.from.session, thread.sessions?.asker] : [thread.taker, thread.sessions?.receiver],
@@ -129,14 +135,14 @@ export type Delivery = Reached | { agent: string; side: NudgeSide; how: 'none'; 
 /** Why nothing is started or typed here for a side that the session `ref`, of another machine, holds. */
 const heldThere = (ref: SessionRef): string => `${sessionWords(ref)} holds its side of the thread, which goes on there`;
 
-/** Types the nudge into a live session on the thread that the user does not talk to, or starts a request session for it in the Agent's store. */
+/** Types the nudge into a live session on the thread that still has work and that the user does not talk to, or starts a request session for it in the Agent's store. */
 export function deliver(nudge: Nudge, { host, agents, env }: DeliveryDeps): Delivery {
 	const { agent: name, side, text } = nudge;
 	const none = (why: string): Delivery => ({ agent: name, side, how: 'none', why });
 	const kept = nudge.listed ? 'its session start lists the thread' : 'the thread holds it';
 	if (!host) return none(`no session host with Agents, such as booster or Casterm, on this machine; ${kept}`);
 	const live = host.sessions();
-	const own = nudge.sessions.map((ref) => liveSession(live, host, ref, env)).find((session) => session && takesPrompts(session, env));
+	const own = nudge.sessions.map((ref) => liveSession(live, host, ref, env)).find((session) => session && takesPrompts(session, env) && !isWorkOver(session, host, env, nudge.thread));
 	if (own) {
 		host.prompt(own.id, text);
 		return { agent: name, side, how: 'session', id: own.id };
@@ -230,6 +236,7 @@ function leaveEnd(thread: Thread, side: NudgeSide, actor: SessionRef | undefined
 	const [asked, agent] = side === 'asker' ? [thread.from.session, thread.from.agent] : [thread.taker, thread.to];
 	// Asked and ended outside the session host: whoever ends it there knows it.
 	if (!asked && !actor) return undefined;
+	if (sameSession(asked, actor)) return undefined;
 	if (asked && isElsewhere(asked, env)) return `the thread tells ${sessionWords(asked)} that it ended; nothing is sent there from this machine`;
 	const receiver = receiverOf(asked, agent, host, env);
 	const { session } = receiver;
@@ -257,10 +264,11 @@ export function leaveEnds(thread: Thread, actor: SessionRef | undefined, deps: D
 }
 
 /**
- * Closes the request sessions kalfa started for a thread that ended (done or
- * dropped), each once its turn has ended, so the session that ends the thread
- * may be one of them. One on another machine stays open. A session the host lists with another role is never
- * closed: the asking session and the main session go on.
+ * Tells the host that the work of the request sessions kalfa started for a thread
+ * that ended (done or dropped) is over. None ends before its turn has, so the
+ * session that ends the thread may be one of them. The host here is not told of
+ * one on another machine, nor of a session it lists with another role: the asking
+ * session and the main session go on.
  */
 export function closeSessions(thread: Thread, host: AgentHost | undefined, env: NodeJS.ProcessEnv): string[] {
 	const refs = [thread.sessions?.asker, thread.sessions?.receiver].filter((ref): ref is SessionRef => ref?.host === host?.name && !isElsewhere(ref, env));
@@ -269,8 +277,8 @@ export function closeSessions(thread: Thread, host: AgentHost | undefined, env: 
 		const live = host.sessions();
 		const ids = [...new Set(refs.map((ref) => ref.id))].filter((id) => live.some((s) => s.id === id && s.role === 'request'));
 		return ids.map((id) => {
-			host.closeWhenIdle(id);
-			return `request session ${id} closes once its turn has ended`;
+			endSession(host, id, { request: thread.id });
+			return `request session ${id} ends by itself, at the latest once the user has seen how the request ended`;
 		});
 	} catch (error) {
 		return [`the request sessions of '${thread.id}' stay open: ${(error as Error).message}`];

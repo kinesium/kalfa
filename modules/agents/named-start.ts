@@ -22,6 +22,7 @@ import { readRecord } from '../../src/core/task-store.ts';
 import { gitRun } from '../../src/core/worktree.ts';
 import { goOnHere, heldTask, taskHeldBy } from './elsewhere.ts';
 import { liveOf, reportingCheckout, requireWork, setStarter, type StartDeps, type Started, type Work, type WorkSource, type WorkWords, wordsOf } from './start.ts';
+import { isFinished } from './work-over.ts';
 
 /** The work given to a session under a name. */
 export interface NamedOrder extends Work {
@@ -74,7 +75,7 @@ function earlierTask(main: string, task: string, { role, source, command }: Name
 function refuseRunning(main: string, task: string, role: TaskRole, { host, env }: StartDeps): void {
 	const running = host.sessions().find((s) => {
 		const line = s.role === role ? readLine(env, sessionHere(host.name, s.id, env)) : undefined;
-		return line?.task === task && samePath(mainCheckout(line.repo), main);
+		return line?.task === task && samePath(mainCheckout(line.repo), main) && !isFinished(s, host, env);
 	});
 	if (running) throw new Refusal('name-taken', `${role} session ${running.id} already works on Task ${task}; give another --name for other work`);
 }

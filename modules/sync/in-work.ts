@@ -15,7 +15,7 @@ import { repoRootOf } from '../../src/core/project.ts';
 import { listShares } from '../../src/core/sync-list.ts';
 import { taskIdOf } from '../../src/core/task-record.ts';
 import { readRecord } from '../../src/core/task-store.ts';
-import { isLive, isOn, scanThreads, type Thread } from '../agents/api.ts';
+import { isLive, isOn, isWorkedBy, scanThreads, type Thread } from '../agents/api.ts';
 import type { SessionsDoing, WorkSession } from './machines.ts';
 
 /** The project of the repository around `dir`, when it is a Shared one. */
@@ -44,7 +44,8 @@ function workOf(env: NodeJS.ProcessEnv, homes: TwoHomes, host: HostSession['host
 		return task ? [{ role, host, id, ...task }] : [];
 	}
 	const on = role === 'request' ? threads.filter((thread) => isOn(thread, session)) : [];
-	const place = on.length ? sharedProject(homes, dir) : undefined;
+	// One whose own thread has ended still lives until the user has seen that, and can have asked in a live one.
+	const place = on.some((thread) => isWorkedBy(thread, session)) ? sharedProject(homes, dir) : undefined;
 	return place ? [{ role: 'request', host, id, project: place.project, threads: on.map((thread) => thread.id).sort() }] : [];
 }
 

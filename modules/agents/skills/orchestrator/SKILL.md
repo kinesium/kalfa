@@ -112,9 +112,10 @@ host's id of the session.
    started this one until the user's next prompt there brings it. That session
    checks the proof once at most and tells the user, so
    name there what it can check with read-only commands. Do the Cleanup in the
-   same turn, then end it: the session closes by itself, and the session host
-   tells the user the proof. When the Done
-   when line cannot hold, close with "not met", the reason and what is left; the
-   session then stays open for the user.
+   same turn, start no new work, then end it: the session ends by itself, at the
+   latest once the user has seen the result. When the Done when line cannot hold,
+   close with "not met", the reason and what is left, and say in your last text
+   what that is. The session ends in the same way then, and the user can still
+   talk to it until they have seen the result.
 
 An orchestrator starts no other orchestrator, and takes no work beside its Task.
