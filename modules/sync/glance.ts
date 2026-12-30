@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
+import { msLeft, needTime } from '../../src/core/git-limit.ts';
 import { stoppedIn } from '../../src/core/memory/home-conflict.ts';
 import { builtAt } from './apart.ts';
 import { NO_LFS } from './code-state.ts';
@@ -27,7 +28,11 @@ const run = promisify(execFile);
 const MAX_OUTPUT = 64 * 1024 * 1024;
 
 /** The output of git with each byte as one character, since a path can be no valid text. */
-const git = async (root: string, args: readonly string[]): Promise<string> => (await run('git', gitArgs(args), { cwd: root, env: gitEnv(NO_LFS), encoding: 'latin1', maxBuffer: MAX_OUTPUT })).stdout;
+async function git(root: string, args: readonly string[]): Promise<string> {
+	needTime(1, `git ${args[0]}`);
+	const timeout = msLeft();
+	return (await run('git', gitArgs(args), { cwd: root, env: gitEnv(NO_LFS), encoding: 'latin1', maxBuffer: MAX_OUTPUT, ...(Number.isFinite(timeout) && { timeout }) })).stdout;
+}
 
 /** The git folder of a checkout, without a git command: a worktree has a file that names it. */
 function gitDirAt(root: string): string {

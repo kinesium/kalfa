@@ -8,6 +8,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { KalfaError } from '../../src/core/errors.ts';
 import { currentBranch } from '../../src/core/git.ts';
+import { GitCutOff } from '../../src/core/git-limit.ts';
 import { projectKey } from '../../src/core/memory/home.ts';
 import { isShared } from '../../src/core/memory/homes.ts';
 import { oneLine } from '../../src/core/one-line.ts';
@@ -130,6 +131,7 @@ async function stateOf(dir: string, root: string, project: string, machine: Mach
 		if (isAsPicked(has, picked) && others.some(({ name }) => name === picked.machine)) return { ...known, code: 'picked', has };
 		return { ...known, code: 'bundle', has, files: result.files };
 	} catch (error) {
+		if (error instanceof GitCutOff) throw error;
 		// One checkout that kalfa cannot read is no reason to keep the others, or the mark of the machine, here. It has no mark, so the next send looks again.
 		return { ...at, code: 'stopped', why: error instanceof KalfaError ? error.message : `a fault of kalfa itself: ${(error as Error).message}` };
 	}
@@ -158,8 +160,9 @@ export const PUSH_MS = 1_000;
 
 /**
  * Looks at one checkout again, and in full only where the quick look says that
- * there is something to see. Without the time for it, it counts as the last look
- * found it, if there was one, and the mark of its turn stays for the next send.
+ * there is something to see. Without the time for it, or when the time ends
+ * during it, it counts as the last look found it, if there was one, and the mark
+ * of its turn stays for the next send.
  */
 async function look(checkout: StoredCheckout, project: string, machine: Machine, until: Deadline): Promise<CheckoutState | undefined> {
 	const { dir, path, hasTurn, state: before } = checkout;
@@ -167,15 +170,21 @@ async function look(checkout: StoredCheckout, project: string, machine: Machine,
 	if (isLate()) return before;
 	// Before the look, so a turn that ends during it leaves a new mark.
 	takeTurn(dir);
-	const glance = await glanceAt(path);
-	if (glance && isAsLeft(checkout, project, glance, machine)) return before;
-	if (!glance?.isFinished && isLate()) {
+	const leave = () => {
 		if (hasTurn) noteTurn(machine.home, path);
 		return before;
+	};
+	const glance = await glanceAt(path);
+	if (glance && isAsLeft(checkout, project, glance, machine)) return before;
+	if (!glance?.isFinished && isLate()) return leave();
+	try {
+		const state: CheckoutState = glance?.isFinished ? { path, project, branch: glance.branch!, mark: glance.mark, code: 'done' } : await stateOf(dir, path, project, machine, glance?.mark);
+		noteCheckout(dir, state);
+		return state;
+	} catch (error) {
+		if (error instanceof GitCutOff) return leave();
+		throw error;
 	}
-	const state: CheckoutState = glance?.isFinished ? { path, project, branch: glance.branch!, mark: glance.mark, code: 'done' } : await stateOf(dir, path, project, machine, glance?.mark);
-	noteCheckout(dir, state);
-	return state;
 }
 
 function sentOf({ id, dir }: StoredCheckout, { project, branch, task, code, has, told, files }: CheckoutState): SentCheckout[] {

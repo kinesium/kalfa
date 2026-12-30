@@ -2,10 +2,10 @@
 // work and kalfa's own identity, whatever started kalfa and whatever the
 // user's settings say. It writes to a checkout only where a command is
 // meant to.
-import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { closeSync, lstatSync, openSync, readSync, type Stats } from 'node:fs';
 import { KalfaError } from '../../src/core/errors.ts';
+import { gitSync } from '../../src/core/git-limit.ts';
 
 /** More output than the caller takes; it is cut off and not read. */
 export class TooMuchOutput extends KalfaError {
@@ -28,6 +28,8 @@ export interface Git {
 	paths(args: readonly string[], options?: GitOptions): string[];
 	/** The same as bytes, for the content of files. */
 	bytes(args: readonly string[], options?: GitOptions): Buffer;
+	/** The command's output as text; none when it fails, for a question whose answer can be that there is nothing. */
+	maybe(args: readonly string[]): string | undefined;
 	/** Whether the command succeeds. */
 	ok(args: readonly string[]): boolean;
 	/** Whether it succeeds, with git's own words when it does not: for a command whose failure can be an answer. */
@@ -96,7 +98,7 @@ const MAX_OUTPUT = 256 * 1024 * 1024;
 /** git in the folder `cwd`, with `env` over its environment. */
 export function gitIn(cwd: string, env: Record<string, string> = {}): Git {
 	const spawn = (args: readonly string[], encoding: 'utf8' | 'latin1', { input, max = MAX_OUTPUT }: GitOptions = {}) => {
-		const out = spawnSync('git', gitArgs(args), { cwd, env: gitEnv(env), encoding, maxBuffer: max, input: input === undefined ? undefined : Buffer.from(input, encoding) });
+		const out = gitSync(args, { cwd, env: gitEnv(env), encoding, maxBuffer: max, input: input === undefined ? undefined : Buffer.from(input, encoding) }, OPTIONS);
 		if ((out.error as NodeJS.ErrnoException | undefined)?.code === 'ENOBUFS') throw new TooMuchOutput(`git ${args[0]} in ${cwd} gives more than ${max} bytes`);
 		return out;
 	};
@@ -109,6 +111,10 @@ export function gitIn(cwd: string, env: Record<string, string> = {}): Git {
 		run: (args, options) => text(args, 'utf8', options),
 		paths: (args, options) => text(args, 'latin1', options).split('\0').filter(Boolean),
 		bytes: (args, options) => Buffer.from(text(args, 'latin1', options), 'latin1'),
+		maybe: (args) => {
+			const { status, stdout } = spawn(args, 'utf8');
+			return status === 0 ? stdout : undefined;
+		},
 		ok: (args) => spawn(args, 'utf8').status === 0,
 		attempt: (args) => {
 			const { status, stderr } = spawn(args, 'utf8');

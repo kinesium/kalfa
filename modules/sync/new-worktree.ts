@@ -22,9 +22,12 @@ function isBeingMade(admin: string): boolean {
 	return existsSync(lock) && readFileSync(lock, 'utf8').trim() === 'initializing';
 }
 
-/** git's folders for the worktree at `path` that it has not finished. */
-function unfinishedOf(main: string, path: string): string[] {
-	const dir = join(gitIn(main).run(['rev-parse', '--path-format=absolute', '--git-common-dir']).trim(), 'worktrees');
+/** The folder of a worktree can be gone while git still has its own for it. */
+const isPlace = (a: string, b: string): boolean => basename(a) === basename(b) && samePath(dirname(a), dirname(b));
+
+/** The folders that git has in `gitDir` for the worktree at `path` and has not finished. */
+export function unfinishedIn(gitDir: string, path: string): string[] {
+	const dir = join(gitDir, 'worktrees');
 	if (!existsSync(dir)) return [];
 	return readdirSync(dir)
 		.map((name) => join(dir, name))
@@ -32,7 +35,7 @@ function unfinishedOf(main: string, path: string): string[] {
 			if (!isBeingMade(admin)) return false;
 			const link = join(admin, 'gitdir');
 			// The file that names the worktree comes after the lock.
-			return existsSync(link) ? samePath(dirname(readFileSync(link, 'utf8').trim()), path) : basename(admin).startsWith(basename(path));
+			return existsSync(link) ? isPlace(dirname(readFileSync(link, 'utf8').trim()), path) : basename(admin).startsWith(basename(path));
 		});
 }
 
@@ -40,7 +43,7 @@ function unfinishedOf(main: string, path: string): string[] {
 export function clearUnfinished(home: string): void {
 	const making = readJson(makingPath(home), makingSchema);
 	if (!making) return;
-	const unfinished = existsSync(making.main) ? unfinishedOf(making.main, making.path) : [];
+	const unfinished = existsSync(making.main) ? unfinishedIn(gitIn(making.main).run(['rev-parse', '--path-format=absolute', '--git-common-dir']).trim(), making.path) : [];
 	if (unfinished.length) for (const dir of [making.path, ...unfinished]) rmSync(dir, { recursive: true, force: true });
 	rmSync(makingPath(home), { force: true });
 }

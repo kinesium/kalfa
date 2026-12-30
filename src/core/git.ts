@@ -1,12 +1,12 @@
-import { spawnSync } from 'node:child_process';
+import { gitSync } from './git-limit.ts';
 
 /** The checked-out branch at `root`; `undefined` on a detached HEAD or outside git. */
 export function currentBranch(root: string): string | undefined {
-	const out = spawnSync('git', ['symbolic-ref', '--quiet', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' });
+	const out = gitSync(['symbolic-ref', '--quiet', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' });
 	return out.status === 0 ? out.stdout.trim() : undefined;
 }
 
-const git = (root: string, args: string[]) => spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+const git = (root: string, args: string[]) => gitSync(args, { cwd: root, encoding: 'utf8' });
 
 /**
  * The default branch at `root`: the one origin's HEAD names, else `main` or

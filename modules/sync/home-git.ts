@@ -2,6 +2,8 @@
 // user's or the system's settings, so a merge comes out alike on every
 // machine, and what the sync asks of it: what differs between two commits, and
 // the files behind that.
+import { needTime, withoutLimit } from '../../src/core/git-limit.ts';
+import { freeLocks } from '../../src/core/memory/git-locks.ts';
 import { changeWithin } from '../../src/core/memory/home-lock.ts';
 import { commitHandEdits, replaceFile } from '../../src/core/memory/home.ts';
 import { chmodSync, existsSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -29,10 +31,7 @@ export const ALONE: Record<string, string> = {
 export const homeGit = (dir: string): Git => gitIn(dir, ALONE);
 
 /** The commit that `name` stands for; none when there is none. */
-export function commitOf(git: Git, name: string): string | undefined {
-	if (!git.ok(['rev-parse', '--verify', '--quiet', `${name}^{commit}`])) return undefined;
-	return git.run(['rev-parse', '--verify', `${name}^{commit}`]).trim();
-}
+export const commitOf = (git: Git, name: string): string | undefined => git.maybe(['rev-parse', '--verify', '--quiet', `${name}^{commit}`])?.trim();
 
 /** Whether all that led to `commit` is in `tip` too. */
 export const contains = (git: Git, tip: string, commit: string): boolean => git.ok(['merge-base', '--is-ancestor', commit, tip]);
@@ -78,6 +77,9 @@ export function readBlobs(git: Git, names: Iterable<string>): Map<string, Buffer
 	return content;
 }
 
+/** The least that has to be left of a sync before it moves the live files. */
+const MOVE_MS = 300;
+
 /**
  * Moves the live files of `home` from the commit `from` to `to`, which has all
  * that led to `from`. Under the home's lock, for at most `waitMs` of waiting for
@@ -86,8 +88,10 @@ export function readBlobs(git: Git, names: Iterable<string>): Map<string, Buffer
  * so each file is looked at once more right before it is replaced, and one that
  * is not what `from` has ends the move. Each file is replaced whole, as a write
  * does it, since a read beside this takes no lock; git would write them in place.
- * A move that ends half-way, also with a kill, leaves files that the next write
- * commits as they are, and that are the same on the other side.
+ * A move that ends half-way with a kill leaves files that the next write
+ * commits as they are, and that are the same on the other side. The limit of a
+ * sync ends none half-way: a move begins only with as much time left as the
+ * looks before it took, which run more gits than it does, and then has no limit.
  */
 export function moveLiveFiles(home: string, git: Git, from: string, to: string, waitMs: number): boolean {
 	const changes = changesBetween(git, from, to);
@@ -96,10 +100,7 @@ export function moveLiveFiles(home: string, git: Git, from: string, to: string, 
 		const live = liveText(join(home, path));
 		return was === undefined ? live === undefined : live !== undefined && live.equals(content.get(was)!);
 	};
-	return changeWithin(home, waitMs, () => {
-		commitHandEdits(home);
-		if (commitOf(git, 'HEAD') !== from) return false;
-		if (!changes.every(isAsBefore)) return false;
+	const move = (): boolean => {
 		// Removed files first: a folder can take the place of one.
 		for (const change of [...changes.filter(({ blob }) => !blob), ...changes.filter(({ blob }) => blob)]) {
 			const { path, mode, blob } = change;
@@ -113,8 +114,18 @@ export function moveLiveFiles(home: string, git: Git, from: string, to: string, 
 				chmodSync(whole, mode === '100755' ? 0o755 : 0o644);
 			});
 		}
+		// Another git can have come into the home since the look for one.
+		freeLocks(home);
 		git.run(['reset', '--quiet', '--mixed', to]);
 		return true;
+	};
+	return changeWithin(home, waitMs, () => {
+		const began = Date.now();
+		commitHandEdits(home);
+		if (commitOf(git, 'HEAD') !== from) return false;
+		if (!changes.every(isAsBefore)) return false;
+		needTime(Math.max(MOVE_MS, Date.now() - began), 'the move of the files that came in');
+		return withoutLimit(move);
 	});
 }
 

@@ -194,24 +194,32 @@ test('the lock file is beside the home and stays empty', () => {
 	assert.equal(readFileSync(homeLockPath(on.home), 'utf8'), '');
 });
 
-test("a write waits for another git in the home, removes the index lock a killed git left, and writes nothing when the index stays locked", () => {
+test('a write waits for another git in the home, and writes nothing while that one lives, however old its lock is; the locks of a dead one go', async () => {
 	const on = machine();
-	const index = join(on.home, '.git', 'index.lock');
+	const [index, open, go] = [join(on.home, '.git', 'index.lock'), join(on.folder, 'open'), join(on.folder, 'go')];
 	const commit = (name: string) => commitHome(on.home, { write: [{ path: on.file(name), text: name }] }, name);
 
-	writeFileSync(index, '');
-	assert.throws(() => commit('blocked.md'), /another git command works in it \(.*index\.lock\), so this change was not written/);
-	assert.equal(existsSync(on.file('blocked.md')), false);
+	writeFileSync(on.file('first.md'), 'by hand\n');
+	const editor = `: > '${open}'; while [ ! -e '${go}' ]; do sleep 0.02; done; echo 'by hand' >`;
+	const byHand = spawn('git', ['-c', 'user.name=t', '-c', 'user.email=t@localhost', 'commit', '-q', '-a'], { cwd: on.home, env: { ...process.env, GIT_EDITOR: editor }, stdio: 'ignore' });
+	const ended = once(byHand, 'close');
+	try {
+		while (!existsSync(open)) await new Promise((done) => setTimeout(done, 5));
+		const old = new Date(Date.now() - 5 * 60_000);
+		utimesSync(index, old, old);
+		assert.throws(() => commit('blocked.md'), /another git command works in it \(.*index\.lock\), so this change was not written/);
+		assert.deepEqual([existsSync(on.file('blocked.md')), existsSync(index)], [false, true]);
+		spawn(process.execPath, ['-e', `setTimeout(() => require('node:fs').writeFileSync(${JSON.stringify(go)}, ''), 300)`], { stdio: 'ignore' }).unref();
+		commit('waited.md');
+	} finally {
+		writeFileSync(go, '');
+	}
+	assert.equal((await ended)[0], 0);
 
-	const release = spawn(process.execPath, ['-e', `setTimeout(() => require('node:fs').rmSync(${JSON.stringify(index)}), 300)`], { stdio: 'ignore' });
-	commit('waited.md');
-	release.unref();
-
-	writeFileSync(index, '');
-	const old = new Date(Date.now() - 5 * 60_000);
-	utimesSync(index, old, old);
+	const branch = git(on.home, 'symbolic-ref', 'HEAD');
+	for (const lock of ['index', 'HEAD', branch]) writeFileSync(join(on.home, '.git', `${lock}.lock`), '');
 	commit('after-a-killed-git.md');
-	assert.deepEqual(subjects(on.home), ['after-a-killed-git.md', 'waited.md', 'first']);
+	assert.deepEqual(subjects(on.home), ['after-a-killed-git.md', 'waited.md', 'by hand', 'first']);
 	assertClean(on.home);
 });
 

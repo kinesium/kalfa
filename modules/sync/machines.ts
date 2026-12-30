@@ -20,6 +20,7 @@ import { stringify } from 'yaml';
 import { z } from 'zod';
 import type { Doing } from '../../src/core/agent-host.ts';
 import { KalfaError } from '../../src/core/errors.ts';
+import { GitCutOff } from '../../src/core/git-limit.ts';
 import { hostSessionSchema } from '../../src/core/host-session.ts';
 import { machineName, thisMachine } from '../../src/core/machine-name.ts';
 import { isProjectKey } from '../../src/core/memory/home.ts';
@@ -191,7 +192,8 @@ function orProblem<T extends object>(read: () => T): T | { problem: string } {
 	try {
 		return read();
 	} catch (error) {
-		if (!(error instanceof KalfaError)) throw error;
+		// A git that was cut off says nothing of the machine.
+		if (!(error instanceof KalfaError) || error instanceof GitCutOff) throw error;
 		return { problem: oneLine(error.message, PROBLEM_MAX) };
 	}
 }

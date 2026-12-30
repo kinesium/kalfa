@@ -64,7 +64,7 @@ export interface SyncStateJson {
 	synced?: string;
 	tried?: string;
 	taken?: string;
-	/** The commits that the remote has not yet. */
+	/** The commits that the remote has not yet; as the last document had it when the time of a run was over. */
 	waiting?: number;
 	/**
 	 * The checkouts here whose unfinished code does not go to the other machines,
@@ -73,7 +73,7 @@ export interface SyncStateJson {
 	 * every checkout.
 	 */
 	'code-held'?: CodeHeldJson[];
-	/** The names of the other machines whose kalfa is too old for this Shared home. */
+	/** The names of the other machines whose kalfa is too old for this Shared home; as `waiting` when the time was over. */
 	'old-kalfa-on'?: string[];
 	/** Only after `run`: the paths in the Shared home that it changed, and the commits it sent. */
 	changed?: string[];

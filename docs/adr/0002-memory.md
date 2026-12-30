@@ -247,8 +247,20 @@ machine. With the line it waits for about six.
 10 s of a hook; with 80 writers at the same moment the last one waited 3 s. Then
 it stops with the reason before it has written anything, and the command can run
 again. A git command run by hand in the home is waited for in the same way, for
-2 s. An index lock older than a minute was left by a git that was killed, and
-the next write removes it.
+2 s.
+
+**The lock file of a dead git goes, and the one of a living git stays (amendment
+2026-12-30).** A git that is killed leaves its lock files (`index.lock`,
+`HEAD.lock`, that of the branch), and each one stops every later write. At first
+an index lock older than a minute counted as dead. Age proves nothing, though: git
+holds that lock for as long as the editor of a commit is open. The next write now
+looks at the processes of the machine, and removes the files only when no living
+git is in the home, in the folder of the sync beside it, or was sent there by its
+command line (`src/core/memory/git-locks.ts`). A git whose folder cannot be seen
+counts as at work there. A git that lives keeps its locks, and the write fails with
+the reason. A git that only its environment (`GIT_DIR`) sends to the home from
+another folder is not seen, unless it changes files, since it goes to the home for
+that.
 
 ## Amendment 2026-12-13: parts of the context give way at the cap
 

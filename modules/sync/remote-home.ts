@@ -8,7 +8,8 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { Git } from './git-run.ts';
 import { ALONE, homeGit } from './home-git.ts';
-import { type Deadline, gitUntil, type RemoteRun } from './limited-git.ts';
+import { GitCutOff } from '../../src/core/git-limit.ts';
+import { type Deadline, gitUntil, hasTimeFor, type RemoteRun } from './limited-git.ts';
 import { remoteFault, sshCommand } from './remote.ts';
 import { CODE, KNOWN_MACHINES, MACHINES } from './machines.ts';
 import type { SyncTarget } from './settings.ts';
@@ -60,6 +61,7 @@ export class RemoteHome {
 	/** git at the remote, with the key of the settings alone. */
 	private async run(args: readonly string[]): Promise<RemoteRun> {
 		const { key } = this.target;
+		if (!hasTimeFor(this.deadline)) throw new GitCutOff(`the remote was not asked (git ${args[0]}), since the time that this run had was over: this machine is slow now`);
 		mkdirSync(dirname(this.knownHosts), { recursive: true });
 		const env = { ...ALONE, ...(key && { GIT_SSH_COMMAND: sshCommand(key, this.knownHosts), GIT_SSH_VARIANT: 'ssh' }) };
 		const run = await gitUntil(this.dir, args, env, this.deadline);
