@@ -16,7 +16,7 @@
 import type { Adapter } from '../../src/adapters/adapter.ts';
 import { type Agent, agentNamed, aRole, readRegistries, type Role, type TaskRole } from '../../src/core/agents.ts';
 import { type AgentHost, agentHostOf, type HostOf } from '../../src/core/agent-host.ts';
-import { isOperatorSession } from '../../src/core/delegation.ts';
+import { isFirstInterface, isOperatorSession } from '../../src/core/delegation.ts';
 import { KalfaError } from '../../src/core/errors.ts';
 import type { HomeSyncOf } from '../../src/core/home-sync.ts';
 import { hostSessionOf } from '../../src/core/host-session.ts';
@@ -64,8 +64,9 @@ interface Context {
 	/** The session's role, as its session host named it. */
 	role?: Role;
 	session?: SessionRef;
-	/** The user talks to this session, so no nudge is typed into it, only the result of what it started, once it is free. */
+	/** The user talks to this session, so nothing is typed into it: the result of what it started waits for their next prompt. */
 	withOperator: () => boolean;
+	isFirstInterface: () => boolean;
 	host: () => AgentHost | undefined;
 	/** What a nudge, or the end of a thread, needs to reach the other sessions. */
 	delivery: () => DeliveryDeps;
@@ -89,6 +90,7 @@ function contextOf(io: Io, hostOf: HostOf): Context {
 		role: agent?.role,
 		session: hostSessionOf(io.env),
 		withOperator: () => isOperatorSession({ project, env: io.env }, theHost),
+		isFirstInterface: () => isFirstInterface({ project, env: io.env }, theHost),
 		host: theHost,
 		delivery: () => ({ host: theHost(), agents, env: io.env }),
 	};
@@ -170,8 +172,8 @@ async function create(args: string[], io: Io, hostOf: HostOf): Promise<number> {
 	}
 	const deliveries = deliverAll(nudgesOf(thread, 'request', 'asker'), ctx.delivery());
 	for (const line of recordDeliveries(thread, deliveries, true, now()).lines) say(io, line);
-	if (ctx.isConversation) say(io, 'Do not wait in this turn: each question, and the answer, comes here as a later prompt; this conversation replies, checks the answer and says done.');
-	else say(io, ctx.withOperator() ? `Do not wait in this turn: a request session of Agent ${ctx.agent} answers its questions and checks the answer, and the end of the thread comes here as a later prompt.` : 'Do not wait in this turn: the answer comes as a later prompt.');
+	if (ctx.isConversation) say(io, "Do not wait in this turn: each question, and the answer, waits here until the user's next prompt brings it; this conversation replies, checks the answer and says done.");
+	else say(io, ctx.withOperator() ? `Do not wait in this turn: a request session of Agent ${ctx.agent} answers its questions and checks the answer, and the end of the thread waits here until the user's next prompt brings it.` : 'Do not wait in this turn: the answer comes as a later prompt.');
 	return 0;
 }
 
@@ -322,6 +324,8 @@ async function threadWorker(id: string, { values, words }: WorkerArgs, io: Io, m
 	return 0;
 }
 
+const RESULT_WAITS = "Its result waits here until the user's next prompt brings it";
+
 /** Gives work the user asked of this session to a worker session, with no request thread. */
 async function ownWorker({ values, words }: WorkerArgs, io: Io, machine: Machine): Promise<number> {
 	const { note } = values;
@@ -344,7 +348,7 @@ async function ownWorker({ values, words }: WorkerArgs, io: Io, machine: Machine
 	const started = startWorker({ starter: ctx.session }, agent, order, deps);
 	const ended = endEarlierSession(work, started, deps);
 	if (ended) started.notes.push(ended);
-	printStart(io, agent, started, '', 'Its Task close tells this session the result, as a later prompt');
+	printStart(io, agent, started, '', ctx.withOperator() ? RESULT_WAITS : 'Its Task close tells this session the result, as a later prompt');
 	if (own) io.out(listPart(own, taskPart(own, started.task, mainCheckout(started.dir)), io.env));
 	return 0;
 }
@@ -378,7 +382,7 @@ async function orchestrate(args: string[], io: Io, { hostOf, homeSyncOf }: Omit<
 	if (!ctx.agent) throw new KalfaError(noStarter(ctx));
 	if (ctx.role && ctx.role !== 'main') throw new KalfaError(`${FOR_THE_OPERATOR}; the role of this one is ${ctx.role}`);
 	const deps = { ...startDeps(ctx, io, 'orchestrator'), here: values.here };
-	if (!ctx.session || !ctx.withOperator()) throw new KalfaError(`${FOR_THE_OPERATOR}, that ${deps.host.name} runs`);
+	if (!ctx.session || !ctx.isFirstInterface()) throw new KalfaError(`${FOR_THE_OPERATOR}, that ${deps.host.name} runs`);
 	const agent = agentNamed(ctx.agents, ctx.agent, ctx.agentHome)!;
 	const work = given ?? workOfNote(note!, { agent, env: io.env, place: ctx.place, main: reportingCheckout(agent, 'orchestrator', deps), git: deps.git, task: taskIdOf(values.name), onBranch: false });
 	const order = { name: values.name, ...work, plan: values.plan };
@@ -389,7 +393,7 @@ async function orchestrate(args: string[], io: Io, { hostOf, homeSyncOf }: Omit<
 	for (const note of started.notes) say(io, note);
 	say(io, `Started orchestrator session ${started.session} of Agent ${agent.name} in ${started.dir} on Task ${started.task}.`);
 	say(io, shortIdOfStart(started, io.env));
-	say(io, `${work.mode ? 'It is autonomous, so it asks the user nothing.' : 'It asks the user in its own session.'} Its Task close tells this session the result, as a later prompt: do not wait in this turn.`);
+	say(io, `${work.mode ? 'It is autonomous, so it asks the user nothing.' : 'It asks the user in its own session.'} ${RESULT_WAITS}: do not wait in this turn.`);
 	return 0;
 }
 
@@ -546,7 +550,7 @@ export function workerCommand(adapters: ReadonlyMap<string, Adapter>, hostOf: Ho
 			'--for <request> …',
 			'--branch <name> | --name <name> --here',
 		],
-		about: "The worker runs in this Agent's repository. Its result comes to this session as a prompt of its own, and a worker whose Done when holds closes its session.",
+		about: "The worker runs in this Agent's repository. Its result waits in this session until the user's next prompt brings it (an orchestrator gets it as a prompt), and a worker whose Done when holds closes its session.",
 		options: [
 			['--branch', "a worktree of its own on that branch, from origin's default branch or --base"],
 			['--name', 'work with no file of the repository as its result, such as research, a diagnosis or an install: no branch and no worktree; the session runs in the main checkout, changes no file there, and its result is the answer in the Task Record'],
@@ -571,7 +575,7 @@ export function orchestratorCommand(hostOf: HostOf = agentHostOf, homeSyncOf?: H
 			'--note <id> --name <name> [--plan <path>]',
 			'--name <name> --here',
 		],
-		about: 'For a session the user talks to. The parts are workers and requests, and the result comes to this session as a prompt of its own. After a start that the host refused, the same command runs again with the same Task.',
+		about: "For a session the user talks to. The parts are workers and requests, and the result waits in this session until the user's next prompt brings it. After a start that the host refused, the same command runs again with the same Task.",
 		options: [kindHelp, noteHelp, ['--here', "after the user's yes: go on here with the open Task of an orchestrator on another machine"]],
 		old: [{ name: 'orchestrator' }],
 		run: (args, io) => orchestrate(args, io, { hostOf, homeSyncOf }),

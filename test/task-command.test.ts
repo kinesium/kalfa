@@ -16,7 +16,6 @@ import { taskShortId } from '../src/core/short-id.ts';
 import { COMPACT_FOCUS_MAX, compactFocus } from '../src/core/task-record.ts';
 import { taskStore } from '../src/core/task-store.ts';
 import { wakePath } from '../src/core/wake.ts';
-import { promptOfResult } from '../src/core/waiting-results.ts';
 import { coreModule } from '../src/modules/core.ts';
 import { fakeAdapter, machineWith, ownModule, raise, registry, sessionStart } from './fakes.ts';
 import { captureIo, gitRepo, tempDir } from './helpers.ts';
@@ -272,7 +271,7 @@ test('the first prompt after /clear: any other prompt is a new task and uses up 
 test("a worker's result that comes first after /clear leaves the wake for the user's continue word", async () => {
 	const { start, prompt } = await clearedTask();
 	await start('s1');
-	const result = promptOfResult('worker', '1a2b3c4d', 'Task feat-other closed, Done when holds: x.');
+	const result = 'kalfa worker result 1a2b3c4d: Task feat-other closed, Done when holds: x.';
 	for (const _ of ['it comes', 'a second one']) assert.deepEqual((await prompt(result)).context, []);
 	assert.match((await prompt('continue')).context.join('\n'), /^The user continues Task feat-monitoring/);
 	assert.deepEqual((await prompt('continue')).context, [], 'once');

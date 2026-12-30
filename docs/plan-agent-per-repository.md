@@ -1,6 +1,6 @@
 ---
 title: "An Agent per repository: the main session as the way in, and an orchestrator for work with several parts"
-description: "The amendments of 2026-12-12 to ADR 0005 in steps: booster starts a main session when its Agent is opened, each result of work it started comes to a free main session as a prompt, the app practices move to the Personal layer, the registry gets one Agent per repository, and an orchestrator session holds one change in kalfa and booster together."
+description: "The amendments of 2026-12-12 to ADR 0005 in steps: booster starts a main session when its Agent is opened, the result of work it started waits for the Operator's next prompt, the app practices move to the Personal layer, the registry gets one Agent per repository, and an orchestrator session holds one change in kalfa and booster together."
 type: plan
 status: active
 topics: [agents, tooling]
@@ -11,9 +11,9 @@ with the three Agents of the [Plan for Agents](plan-agents.md). This Plan builds
 the amendments in kalfa, booster and the Agent registry.
 
 **Done when:** each repository in booster's Project list has an Agent of its own
-and no Agent has two, the Work Agent is gone and its store archived; another
-session types into a main session only the result of work it started, and only
-when that session is free; one real change in kalfa and booster together has
+and no Agent has two, the Work Agent is gone and its store archived; no other
+session types into a main session, and the result of work it started comes with
+the Operator's next prompt; one real change in kalfa and booster together has
 gone from one prompt of the Operator through an orchestrator to merged commits
 in both repositories, while the main session stayed free; and kalfa no longer
 holds code for an Agent with several repositories. Work found on the way that
@@ -35,9 +35,8 @@ hold it together but this one.
 Agent per repository needs no new mechanism, only another registry. What the
 common owner of the apps was for, the practices they share, goes to the Personal
 layer, which every session loads. A main session is free whatever the work does,
-because no work runs in it: a result only starts a short turn there once the
-session is free (since 2026-12-13, part 2), and one that no session took waits
-for the Operator's next prompt, with a desktop notice before that. The work that
+because no work runs in it and no result starts a turn there: each waits for the
+Operator's next prompt, with a desktop notice before that (part 2). The work that
 needs someone to act on each result gets a session of its own, the orchestrator,
 and only that work, since one worker in one repository needs none. The
 orchestrator is built last because it needs the rest: a change in kalfa and
@@ -80,6 +79,11 @@ turn there. The rest stands: no question, no answer and no other nudge is typed.
 The file of the result stays the one record of it, and it still comes once, also
 when the Operator writes before the queued prompt. The steps below say what was
 built first. [ADR 0005](adr/0005-agents.md) has the reasons and the price.
+
+Changed back on 2026-12-30, at the Operator's choice: a result starts no turn in a
+session they talk to, and the Done when above holds again as it stands. The
+[amendment of that day](adr/0005-agents.md#amendment-2026-12-30-a-report-starts-no-turn)
+says why.
 
 - [x] **kalfa: a waiting result has a place and a key.** It is kept by the host's session id, as the line of work is (`src/core/line-of-work.ts`), or by the Agent when that session has ended, and the shim runs the prompt hook when one waits for its session. The handler gives the result as background with the prompt, or at the session start when that comes first, and then takes it away. The text says to answer the prompt first, and then to check the proof with read-only commands and tell the Operator. Built as one file per result (`src/core/waiting-results.ts`, `modules/requests/results.ts`). Only a prompt brings it: a session start before a second `/clear` would lose it, so the start only tells the Operator that results wait.
 - [x] **kalfa: a worker's close leaves its result there.** `reportResult` (`modules/requests/worker.ts`) types nothing into a main session or one with no role. When the session that started the worker has ended, the result waits for the Agent's main session, or for the next one that starts. A result that waits counts as reported, so the worker still closes its own session. Whether the session has ended is decided when a prompt comes, so one that ends after the close loses no result.
