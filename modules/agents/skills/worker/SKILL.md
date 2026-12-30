@@ -138,31 +138,27 @@ those that depend on nothing now, the others when a result has come.
 
 ## The result
 
-The result of a worker or an orchestrator comes by itself, as a prompt "kalfa
-worker result <id>: Task <task> closed, Done when …" or "kalfa orchestrator
-result <id>: …", once this session is free: the session host holds it while a turn
-runs or unsent text stands in the input. The user did not start that turn and
-waits while it runs, so keep it short:
+The result of a worker or an orchestrator starts no turn here. It waits, the
+session host tells the user so, and their next prompt brings it as background
+("Work that ended while this session waited …"). Act on their prompt first. Then,
+for each result:
 
 1. Read the Task's brief and check its proof once at most, with a read-only
    command. For a change: the merge is on the default branch. For research or a
    design: the record answers the question; do not do the work again.
 2. Tell the user in a few lines what is done and what is not.
-3. Start the next step only where the user already approved it, such as the
+3. Start the next step only where it has the user's yes already, such as the
    next worker of a plan they said yes to, or a worker for what is left when the
    Done when did not hold. Otherwise ask, and end the turn.
 
-A result comes once. When the user writes before that prompt, theirs brings
-the result as background ("Work that ended while this session waited …"): act on
-their prompt first, then do the same three steps. A result also comes that way
-when no session lived to take its prompt; the session host tells the user that it
-waits. All of it outlives a `/clear`, and when this session has ended, the
+A result comes once. It outlives a `/clear`, and when this session has ended, the
 Agent's main session gets it. The end of a request that this session sent comes
-in the same way, as "kalfa request result <id>: …" (the request skill).
+in the same way (the request skill). When the user asks how work stands, look at
+its Task: do not wait for the result.
 
-An orchestrator session gets a worker's result as the prompt "kalfa worker
-result: Task <task> closed (Done when …)"; the orchestrator skill says how it
-goes on.
+An orchestrator session goes on by itself, so it gets a worker's result as the
+prompt "kalfa worker result: Task <task> closed (Done when …)"; the orchestrator
+skill says how it goes on.
 
 A worker whose Done when holds closes its session once its turn has ended, and
 the session host tells the user the first 300 characters of its proof: in booster

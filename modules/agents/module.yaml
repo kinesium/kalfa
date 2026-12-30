@@ -5,7 +5,7 @@ about: >
   Each repository in use has an Agent, whose main session is your way in and stays free for you.
   It gives the work to worker sessions, and work with several parts to an orchestrator session.
   An Agent asks another one for a change of a repository that it does not own, in a request thread that both sides read.
-  Each result comes back as a prompt to the session that started the work, once that session is free.
+  A result starts no turn in a session you talk to: it waits there, and your next prompt brings it. An orchestrator gets it as a prompt and goes on by itself.
 recommended: hosted
 why: It gives work to sessions of its own, which a session host such as Casterm or booster has to start.
 first: Casterm or booster
@@ -15,11 +15,12 @@ needs:
   - capability: context-injection
     without: no list of an Agent's threads at session start (kalfa agents request list still shows them), and no result that waits reaches a session; its Task Record or its thread holds it
   - capability: turn-stop
-    without: when the user writes before the prompt of a result, both bring it, so the late prompt starts a second turn
+    without: a prompt that an older kalfa queued for a result starts a second turn when the user writes before it
 events:
   session.start:
-  # A prompt that brings a result starts kalfa also when the result is gone, to be stopped then. Any other prompt
-  # does while a result waits for the session, which the shim sees by itself (src/core/waiting-results.ts).
+  # A prompt starts kalfa while a result waits for the session, which the shim sees by itself
+  # (src/core/waiting-results.ts). One that an older kalfa queued for a result does so also when the result is gone,
+  # to be stopped then.
   prompt.submit: { matches: '"kalfa [a-z]+ result ([0-9a-f]{8}): ' }
   task.close:
   command.before: { matches: 'request[[:space:]]+release', on-failure: block }

@@ -123,8 +123,8 @@ function linesContext(project: Project, env: NodeJS.ProcessEnv, delegates: boole
  * The first prompt of a session that asked for a wake (after /clear, or a host
  * session's start): a continue word loads the brief of the Task the wake
  * names, or the lines of work to choose from; any other prompt only uses up
- * the wake. A result that the host types first is not the user's prompt, so
- * the wake stays for theirs.
+ * the wake. A result that an older kalfa queued in the host is not the user's
+ * prompt, so the wake stays for theirs.
  */
 export function continueWord(event: EventOf<'prompt.submit'>, { project, machine, wake, env }: HandlerContext): HandlerResult | undefined {
 	if (event.subagent || !project || !wake) return undefined;

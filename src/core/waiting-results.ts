@@ -1,13 +1,13 @@
-// A result that waits (ADR 0005, amended 2026-12-12 and 2026-12-13): what ended
-// while the user did not look, kept for a session the user talks to
-// until a prompt there brings it (modules/agents/results.ts): the closed Task
-// of a worker or an orchestrator, or the end of a request thread. Each result is
-// a file of its own, so two that are left at the same moment both stay:
-// `<cache>/results/<agent>.<host session>.<time>-<id>.json`.
-// Where a session lives to take it, the session host types a prompt for the
-// result, which names it by its id. The file is what makes it come once: a
-// prompt that names a result with no file comes too late, since a prompt before
-// it brought that result.
+// A result that waits (ADR 0005, amended 2026-12-30): what ended while the user
+// did not look, kept for a session the user talks to until their next prompt
+// there brings it (modules/agents/results.ts): the closed Task of a worker or an
+// orchestrator, the end of a request thread, or what came back on a request of a
+// conversation. Each result is a file of its own, so two that are left at the
+// same moment both stay: `<cache>/results/<agent>.<host session>.<time>-<id>.json`.
+// Until 2026-12-30 the session host typed a prompt for each result, which named
+// it by its id, and such a prompt can still wait in the host's queue. The file is
+// what makes the result come once: a prompt that names a result with no file
+// comes too late, since a prompt before it brought that result.
 // The host's id of a session (host-session.ts) is the key, since the one who
 // leaves the result knows no other and /clear does not change it. The shim
 // reads only the file names: it starts Node for a prompt when a file names this
@@ -34,7 +34,7 @@ const NO_SESSION = 'none';
 const resultSchema = z.object({
 	/** The Agent of the session, or `conversation`; an Agent's main session gets the result when that session does not live. */
 	agent: z.string().regex(AGENT_NAME),
-	/** What a prompt names it by; none in one that an older kalfa left, which no prompt names. */
+	/** What a prompt that an older kalfa queued names it by. */
 	id: z.string().optional(),
 	/** The session it waits for; none when the work was started outside a session host, or for a request thread that is done. */
 	session: hostSessionSchema.optional(),
@@ -97,7 +97,7 @@ export function removeResults(results: readonly WaitingResult[]): void {
 	for (const { path } of results) rmSync(path, { force: true });
 }
 
-/** The start of a prompt that brings a result, after `kalfa `; a POSIX extended regex too, since the shim matches it. */
+/** The start of a prompt that an older kalfa queued for a result, after `kalfa `; a POSIX extended regex too, since the shim matches it. */
 export const NAMES_RESULT = '[a-z]+ result ([0-9a-f]{8}): ';
 
 /** What the raw hook payload of such a prompt holds (`ModuleDefinition.filters`): a JSON text that starts with it. */
@@ -105,10 +105,7 @@ export const RESULT_PROMPT_FILTER = `"kalfa ${NAMES_RESULT}`;
 
 const RESULT_PROMPT = new RegExp(`^kalfa ${NAMES_RESULT}([^,:]*)`);
 
-/** The prompt that brings the result `id` of the work of a `kind` (worker, orchestrator, request); `said` starts with what ended, up to the first comma or colon. */
-export const promptOfResult = (kind: string, id: string, said: string): string => `kalfa ${kind} result ${id}: ${said}`;
-
-/** The result a prompt brings, and what ended; none for any other prompt, also one of an older kalfa, which names no id. */
+/** The result that a queued prompt of an older kalfa brings, and what ended, up to the first comma or colon; none for any other prompt, also one that names no id. */
 export function resultOfPrompt(prompt: string): { id: string; what: string } | undefined {
 	const [, id, what] = RESULT_PROMPT.exec(prompt) ?? [];
 	return id === undefined || what === undefined ? undefined : { id, what };
