@@ -69,7 +69,7 @@ slice, so the ADR is written after it.
 
 **Done when:** a change that is merged into `develop` of kalfa or booster runs on both of the Operator's machines with no command typed; a machine that was off for days is up to date before its first sync; a build that is broken on purpose falls and the version before runs again, in kalfa and in booster; and the way back to the newest release keeps every record and every session.
 
-- [ ] **1. kalfa: a dev build with a way back.** One command builds a commit from a source copy of its own into the folder of versions, tries it, switches to it, or goes back. Seen in a throwaway home with a broken build that no session meets.
+- [x] **1. kalfa: a dev build with a way back.** One command builds a commit from a source copy of its own into the folder of versions, tries it, switches to it, or goes back. Seen in a throwaway home with a broken build that no session meets. Done: `kalfa setup update` ([ADR 0009](adr/0009-dev-builds.md)).
 - [ ] **2. kalfa: the guard of the shared data.** CI refuses a change that writes a form of the memory that the newest release cannot read. Seen with a raised format number that passes only after a release reads it.
 - [ ] **3. kalfa: the first machine follows `dev`.** One last install by hand, with the Operator's yes. The guard of the live checkout, the rules and the pages that name `main` for these machines change with it.
 - [ ] **4. booster: its own dev builds.** A machine on `dev` builds the newest `develop` whose CI is good and takes it over after a click or a quiet window. One command makes a try of a branch.

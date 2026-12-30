@@ -129,6 +129,49 @@ export interface RefusalJson {
 	task?: string;
 }
 
+/**
+ * `kalfa setup update --json`, and the same with `try`, `back`, `state` and
+ * `follow`: `{ schema, ...BuildsJson }` (docs/contract.md says what each value
+ * means). The exit code is 0 whenever the document is printed.
+ */
+export interface BuildsJson {
+	follows: 'dev' | 'release';
+	/** Absent on a machine that follows `release`. */
+	state?: 'newest' | 'held' | 'trying' | 'waiting' | 'offline' | 'blocked';
+	/** With `waiting` and `offline`. */
+	reason?: string;
+	/** With `blocked`; a kind that a reader does not know is `other`. */
+	block?: { kind: 'not-installed' | 'program' | 'settings' | 'other'; reason: string; 'way-out'?: string; since: string };
+	live?: LiveBuildJson;
+	before?: BuildJson;
+	/** The commit of develop at the last look, and when GitHub answered. */
+	newest?: string;
+	looked?: string;
+	/** The last commit that fell, or that a person took back (`back`); it stays until another build goes live. */
+	fell?: { commit: string; branch?: string; at: string; step: 'build' | 'empty-home' | 'memory' | 'install' | 'back'; reason: string };
+	/** Whether a build is being made or tried now, by any process. */
+	busy?: true;
+	/** Only of `try` and `back`: `follows-release`, `no-branch`, `in-develop`, `no-before`, `busy` or `other`. */
+	refused?: RefusalJson;
+}
+
+export interface BuildJson {
+	kind: 'dev' | 'try' | 'release';
+	/** The number of the release below it. */
+	version: string;
+	commit?: string;
+	branch?: string;
+	/** When it last went live. */
+	since: string;
+	/** The absolute path of its own kalfa. */
+	program: string;
+}
+
+export interface LiveBuildJson extends BuildJson {
+	/** What kalfa setup install changed in each harness when it went live. */
+	installed?: { name: string; changes: string[] }[];
+}
+
 /** `kalfa setup doctor --json`: `{ schema, version, harnesses: HarnessJson[], watch: string[] }`, where `watch` has the file and the folders whose change changes what the other documents say. The rest of the check is text only; the Modules are in `kalfa setup modules --json`. */
 export interface HarnessJson {
 	name: string;

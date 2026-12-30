@@ -30,6 +30,8 @@ const REFUSED = [
 	'cat tasks.json | kalfa setup import --json',
 	'kalfa memory move',
 	'kalfa memory  move github.com/old/app --leave',
+	'kalfa setup update follow dev',
+	'kalfa setup  update  follow release --json',
 ];
 const FREE = [
 	'kalfa agents list --json',
@@ -45,6 +47,9 @@ const FREE = [
 	'kalfa setup import --dry-run < tasks.json',
 	'kalfa memory move --dry-run',
 	'kalfa memory add --type fact --summary "The tide moves"',
+	'kalfa setup update --json',
+	'kalfa setup update try feat/follow',
+	'kalfa setup update back && kalfa setup update state',
 	'git remote add origin x',
 	'git worktree remove x',
 ];

@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, relative } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parse, stringify } from 'yaml';
+import { HOST_READS } from '../core/builds/host-reads.ts';
 import { KalfaError } from '../core/errors.ts';
 import { homeLinePath, homeLockPath } from '../core/memory/home-lock.ts';
 import { programsOnPath } from '../core/path-lookup.ts';
@@ -86,15 +87,7 @@ const REPO_FILES: Record<string, string> = {
 	[SETTINGS]: `${JSON.stringify(OPERATOR_SETTINGS)}\n`,
 };
 
-/** What booster reads of kalfa, each with the list its document has, and how long booster waits for one. */
-const HOST_READS: Record<string, string> = {
-	'task list': 'tasks',
-	'plan list --all': 'plans',
-	'defer list --layer project': 'items',
-	'defer list --layer personal': 'items',
-	'agent list': 'agents',
-	'request list --all': 'requests',
-};
+/** How long booster waits for one of its reads. */
 const HOST_WAIT_MS = 10_000;
 
 /** A program in booster's place, inside an app as on macOS, where it has to be started from: it writes down its arguments, knows the Projects of the file beside it, has no live session and starts each new one. */
