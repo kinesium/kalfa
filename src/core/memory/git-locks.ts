@@ -1,8 +1,9 @@
-// The lock files of the git in a Memory home. git makes one before it changes
-// the index or a ref and takes it away after; one that was killed leaves it, and
-// every later git there fails until it goes. A lock file does not say whose it
-// is, and its age proves nothing: git holds one for as long as an editor is
-// open. So one goes only when no living git is at work in the home.
+// The lock files of the git in a Memory home, and in the small repository that
+// the sync has beside it. git makes one before it changes the index or a ref and
+// takes it away after; one that was killed leaves it, and every later git there
+// fails until it goes. A lock file does not say whose it is, and its age proves
+// nothing: git holds one for as long as an editor is open. So one goes only when
+// no living git is at work in the home.
 import { spawnSync } from 'node:child_process';
 import { lstatSync, readdirSync, readlinkSync, rmSync } from 'node:fs';
 import { basename, join, resolve, sep } from 'node:path';
@@ -42,9 +43,8 @@ function lockAt(path: string): LockFile[] {
 	return file?.isFile() ? [{ path, mark: `${file.ino} ${file.mtimeMs} ${file.ctimeMs}`, at: file.mtimeMs }] : [];
 }
 
-/** The lock files that a commit in the home meets, or with `all` every one that a git of the sync can meet. No ref has a name that ends so. */
-function locksIn(home: string, all: boolean): LockFile[] {
-	const dir = join(home, '.git');
+/** The lock files in git's folder `dir` that a commit meets, or with `all` every one that a git of the sync can meet. No ref has a name that ends so. */
+function locksIn(dir: string, all: boolean): LockFile[] {
 	const refs = all ? 'refs' : join('refs', 'heads');
 	const names = [...(all ? namesIn(dir, false) : ['index.lock', 'HEAD.lock']), ...namesIn(join(dir, refs), true).map((name) => join(refs, name))];
 	return names.filter((name) => name.endsWith('.lock')).flatMap((name) => lockAt(join(dir, name)));
@@ -154,26 +154,29 @@ export interface Freeing {
 	/** Every lock that a git of the sync can meet, and not only those of a commit. */
 	all?: boolean;
 	waitMs?: number;
+	/** The folder of git's files, where it is not that of the home: a repository in the folder of the sync, whose gits the look at the processes sees too. */
+	gitDir?: string;
 }
 
 /**
  * Waits until no lock of git is in the home, and takes away those that a dead
- * git left. The caller holds the home's lock, so no two processes do this at
- * once and none takes away a lock that came after the other one's. Throws
- * HomeBusy when a living git keeps one.
+ * git left. The caller holds the home's lock, or the one that every writer of
+ * `gitDir` holds, so no two processes do this at once and none takes away a lock
+ * that came after the other one's. Throws HomeBusy when a living git keeps one.
  */
-export function freeLocks(home: string, { all = false, waitMs = WAIT_MS }: Freeing = {}): void {
-	const [first] = locksIn(home, all);
+export function freeLocks(home: string, { all = false, waitMs = WAIT_MS, gitDir = join(home, '.git') }: Freeing = {}): void {
+	const locks = () => locksIn(gitDir, all);
+	const [first] = locks();
 	if (!first) return;
 	const works = watchGits(home, first.path);
 	waitUntilFree(waitMs, first.path, () => {
 		// The files are read before the processes: whoever made one of them is seen then, or is dead.
-		const held = locksIn(home, all);
+		const held = locks();
 		if (held.some(({ at }) => Math.abs(Date.now() - at) < SETTLED_MS)) return false;
 		// The look takes seconds on a slow machine, and the other git can have ended meanwhile.
-		if (held.length && works()) return !locksIn(home, all).length;
+		if (held.length && works()) return !locks().length;
 		for (const { path, mark } of held) if (lockAt(path)[0]?.mark === mark) rmSync(path, { force: true });
-		return !locksIn(home, all).length;
+		return !locks().length;
 	});
 }
 

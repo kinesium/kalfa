@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { KalfaError } from '../../src/core/errors.ts';
 import { GitCutOff, needTime, withinLimit } from '../../src/core/git-limit.ts';
 import { machineName } from '../../src/core/machine-name.ts';
-import { freeLocks, metLock } from '../../src/core/memory/git-locks.ts';
+import { freeLocks } from '../../src/core/memory/git-locks.ts';
 import { commitHandEdits, type HomeProblem, problemsIn } from '../../src/core/memory/home.ts';
 import { changeWithin, LOCK_WAIT_MS, tryFileLock } from '../../src/core/memory/home-lock.ts';
 import { twoHomes } from '../../src/core/memory/homes.ts';
@@ -225,9 +225,6 @@ export async function dropRepair(env: NodeJS.ProcessEnv): Promise<boolean> {
 	});
 }
 
-/** A lock of git that a sync meets in the home is of one that lives, since those of the dead went at its start. */
-const troubleHere = (error: unknown): Trouble => (error instanceof KalfaError && metLock(error.message) ? { kind: 'moment' } : troubleOf(error));
-
 type Outcome = Pick<SyncResult, 'outcome' | 'reason' | 'wayOut' | 'trouble' | 'stop'>;
 
 /** What a problem of the home here is to a sync. */
@@ -308,7 +305,7 @@ class SyncRun {
 			const stop = error instanceof Halt ? error.stop : undefined;
 			const wayOut = error instanceof Halt ? error.wayOut : undefined;
 			const reason = this.reasonOf(error);
-			const { block, passing } = stop ? {} : foundOf(troubleHere(error), { reason, wayOut }, Object.values(blocks));
+			const { block, passing } = stop ? {} : foundOf(troubleOf(error), { reason, wayOut }, Object.values(blocks));
 			const why = stop ? undefined : reason;
 			note({ blocks: blocksAt(this.step, blocks, block), passing, ...(this.step === 'send' ? { fault: undefined, unsent: why, wayOut } : { fault: why }) });
 			return this.halted(error);
@@ -321,7 +318,7 @@ class SyncRun {
 	}
 
 	private halted(error: unknown): Outcome {
-		const why = { reason: this.reasonOf(error), trouble: troubleHere(error) };
+		const why = { reason: this.reasonOf(error), trouble: troubleOf(error) };
 		if (error instanceof Halt) return { outcome: error.outcome, ...why, ...(error.wayOut && { wayOut: error.wayOut }), ...(error.stop && { stop: { ...error.stop, dir: mergeDir(this.home) } }) };
 		if (error instanceof KalfaError) return { outcome: 'failed', ...why };
 		throw error;

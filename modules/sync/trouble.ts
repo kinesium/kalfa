@@ -5,6 +5,7 @@
 // wakes without a network is as blocked as it was before.
 import { z } from 'zod';
 import { KalfaError } from '../../src/core/errors.ts';
+import { metLock } from '../../src/core/memory/git-locks.ts';
 import { HomeBusy } from '../../src/core/memory/home-lock.ts';
 
 export const BLOCK_KINDS = [
@@ -45,9 +46,9 @@ export class SyncFault extends KalfaError {
 	}
 }
 
-/** The kind of what ended a sync; one that says none is for a person to look at. */
+/** The kind of what ended a sync; one that says none is for a person to look at. A lock of git that a sync meets is of one that lives, since those of the dead went at its start. */
 export function troubleOf(error: unknown): Trouble {
-	if (error instanceof HomeBusy) return { kind: 'moment' };
+	if (error instanceof HomeBusy || (error instanceof KalfaError && metLock(error.message))) return { kind: 'moment' };
 	return (error as { trouble?: Trouble }).trouble ?? { kind: 'other' };
 }
 

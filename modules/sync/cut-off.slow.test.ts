@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import { tempDir } from '../../test/helpers.ts';
 import { BIN, bin, bothWrote, GIT, gitInFront, NO_SETTINGS, run, start, until } from './cut-off-fixtures.ts';
 import { git, type Machine, overSsh, recordText, twoMachines } from './sync-fixtures.ts';
-import { mergeDir } from './sync-folder.ts';
+import { mergeDir, sentDir } from './sync-folder.ts';
 
 const isAlive = (pid: number): boolean => {
 	try {
@@ -23,11 +23,17 @@ const isAlive = (pid: number): boolean => {
 
 const inGit = ({ home }: Machine, path: string): string => join(home, '.git', path);
 
-/** A git of a person in the home that stops while it holds the locks of a commit; `then`: what the hook does there. */
-function commitThat({ home }: Machine, then: string): { args: string[]; options: { cwd: string; env: NodeJS.ProcessEnv } } {
+/** What makes a git stop while it holds the locks of the refs that it changes; `then`: what the hook does there. */
+function stopsThere(then: string): { options: string[]; env: NodeJS.ProcessEnv } {
 	const hooks = tempDir();
 	writeFileSync(join(hooks, 'reference-transaction'), `#!/bin/sh\n[ "$1" = prepared ] || exit 0\n${then}\n`, { mode: 0o755 });
-	return { args: ['-c', `core.hooksPath=${hooks}`, '-c', 'user.name=t', '-c', 'user.email=t@localhost', 'commit', '-q', '-a', '--allow-empty', '-m', 'by hand'], options: { cwd: home, env: { ...process.env, ...NO_SETTINGS } } };
+	return { options: ['-c', `core.hooksPath=${hooks}`], env: { ...process.env, ...NO_SETTINGS } };
+}
+
+/** A git of a person in the home that stops while it holds the locks of a commit. */
+function commitThat({ home }: Machine, then: string): { args: string[]; options: { cwd: string; env: NodeJS.ProcessEnv } } {
+	const { options, env } = stopsThere(then);
+	return { args: [...options, '-c', 'user.name=t', '-c', 'user.email=t@localhost', 'commit', '-q', '-a', '--allow-empty', '-m', 'by hand'], options: { cwd: home, env } };
 }
 
 /** Those of a commit; a machine that joined is on the branch of the remote. */
@@ -120,6 +126,49 @@ test('a git that lives keeps its locks, however old they are, and is no block; w
 	assert.equal(await end, 0, 'the commit by hand comes to its end');
 	assert.equal((await waits).document.state, 'in-step');
 	assert.ok(git(two.home, 'log', '--format=%s').split('\n').includes('by hand'));
+});
+
+/** The locks of a git that takes the ref of the machine `two` away in the small repository of the sync. */
+const SENT_LOCKS = ['packed-refs.lock', 'refs/kalfa/machines/two.lock'];
+const sentLocks = ({ home }: Machine): string[] => SENT_LOCKS.filter((lock) => existsSync(join(sentDir(home), lock)));
+
+/** `two` has sent what it says of itself and has something new to send; the git stops in the small repository, where it holds its locks. */
+async function sentAndStops(then: string) {
+	const world = await bothWrote();
+	const { two } = world;
+	assert.equal((await run(two)).document.state, 'in-step');
+	two.write({ [two.path('later')]: recordText('Written later') });
+	const { options, env } = stopsThere(then);
+	const inStep = () => assert.equal(git(sentDir(two.home), 'rev-parse', 'refs/kalfa/machines/two'), git(world.bare, 'rev-parse', 'refs/kalfa/machines/two'));
+	return { ...world, inStep, args: [...options, 'update-ref', '-d', 'refs/kalfa/machines/two'], options: { cwd: sentDir(two.home), env } };
+}
+
+test('the next run goes on after a git that was killed with its locks in the small repository of the sync', async () => {
+	const { two, inStep, args, options } = await sentAndStops('kill -9 "$PPID"');
+	assert.equal(spawnSync(GIT, args, options).signal, 'SIGKILL');
+	assert.deepEqual(sentLocks(two), SENT_LOCKS, 'the locks of the git that was killed');
+	const { document } = await run(two, ['--limit', '20']);
+	assert.deepEqual([document.state, document.block, document.reason, document.sent], ['in-step', undefined, undefined, 1]);
+	assert.deepEqual(sentLocks(two), []);
+	inStep();
+});
+
+test('a git that lives keeps its locks in the small repository of the sync, however old they are, and is no block; the run after its end goes on', async (t) => {
+	const [held, go] = [join(tempDir(), 'held'), join(tempDir(), 'go')];
+	const { two, inStep, args, options } = await sentAndStops(`: > "${held}"\nwhile [ ! -e "${go}" ]; do sleep 0.05; done\nexit 1`);
+	const other = spawn(GIT, args, { ...options, stdio: 'ignore' });
+	t.after(() => writeFileSync(go, ''));
+	const end = new Promise((resolve) => other.once('close', resolve));
+	await until('a git that holds its locks', () => existsSync(held));
+	for (const lock of SENT_LOCKS) utimesSync(join(sentDir(two.home), lock), 0, 0);
+	const { document } = await run(two, ['--limit', '20']);
+	assert.deepEqual([document.state, document.block], ['waiting', undefined]);
+	assert.match(document.reason!, /another git command works in it/);
+	assert.deepEqual(sentLocks(two), SENT_LOCKS);
+	writeFileSync(go, '');
+	await end;
+	assert.equal((await run(two, ['--limit', '20'])).document.state, 'in-step');
+	inStep();
 });
 
 for (const signal of ['SIGTERM', 'SIGINT'] as const) {
