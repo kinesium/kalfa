@@ -43,7 +43,7 @@ const OPEN_STATES = NOTE_STATES.filter((state) => !isClosed(state));
 function notesReport(context: HandlerContext, isOld: (home: string) => boolean): Report {
 	const places = sessionPlaces(context.env, context.project).filter(({ home }) => !isOld(home));
 	const { notes, faults } = scanNotes(places);
-	const open = notes.filter(({ value }) => !isClosed(value.state));
+	const open = notes.filter(({ value }) => !isClosed(value.state) && !value.task);
 	const problems = faults.map(({ why }) => why);
 	if (!open.length) return { problems };
 	const perPlace = places.flatMap((place) => {
@@ -54,7 +54,7 @@ function notesReport(context: HandlerContext, isOld: (home: string) => boolean):
 		return states.length ? [`${place.layer === 'project' ? 'project' : place.label}: ${states.join(', ')}`] : [];
 	});
 	const conditions = withCondition(open.filter(({ value }) => value.state === 'deferred' && value.condition).length);
-	return { context: `Notes, work that is no Task yet: ${open.length} open (${perPlace.join('; ')}${conditions}). The list: kalfa planner note list. The user alone makes one ready, and it is closed (done, dropped) on their word; ${A_CONDITION}`, open: plural(open.length, 'open Note'), problems };
+	return { context: `Notes, work that is no Task yet: ${open.length} open (${perPlace.join('; ')}${conditions}). The list: kalfa planner note list. Work that is one of them starts from it, so the two are one: \`kalfa planner task start --note <id> --done-when "<what is true when it is done>"\`. The user alone makes one ready, and it is closed (done, dropped) on their word; ${A_CONDITION}`, open: plural(open.length, 'open Note'), problems };
 }
 
 /** The open work of what the session sees, and the files that are none. */
