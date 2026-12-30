@@ -65,7 +65,10 @@ function orNotice<T>(load: () => T, fallback: T, notices: string[]): T {
  */
 function refreshEventTables(force: boolean, context: DispatchContext, registry: Registry, notices: string[]): void {
 	const config = settingsPath(context.env);
-	const modulesOf = (here: DispatchContext) => [...(registry.has(CORE_MODULE) ? [registry.get(CORE_MODULE)!] : []), ...activeModules(registry, here).modules];
+	const modulesOf = (here: DispatchContext) => {
+		const { modules, guards } = activeModules(registry, here);
+		return [...(registry.has(CORE_MODULE) ? [registry.get(CORE_MODULE)!] : []), ...modules, ...guards];
+	};
 	if (force || !isTableFresh(machineEventTablePath(context.env), [config])) {
 		const machineOnly = { ...context, project: undefined };
 		orNotice(() => writeMachineEventTable(context.env, modulesOf(machineOnly), machineOnly), '', notices);

@@ -11,7 +11,7 @@ import { parse } from 'yaml';
 import { z } from 'zod';
 import { CAPABILITIES, type Capability, DUTIES, type Duty } from './capabilities.ts';
 import { KalfaError } from './errors.ts';
-import { CORE_EVENTS } from './events.ts';
+import { BLOCKING_EVENTS, CORE_EVENTS, type CoreEventName, isCoreEventName } from './events.ts';
 import { readVersioned, type VersionedFormat } from './versioned-file.ts';
 
 export const MODULE_FILE = 'module.yaml';
@@ -115,6 +115,55 @@ function fromFirst({ kind: _, description, summary, advice, commands, ...rest }:
 }
 
 export const moduleManifestFormat: VersionedFormat<ModuleManifest> = { name: MODULE_FILE, current: 2, schema: manifestSchema, older: { 1: fromFirst } };
+
+/** What stays known of a Module that is there and cannot be read. */
+export interface Remains {
+	/** The events that it guards; what does not say for sure that it guards nothing counts as a guard of the commands. */
+	guards: readonly CoreEventName[];
+	recommended: ModuleManifest['recommended'];
+}
+
+/** A Module that is there and cannot be read. */
+export class UnreadableModule extends KalfaError {
+	readonly remains: Remains;
+
+	constructor(reason: string, remains: Remains) {
+		super(reason);
+		this.remains = remains;
+	}
+}
+
+const NOTHING_KNOWN: Remains = { guards: ['command.before'], recommended: true };
+
+const remainsSchema = z.looseObject({
+	schema: z.int().min(1).max(moduleManifestFormat.current),
+	recommended: manifestSchema.shape.recommended.catch(true),
+	events: z.record(z.string(), z.unknown()).default({}),
+});
+
+function remainsIn(path: string): Remains {
+	let data: unknown;
+	try {
+		data = parse(readFileSync(path, 'utf8'));
+	} catch {
+		return NOTHING_KNOWN;
+	}
+	const said = remainsSchema.safeParse(data);
+	if (!said.success) return NOTHING_KNOWN;
+	const guards = Object.entries(said.data.events).flatMap(([event, value]): CoreEventName[] => {
+		const conditions = eventConditions.safeParse(value);
+		if (conditions.success && conditions.data?.['on-failure'] !== 'block') return [];
+		if (!isCoreEventName(event)) return ['command.before'];
+		return BLOCKING_EVENTS.has(event) ? [event] : [];
+	});
+	return { guards: [...new Set(guards)], recommended: said.data.recommended };
+}
+
+/** The Module `moduleName` of `dirs`, which could not be read for `reason`. */
+export function unreadableModule(dirs: readonly string[], moduleName: string, reason: string): UnreadableModule {
+	const all = holding(dirs, moduleName).map((root) => remainsIn(join(moduleIn(root, moduleName)!, MODULE_FILE)));
+	return new UnreadableModule(reason, { guards: [...new Set(all.flatMap(({ guards }) => guards))], recommended: all.map(({ recommended }) => recommended).find(Boolean) ?? false });
+}
 
 export interface Rule {
 	name: string;

@@ -9,7 +9,7 @@
 import type { Duty } from './capabilities.ts';
 import { KalfaError } from './errors.ts';
 import { currentNames, standIn } from './module-names.ts';
-import type { ModuleManifest } from './module-source.ts';
+import { type ModuleManifest, UnreadableModule } from './module-source.ts';
 import type { ModuleDefinition } from './modules.ts';
 import { onPath } from './path-lookup.ts';
 import { PROJECT_FILE, type Project } from './project.ts';
@@ -21,13 +21,14 @@ import type { Settings } from './settings.ts';
 const hasHost = (env: NodeJS.ProcessEnv): boolean => !!env[HOST_ENV] || onPath(env, 'booster');
 
 /** Whether kalfa recommends the Module on this machine. */
-export const isRecommended = ({ recommended }: Pick<ModuleManifest, 'recommended'>, env: NodeJS.ProcessEnv): boolean => (recommended === 'hosted' ? hasHost(env) : recommended);
+export const isRecommended = ({ recommended = false }: Partial<Pick<ModuleManifest, 'recommended'>>, env: NodeJS.ProcessEnv): boolean => (recommended === 'hosted' ? hasHost(env) : recommended);
 
-/** The definition of a Module; none where there is no such Module, or where it cannot be read. */
-function readable(registry: Registry, name: string): ModuleDefinition | undefined {
+/** What a Module says of its place among the others; none where there is no such Module, and what remains of it where it cannot be read. */
+function saidBy(registry: Registry, name: string): Partial<Pick<ModuleManifest, 'recommended' | 'requires'>> | undefined {
 	try {
-		return registry.get(name);
+		return registry.get(name)?.manifest;
 	} catch (error) {
+		if (error instanceof UnreadableModule) return { recommended: error.remains.recommended };
 		if (error instanceof KalfaError) return undefined;
 		throw error;
 	}
@@ -37,8 +38,8 @@ function readable(registry: Registry, name: string): ModuleDefinition | undefine
 export function machineModules(machine: Settings, registry: Registry, env: NodeJS.ProcessEnv): string[] {
 	if (machine.modules) return currentNames(machine.modules);
 	return [...registry.keys()].filter((name) => {
-		const manifest = readable(registry, name)?.manifest;
-		return manifest !== undefined && isRecommended(manifest, env);
+		const said = saidBy(registry, name);
+		return said !== undefined && isRecommended(said, env);
 	});
 }
 
@@ -47,7 +48,7 @@ export function withRequired(names: readonly string[], registry: Registry): stri
 	const all = new Set<string>();
 	const add = (name: string, above: readonly string[]) => {
 		if (all.has(name) || above.includes(name)) return;
-		for (const required of readable(registry, name)?.manifest?.requires ?? []) add(required, [...above, name]);
+		for (const required of saidBy(registry, name)?.requires ?? []) add(required, [...above, name]);
 		all.add(name);
 	};
 	for (const name of names) add(name, []);
@@ -75,11 +76,20 @@ export interface ActiveModules {
 	unknown: string[];
 	/** Why a Module that is on is left out. */
 	problems: string[];
+	/** What stands in for those of them that guard an action: each stops it, since the guard cannot run. */
+	guards: ModuleDefinition[];
 }
+
+const stopInPlaceOf = (name: string, { message, remains: { guards } }: UnreadableModule): ModuleDefinition => {
+	const stop = () => {
+		throw new KalfaError(message);
+	};
+	return { name, handlers: Object.fromEntries(guards.map((event) => [event, stop])), failClosed: guards };
+};
 
 /** The Modules that are on here. */
 export function activeModules(registry: Registry, { project, machine, env, duties }: ModulesHere): ActiveModules {
-	const active: ActiveModules = { modules: [], unknown: [], problems: [] };
+	const active: ActiveModules = { modules: [], unknown: [], problems: [], guards: [] };
 	for (const name of withRequired([...machineModules(machine, registry, env), ...currentNames(project?.file?.modules ?? [])], registry)) {
 		try {
 			const module = registry.get(name);
@@ -88,6 +98,7 @@ export function activeModules(registry: Registry, { project, machine, env, dutie
 		} catch (error) {
 			if (!(error instanceof KalfaError)) throw error;
 			active.problems.push(`the Module ${name} is left out: ${error.message}`);
+			if (error instanceof UnreadableModule && error.remains.guards.length) active.guards.push(stopInPlaceOf(name, error));
 		}
 	}
 	return active;

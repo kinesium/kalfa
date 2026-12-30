@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
 import type { EventConditions } from './module-source.ts';
-import { loadModuleSource, moduleFolders, type ModuleManifest, type ModuleSource } from './module-source.ts';
+import { loadModuleSource, moduleFolders, type ModuleManifest, type ModuleSource, unreadableModule } from './module-source.ts';
 import { moduleDirsOrOwn } from './module-dirs.ts';
 import { KalfaError } from './errors.ts';
 import type { CoreEventName } from './events.ts';
@@ -18,7 +18,7 @@ import { type GateContext, type Handler, type ModuleCode, type ModuleDefinition,
 import { ownCode } from './own-code.ts';
 import { modulesRoot } from './package-root.ts';
 
-/** The Modules by name. A name whose Module cannot be read throws the reason. */
+/** The Modules by name. A name whose Module cannot be read throws an UnreadableModule. */
 export interface Registry {
 	get(name: string): ModuleDefinition | undefined;
 	has(name: string): boolean;
@@ -118,9 +118,17 @@ export class FolderModules implements Registry {
 
 	get(name: string): ModuleDefinition | undefined {
 		if (!this.has(name)) return undefined;
-		const known = this.#read.get(name) ?? definitionOf(loadModuleSource(this.#dirs, name));
+		const known = this.#read.get(name) ?? this.#load(name);
 		this.#read.set(name, known);
 		return known;
+	}
+
+	#load(name: string): ModuleDefinition {
+		try {
+			return definitionOf(loadModuleSource(this.#dirs, name));
+		} catch (error) {
+			throw unreadableModule(this.#dirs, name, (error as Error).message);
+		}
 	}
 }
 
