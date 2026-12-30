@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { prepareWorktree } from '../src/core/worktree.ts';
+import { gitRun, prepareWorktree } from '../src/core/worktree.ts';
 import { cloned, git } from './space-fixtures.ts';
 
 test('a Task worktree: a new branch from the remote default, an existing one reused, a remote branch tracked', () => {
@@ -14,6 +14,13 @@ test('a Task worktree: a new branch from the remote default, an existing one reu
 
 	git(origin, 'branch', 'feat/remote', 'HEAD');
 	assert.match(prepareWorktree(main, 'feat/remote').note, /tracking origin\/feat\/remote/);
+});
+
+test('a Task worktree while origin does not answer: from what the last fetch brought, and it says so; what git cannot do is one line', () => {
+	const { main } = cloned();
+	git(main, 'remote', 'set-url', 'origin', join(main, 'gone'));
+	assert.match(prepareWorktree(main, 'feat/offline').note, /from origin\/(main|master); origin did not answer/);
+	assert.throws(() => gitRun(main, ['checkout', 'nowhere']), { name: 'KalfaError', message: /^git checkout: error: pathspec 'nowhere'.*$/ });
 });
 
 test("a Task worktree of a repository named by another path, as a session host's Project list can: the same one is used again", () => {

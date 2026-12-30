@@ -2,7 +2,7 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-/** `$XDG_CONFIG_HOME/kalfa`, else `~/.config/kalfa`: the Operator's choices for this machine. */
+/** `$XDG_CONFIG_HOME/kalfa`, else `~/.config/kalfa`: the user's choices for this machine. */
 export function machineConfigDir(env: NodeJS.ProcessEnv = process.env): string {
 	return join(env.XDG_CONFIG_HOME || join(env.HOME || homedir(), '.config'), 'kalfa');
 }
@@ -12,7 +12,7 @@ export function machineCacheDir(env: NodeJS.ProcessEnv = process.env): string {
 	return join(env.XDG_CACHE_HOME || join(env.HOME || homedir(), '.cache'), 'kalfa');
 }
 
-/** `$XDG_DATA_HOME/kalfa`, else `~/.local/share/kalfa`: the Operator's data that kalfa keeps (the Memory home). */
+/** `$XDG_DATA_HOME/kalfa`, else `~/.local/share/kalfa`: the user's data that kalfa keeps (the Memory home). */
 export function machineDataDir(env: NodeJS.ProcessEnv = process.env): string {
 	return join(env.XDG_DATA_HOME || join(env.HOME || homedir(), '.local', 'share'), 'kalfa');
 }

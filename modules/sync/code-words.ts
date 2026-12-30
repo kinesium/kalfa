@@ -4,7 +4,7 @@
 // machine's own files, so a session start asks no remote for it.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import type { CodeHeldJson } from '../../src/cli/json.ts';
+import type { CodeHeldJson } from './json.ts';
 import type { CodeElsewhere } from '../../src/core/home-sync.ts';
 import { isShared, twoHomes } from '../../src/core/memory/homes.ts';
 import { ago } from '../../src/core/recap.ts';

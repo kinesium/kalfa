@@ -2,21 +2,22 @@
 // runs a kalfa command, so the harness, and the session when the harness says
 // which, are found from the environment.
 import type { Adapter } from '../adapters/adapter.ts';
+import type { Capability } from '../core/capabilities.ts';
 import { dispatch } from '../core/dispatcher.ts';
 import type { CoreEvent, DispatchResult } from '../core/events.ts';
-import type { ModuleDefinition } from '../core/modules.ts';
 import type { Project } from '../core/project.ts';
+import type { Registry } from '../core/registry.ts';
 import { loadSettings } from '../core/settings.ts';
+import { currentHarness } from './current-harness.ts';
 import type { Io } from './io.ts';
 
 type Payload = CoreEvent extends infer E ? (E extends CoreEvent ? Omit<E, 'harness' | 'cwd'> : never) : never;
 
-export async function raise(payload: Payload, project: Project, io: Io, adapters: ReadonlyMap<string, Adapter>, registry: ReadonlyMap<string, ModuleDefinition>): Promise<DispatchResult> {
-	const adapter = [...adapters.values()].find((a) => a.detect(io.env));
-	const sessionId = adapter?.currentSession?.(io.env);
-	const transcript = sessionId ? adapter?.usage?.transcriptOf(io.env, sessionId) : undefined;
-	const event = { ...payload, harness: adapter?.name ?? 'cli', cwd: io.cwd, ...(sessionId && { sessionId }), ...(transcript && { transcript }) } as CoreEvent;
-	return dispatch(event, registry, { project, settings: loadSettings(io.env), env: io.env, capabilities: adapter?.capabilities ?? new Set(), usage: adapter?.usage });
+export async function raise(payload: Payload, project: Project, io: Io, adapters: ReadonlyMap<string, Adapter>, registry: Registry): Promise<DispatchResult> {
+	const { name = 'cli', capabilities = new Set<Capability>(), duties, usage, sessionId } = currentHarness(io.env, adapters) ?? {};
+	const transcript = sessionId ? usage?.transcriptOf(io.env, sessionId) : undefined;
+	const event = { ...payload, harness: name, cwd: io.cwd, ...(sessionId && { sessionId }), ...(transcript && { transcript }) } as CoreEvent;
+	return dispatch(event, registry, { project, machine: loadSettings(io.env), env: io.env, capabilities, duties, usage });
 }
 
 /** Prints what the handlers said: context for the agent on stdout, notices on stderr. */

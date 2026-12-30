@@ -91,7 +91,7 @@ export class SentRefs {
 	/** A commit without a parent that holds the state and the folder, with its format file. */
 	stateCommit(state: MachineState, doing: SessionsDoing, bundles: string | undefined): string {
 		const files = [
-			{ path: FORMAT_FILE, object: this.blob(refFormatText) },
+			{ path: FORMAT_FILE, object: this.blob(refFormatText((state.sessions ?? []).map(({ host }) => host))) },
 			{ path: STATE_FILE, object: this.blob(machineText(state)) },
 			...(Object.keys(doing).length ? [{ path: DOING_FILE, object: this.blob(doingText(doing)) }] : []),
 		];

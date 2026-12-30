@@ -7,14 +7,16 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
-import { commands } from '../src/cli/main.ts';
+import { commandTree } from '../src/cli/main.ts';
 import { find, onceAlone } from '../src/cli/tree.ts';
+
+const commands = await commandTree();
 
 const folder = fileURLToPath(new URL('../modules/', import.meta.url));
 const allowed = readdirSync(folder)
 	.map((name) => join(folder, name, 'module.yaml'))
 	.filter((path) => existsSync(path))
-	.flatMap((path) => (parse(readFileSync(path, 'utf8')) as { commands?: { allow?: string[] } }).commands?.allow ?? [])
+	.flatMap((path) => (parse(readFileSync(path, 'utf8')) as { approvals?: { allow?: string[] } }).approvals?.allow ?? [])
 	.filter((line) => line.startsWith('kalfa '))
 	.map((line) => line.slice('kalfa '.length));
 
@@ -33,7 +35,7 @@ test('each approval is for a command of kalfa, and one of an old name has its ne
 	assert.deepEqual(found.filter(({ name, isOld }) => isOld && !today.has(name)), []);
 });
 
-test("no approval reaches the release of a request, which is the Operator's", () => {
+test("no approval reaches the release of a request, which is the user's", () => {
 	const patterns = allowed.map((line) => new RegExp(`^${line.split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`));
 	for (const command of ['agents request release x', 'request release x']) assert.ok(!patterns.some((pattern) => pattern.test(command)), command);
 });

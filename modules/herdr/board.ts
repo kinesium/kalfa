@@ -7,14 +7,14 @@
 // repositories of its panes have Task Records and none of them is open; it is
 // computed each time, and shown in Herdr as display-only metadata (the
 // `finished` workspace token, the `task` and `next` pane tokens), which the
-// Operator's sidebar rows name.
+// user's sidebar rows name.
 import type { Adapter } from '../../src/adapters/adapter.ts';
 import { type Group, type Item, type List, plural } from '../../src/cli/output.ts';
 import { currentBranch } from '../../src/core/git.ts';
 import { placeOfProject, readsProjectAt } from '../../src/core/memory/homes.ts';
 import { type Project, repoRootOf } from '../../src/core/project.ts';
 import { samePath } from '../../src/core/same-path.ts';
-import { nextStep, type TaskRecord, taskIdOf } from '../../src/core/task-record.ts';
+import { nextLine, type TaskRecord, taskIdOf } from '../../src/core/task-record.ts';
 import { listRecords, readRecord } from '../../src/core/task-store.ts';
 import { CACHE_TTL_MS } from '../../src/core/usage.ts';
 import type { HerdrExec } from './launcher.ts';
@@ -148,7 +148,7 @@ function sessionItem(snapshot: Snapshot, agent: HerdrAgent, lookups: Lookups): I
 	const title = agent.terminal_title_stripped || snapshot.tabs.find((t) => t.tab_id === agent.tab_id)?.label || agent.tab_id;
 	const record = lookups.taskAt(agent.cwd)?.record;
 	const use = lookups.use(agent);
-	const next = record?.header.status === 'open' ? nextStep(record) : undefined;
+	const next = record?.header.status === 'open' ? nextLine(record) : undefined;
 	return {
 		state: agent.agent_status,
 		id: agent.name ?? title,
@@ -188,7 +188,7 @@ export function cleanWorkspaces(exec: HerdrExec, snapshot: Snapshot, finished: R
 			lines.push(`- ${where}: closed`);
 		}
 	}
-	if (!yes) lines.push('', 'Closing ends the sessions in them. After the Operator\'s yes: kalfa herdr board --clean --yes');
+	if (!yes) lines.push('', 'Closing ends the sessions in them. After the user\'s yes: kalfa herdr board --clean --yes');
 	return lines;
 }
 
@@ -202,7 +202,7 @@ const clip = (text: string) => (text.length > TOKEN_MAX ? `${text.slice(0, TOKEN
 export function refreshLabels(exec: HerdrExec, root: string, lookups: Lookups): string[] {
 	const snapshot = readSnapshot(exec);
 	const record = lookups.taskAt(root)?.record;
-	const next = record?.header.status === 'open' ? nextStep(record) : undefined;
+	const next = record?.header.status === 'open' ? nextLine(record) : undefined;
 	const taskTokens = [...(record ? ['--token', `task=${clip(taskText(record))}`] : ['--clear-token', 'task']), ...(next ? ['--token', `next=${clip(next)}`] : ['--clear-token', 'next'])];
 	const inRepo = (cwd: string) => {
 		const at = repoRootOf(cwd);

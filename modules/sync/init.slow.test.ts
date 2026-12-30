@@ -61,8 +61,8 @@ function assertStarted(world: Machine, bare: string): void {
 	assert.deepEqual([shared, local].map((home) => readRegistry(home).map(({ name }) => name)), [[SHARED, `${SHARED}-two`], [LOCAL, `${LOCAL}-two`]]);
 	assert.deepEqual([shared, local].map((home) => git(home, 'status', '--porcelain')), ['', '']);
 	const settings = loadSettings(world.env);
-	assert.deepEqual([settings['sync-list'], settings.modules, settings.settings?.sync], [[LIST], ['memory', 'plans', 'agents', 'herdr', 'sync'], { remote: bare, 'idle-minutes': 0 }]);
-	assert.match(readFileSync(settingsPath(world.env), 'utf8'), /^# the Operator's own line\n/);
+	assert.deepEqual([settings['sync-list'], settings.modules, settings.settings?.sync], [[LIST], ['memory', 'plans', 'agents', 'herdr', 'rules', 'sync'], { remote: bare, 'idle-minutes': 0 }]);
+	assert.match(readFileSync(settingsPath(world.env), 'utf8'), /^# the user's own line\n/);
 	assert.deepEqual(readdirSync(`${shared}.sync`).sort(), ['lock', 'machine', 'machine.json', 'sent.git', 'state.json', 'typed']);
 }
 

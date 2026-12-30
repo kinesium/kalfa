@@ -1,4 +1,4 @@
-// The memory Module's code (ADR 0002, 0003): each layer's Root Hub at
+// The memory Module's handlers (ADR 0002, 0003): each layer's Root Hub at
 // session start with the missed Cleanups and the idle Tasks, recall on the first prompt of a session with the prompt and
 // the branch's Task (and on each prompt when a setting turns it on), the
 // shadow log of each prompt's hits when a setting turns it on, and at
@@ -8,11 +8,11 @@
 // to the archive.
 import { activeDays } from '../../src/core/active-days.ts';
 import { type ContextPart, cutEnd } from '../../src/core/context-fit.ts';
-import type { CoreEvent, HandlerResult, SessionStartSource } from '../../src/core/events.ts';
+import type { EventOf, HandlerResult, SessionStartSource } from '../../src/core/events.ts';
 import { commitHome, layerChoiceOf, projectKey, scanLayer } from '../../src/core/memory/home.ts';
 import { holdsHere, recordsHere } from '../../src/core/memory/on-machine.ts';
 import { sessionContext, sessionLayers } from '../../src/core/memory/session-layers.ts';
-import { type GateContext, type HandlerContext, type ModuleDefinition, moduleSettings } from '../../src/core/modules.ts';
+import type { HandlerContext } from '../../src/core/modules.ts';
 import { ownOpenTask } from '../../src/core/own-task.ts';
 import type { Project } from '../../src/core/project.ts';
 import { isConversation } from '../../src/core/session-env.ts';
@@ -24,7 +24,7 @@ import { lint } from './lint.ts';
 import { rootHubOf } from '../../src/core/memory/root-hub.ts';
 import { type RootHubText, rootHubText } from './root-hubs.ts';
 import { type Hit, hitLine, openIndex, type SearchIndex, type SearchOptions } from './search.ts';
-import { type MemorySettings, memorySettings } from './settings.ts';
+import type { MemorySettings } from './settings.ts';
 import { appendShadow, shadowEntry } from './shadow.ts';
 import { idleTasks, lastWriteDay, missedCleanups, shortTermReport } from './short-term.ts';
 import type { SourceScope } from './sources.ts';
@@ -41,7 +41,7 @@ const PROMPT_MAX_CHARS = 600;
  */
 const RECALL_SOURCES: ReadonlySet<SessionStartSource> = new Set(['startup', 'clear', 'compact']);
 
-export const settingsOf = (context: GateContext): MemorySettings => moduleSettings(memoryModule, context.project, context.settings);
+type Context = HandlerContext<MemorySettings>;
 
 export const sourceScope = (project: Project | undefined, settings: MemorySettings, env: NodeJS.ProcessEnv): SourceScope => ({ project, env, archives: settings.archives });
 
@@ -78,8 +78,8 @@ function attempt(name: string, run: () => Part): Part {
 const ROOT_HUB_LEAST = 400;
 
 /** Each layer's Root Hub, the Personal one first, cut at its limit; the Core left out these layers' index lines. */
-function rootHubsPart(context: HandlerContext): Part {
-	const limit = memoryBudgets(context.settings).rootHubChars;
+function rootHubsPart(context: Context): Part {
+	const limit = memoryBudgets(context.machine).rootHubChars;
 	const here = holdsHere(context.env);
 	const layers = sessionLayers(context.env, context.project).map((layer) => ({ layer, records: recordsHere(scanLayer(layer).records, here) }));
 	const hubsWithin = (max: number) => layers.flatMap(({ layer, records }) => rootHubText(layer, records, max) ?? []);
@@ -106,26 +106,25 @@ function rootHubsPart(context: HandlerContext): Part {
 }
 
 /** The closed records that missed their Cleanup and the idle open Tasks of the repository. */
-function shortTermPart(context: HandlerContext, settings: MemorySettings): Part {
+function shortTermPart(context: Context): Part {
 	if (!context.project || isConversation(context.env)) return {};
 	const root = context.project.root;
 	const records = listRecords(root, context.env);
-	const days = settings['idle-task-days'];
+	const days = context.settings['idle-task-days'];
 	return shortTermReport(missedCleanups(records), idleTasks(records, { activeDays: activeDays(root, context.env), days, lastWrite: lastWriteDay }), days);
 }
 
-function lintPart(context: HandlerContext, settings: MemorySettings): Part {
-	const findings = lintHere(context.project, context.settings, settings, context.env);
+function lintPart({ project, machine, settings, env }: Context): Part {
+	const findings = lintHere(project, machine, settings, env);
 	return findings.length ? { notice: `kalfa: memory lint: ${plural(findings.length, 'finding')} (kalfa memory lint)` } : {};
 }
 
-function sessionStart(event: CoreEvent, context: HandlerContext): HandlerResult | undefined {
-	if (event.name !== 'session.start' || event.subagent) return undefined;
-	const settings = settingsOf(context);
+export function sessionStart(event: EventOf<'session.start'>, context: Context): HandlerResult | undefined {
+	if (event.subagent) return undefined;
 	const parts = [
 		attempt('Root Hubs', () => rootHubsPart(context)),
-		attempt('Short-term memory', () => shortTermPart(context, settings)),
-		attempt('lint', () => lintPart(context, settings)),
+		attempt('Short-term memory', () => shortTermPart(context)),
+		attempt('lint', () => lintPart(context)),
 	];
 	const context_ = parts.map((p) => p.context).filter(Boolean).join('\n\n');
 	const summary = parts.map((p) => p.summary).filter(Boolean).join(' · ');
@@ -144,22 +143,11 @@ const wordCount = (prompt: string) => {
 	return text ? text.split(WORD_GAP).length : 0;
 };
 
-/** What a prompt gives to search with: nothing for a slash command or a prompt of a word or two. */
+/** What a prompt gives to search with: nothing for a slash command or a prompt of a word or two. The pattern of `prompt.submit` in `module.yaml` has to match each that gives something. */
 export function promptWords(prompt: string): string {
 	const text = prompt.trim();
 	return text.startsWith('/') || wordCount(text) < PROMPT_MIN_WORDS ? '' : text.slice(0, PROMPT_MAX_CHARS);
 }
-
-// The shim's filter for `prompt.submit` (a POSIX extended regex over the raw
-// JSON payload): a prompt `promptWords` keeps, at least three words and no
-// slash first. In the payload a newline, tab or return is an escape, and `\\`
-// and `\"` are one character each. It matches every prompt `promptWords`
-// keeps; a prompt it matches in vain only starts Node.
-const GAP = String.raw`( |\\[tnr])`;
-const CHAR = String.raw`(\\.|[^"\\])`;
-const WORD = String.raw`([^"\\ ]|\\[^tnr])`;
-const FIRST = String.raw`([^"\\ /]|\\[^tnr])`;
-export const SEARCHABLE_PROMPT = `"prompt"[[:space:]]*:[[:space:]]*"${GAP}*${FIRST}${CHAR}*${GAP}${WORD}${CHAR}*${GAP}${WORD}`;
 
 /** The Root Hubs the session start loaded, as `<layer label> <id>`; a hit on one adds nothing. */
 function rootHubKeys(project: Project | undefined, env: NodeJS.ProcessEnv): Set<string> {
@@ -185,12 +173,12 @@ interface PromptScope {
 	search: (query: string, limit: number, options?: SearchOptions) => Hit[];
 }
 
-function promptScope(prompt: string, context: HandlerContext, settings: MemorySettings): PromptScope {
+function promptScope(prompt: string, context: Context): PromptScope {
 	const task = context.project && ownOpenTask(context.project.root, context.env);
 	const here = holdsHere(context.env);
 	let hubs: Set<string> | undefined;
 	let opened: SearchIndex | undefined;
-	const index = () => (opened ??= openIndex(sourceScope(context.project, settings, context.env)));
+	const index = () => (opened ??= openIndex(sourceScope(context.project, context.settings, context.env)));
 	return {
 		prompt,
 		words: promptWords(prompt),
@@ -253,7 +241,7 @@ function promptRecall(scope: PromptScope, settings: MemorySettings): Recall {
  * recall injected. A prompt with no words to search and no recall writes none.
  * A failure is a notice; the prompt goes on.
  */
-function writeShadow(scope: PromptScope, recall: Recall, first: boolean, session: string | undefined, context: HandlerContext): string | undefined {
+function writeShadow(scope: PromptScope, recall: Recall, first: boolean, session: string | undefined, context: Context): string | undefined {
 	if (!scope.words && !recall.injected.length) return undefined;
 	try {
 		const at = new Date();
@@ -267,10 +255,10 @@ function writeShadow(scope: PromptScope, recall: Recall, first: boolean, session
 	}
 }
 
-function promptSubmit(event: CoreEvent, context: HandlerContext): HandlerResult | undefined {
-	if (event.name !== 'prompt.submit' || event.subagent) return undefined;
-	const settings = settingsOf(context);
-	const scope = promptScope(event.prompt, context, settings);
+export function promptSubmit(event: EventOf<'prompt.submit'>, context: Context): HandlerResult | undefined {
+	if (event.subagent) return undefined;
+	const { settings } = context;
+	const scope = promptScope(event.prompt, context);
 	const first = Boolean(context.wake);
 	const recall = first ? firstPromptRecall(scope, settings) : settings['recall-on-prompt'] ? promptRecall(scope, settings) : NO_RECALL;
 	const problem = settings['shadow-log'] ? writeShadow(scope, recall, first, event.sessionId, context) : undefined;
@@ -278,8 +266,8 @@ function promptSubmit(event: CoreEvent, context: HandlerContext): HandlerResult 
 	return { ...recall.result, notice: [recall.result?.notice, problem].filter(Boolean).join('\n') };
 }
 
-function taskClose(event: CoreEvent, context: HandlerContext): HandlerResult | undefined {
-	if (event.name !== 'task.close' || !context.project) return undefined;
+export function taskClose(event: EventOf<'task.close'>, context: Context): HandlerResult | undefined {
+	if (!context.project) return undefined;
 	const project = context.project;
 	const { projectLayer, hostedLayer } = sessionContext(context.env, project);
 	// A session in a project always has its layer.
@@ -292,12 +280,12 @@ function taskClose(event: CoreEvent, context: HandlerContext): HandlerResult | u
 		.filter((r) => r.id !== record.id)
 		.map((r) => ({ id: r.id, closed: r.header.closed, findings: rememberFindings(r) }));
 	const takenIn = missed.slice(0, MISSED_PER_CLOSE).map((m) => m.id);
-	const upkeep = upkeepHere(project, context.settings, context.env);
+	const upkeep = upkeepHere(project, context.machine, context.env);
 	const notice = [
 		`kalfa: memory: ${copied ? `${copied}; ` : ''}the Cleanup has ${plural(findings.length, 'finding')}`,
 		...(takenIn.length ? [`kalfa: memory: the Cleanup takes in ${plural(takenIn.length, 'missed Cleanup')}: ${takenIn.join(', ')}`] : []),
 		...(upkeep.length ? [`kalfa: memory: the Cleanup holds the upkeep of ${upkeep.map((u) => u.layer).join(', ')} (over budget)`] : []),
-		...windowNotice(project, settingsOf(context)['window-days'], context.env),
+		...windowNotice(project, context.settings['window-days'], context.env),
 	].join('\n');
 	return { context: cleanupSteps({ id: record.id, key: layer.label, agent: hostedLayer?.agent, machine: machineToName(project, context.env) }, findings, upkeep, missed), notice };
 }
@@ -325,18 +313,3 @@ function windowNotice(project: Project, days: number, env: NodeJS.ProcessEnv): s
 		return [`kalfa: memory: the move to the archive failed, so the closed Task Records stay where they are: ${(error as Error).message}`];
 	}
 }
-
-export const memoryModule = {
-	name: 'memory',
-	settings: memorySettings,
-	// The first prompt's recall comes on a wake; recall on each prompt and the
-	// shadow log need the shim on every prompt that has words to search.
-	wakeOnly: {
-		'prompt.submit': (context) => {
-			const settings = settingsOf(context);
-			return !settings['recall-on-prompt'] && !settings['shadow-log'];
-		},
-	},
-	filters: { 'prompt.submit': SEARCHABLE_PROMPT },
-	handlers: { 'session.start': sessionStart, 'prompt.submit': promptSubmit, 'task.close': taskClose },
-} satisfies ModuleDefinition & { settings: typeof memorySettings };

@@ -1,7 +1,7 @@
 // The continue word: a first prompt after /clear or a Reset that says "go on
 // with this session's line of work". Any other first prompt starts a new task.
 // A Reset that goes on by itself types the long form, which names the work,
-// so the Operator sees in the session what it goes on with.
+// so the user sees in the session what it goes on with.
 import { basename } from 'node:path';
 
 export const CONTINUE_WORDS: readonly string[] = ['continue', 'c', 'go on'];

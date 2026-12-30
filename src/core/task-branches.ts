@@ -6,11 +6,11 @@ import type { CodeElsewhere } from './home-sync.ts';
 import { isShared } from './memory/homes.ts';
 import { projectKey } from './memory/home.ts';
 import { branchesOf, changedFiles, checkoutsByBranch, unpushedOn } from './git.ts';
-import type { TaskRecord } from './task-record.ts';
+import { taskBranches, type TaskRecord } from './task-record.ts';
 
 /** What to say of the branch of each Task of `records` that is open and has none here, by the Task's id. Only in a Shared project, since the records of any other are written on this machine alone. `code`: the unfinished code that the other machines sent. */
 export function missingBranches(records: readonly TaskRecord[], root: string, env: NodeJS.ProcessEnv, code: readonly CodeElsewhere[] = []): Map<string, string> {
-	const open = records.filter(({ header }) => header.status === 'open' && header.branch);
+	const open = records.filter(({ header }) => header.status === 'open' && taskBranches(header).length);
 	const key = projectKey(root);
 	if (!open.length || !isShared(env, key)) return new Map();
 	const { here, origin } = branchesOf(root);
@@ -19,9 +19,11 @@ export function missingBranches(records: readonly TaskRecord[], root: string, en
 		return on.length ? `; its unfinished code is on ${on.join(' and ')}: kalfa sync pickup ${branch}` : '';
 	};
 	return new Map(
-		open
-			.filter(({ header }) => !here.has(header.branch!))
-			.map(({ id, header: { branch } }) => [id, `the branch ${branch} is ${origin.has(branch!) ? 'on origin and not on this machine' : 'not on this machine, nor on origin as of the last fetch'}${sent(branch!)}`]),
+		open.flatMap(({ id, header }) => {
+			const missing = taskBranches(header).filter((branch) => !here.has(branch));
+			const said = missing.map((branch) => `the branch ${branch} is ${origin.has(branch) ? 'on origin and not on this machine' : 'not on this machine, nor on origin as of the last fetch'}${sent(branch)}`);
+			return said.length ? [[id, said.join('; ')] as const] : [];
+		}),
 	);
 }
 
@@ -40,10 +42,12 @@ export interface UnfinishedTask {
 export function unfinishedTasks(records: readonly TaskRecord[], root: string): UnfinishedTask[] {
 	const { here } = branchesOf(root);
 	const checkouts = checkoutsByBranch(root);
-	return records.flatMap(({ id, header: { status, branch } }) => {
-		if (status !== 'open' || !branch || !here.has(branch)) return [];
-		const path = checkouts.get(branch);
-		const task = { id, branch, commits: unpushedOn(root, branch), files: path ? changedFiles(path) : 0, path };
-		return task.commits || task.files ? [task] : [];
-	});
+	return records.flatMap(({ id, header }) =>
+		(header.status === 'open' ? taskBranches(header) : []).flatMap((branch) => {
+			if (!here.has(branch)) return [];
+			const path = checkouts.get(branch);
+			const task = { id, branch, commits: unpushedOn(root, branch), files: path ? changedFiles(path) : 0, path };
+			return task.commits || task.files ? [task] : [];
+		}),
+	);
 }

@@ -11,7 +11,8 @@ import { memoryHome } from '../../src/core/memory/homes.ts';
 import { layerView } from '../../src/core/memory/standing.ts';
 import { readUsage } from '../../src/core/memory/usage.ts';
 import { captureIo, gitRepo, legacyRecord, tempDir, tempRepo } from '../../test/helpers.ts';
-import { memoryCommand } from './command.ts';
+import { memoryBranch } from './command.ts';
+import { branchOf } from '../../test/fakes.ts';
 
 /** A machine with its own HOME (so its Memory home) and the memory Module on, and a repository with an origin. */
 function machine(settings = '') {
@@ -24,7 +25,7 @@ function machine(settings = '') {
 async function memory(env: NodeJS.ProcessEnv, cwd: string, args: string[], stdin = '') {
 	const io = captureIo(cwd, env, stdin);
 	try {
-		const code = await memoryCommand().run(args, io);
+		const code = await branchOf(memoryBranch).run(args, io);
 		return { code, out: io.stdout.join('\n'), error: undefined };
 	} catch (error) {
 		if (error instanceof KalfaError) return { code: 1, out: io.stdout.join('\n'), error: error.message };

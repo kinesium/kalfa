@@ -24,9 +24,9 @@ interface News {
 }
 
 const NEWS: Partial<Record<Verb, (thread: Thread, by: string, show: string) => News>> = {
-	ask: ({ id }, _by, show) => ({ how: 'asks a question', next: `Read it (${show}), then answer it: kalfa agents request reply ${id}. When the answer is the Operator's to give, ask them first.` }),
-	answer: ({ id }, _by, show) => ({ how: 'is answered', next: `Read the answer and check its proof (${show}), then kalfa agents request done ${id}, or reply with what is missing. Tell the Operator the outcome in a few lines.` }),
-	drop: (_thread, by, show) => ({ how: `was dropped by ${by === 'operator' ? 'the Operator' : `Agent ${by}`}`, next: `Read why (${show}) and tell the Operator the reason in a few lines.` }),
+	ask: ({ id }, _by, show) => ({ how: 'asks a question', next: `Read it (${show}), then answer it: kalfa agents request reply ${id}. When the answer is the user's to give, ask them first.` }),
+	answer: ({ id }, _by, show) => ({ how: 'is answered', next: `Read the answer and check its proof (${show}), then kalfa agents request done ${id}, or reply with what is missing. Tell the user the outcome in a few lines.` }),
+	drop: (_thread, by, show) => ({ how: `was dropped by ${by === 'operator' ? 'the user' : `Agent ${by}`}`, next: `Read why (${show}) and tell the user the reason in a few lines.` }),
 };
 
 function newsOf(thread: Thread): Message | undefined {
@@ -86,7 +86,7 @@ export function tellConversation(thread: Thread, { host, env }: { host: AgentHos
 		const whom = `the conversation that asked, ${sessionWords(kept.session)}`;
 		const { sent, why, unnoticed } = sendLeft(kept.left, kept.id, kept.session.id, kept.session.host === host?.name ? host : undefined);
 		if (sent) return [`${whom}: ${host!.name} types it there as a prompt of its own once that session is free`];
-		return [`${whom}: its next prompt brings it${why ? ` (${why})` : ''}${unnoticed ? `; the Operator gets no notice of it (${unnoticed})` : ''}`];
+		return [`${whom}: its next prompt brings it${why ? ` (${why})` : ''}${unnoticed ? `; the user gets no notice of it (${unnoticed})` : ''}`];
 	} catch (error) {
 		if (!(error instanceof KalfaError)) throw error;
 		return [`the conversation that asked is not told yet: ${error.message}; the next kalfa agents request nudge tells it`];
@@ -94,7 +94,7 @@ export function tellConversation(thread: Thread, { host, env }: { host: AgentHos
 }
 
 export const CONVERSATION_LINE =
-	'This is a conversation: a talk with the Operator about one subject, of no Agent and no repository. It has no Task, no Section and no Plan; the talk and its request threads are the record. Start no workers, and change no repository or live system that an Agent owns (kalfa agents list); reading is free. Such work goes to its owner as a request, one for each Agent (kalfa agents request new --to <agent>), and only after the Operator said yes to it. Each question and each answer comes here as a prompt of its own ("kalfa request result <id>: …"): this conversation replies, checks the proof and says done itself; the request skill says how. What the Operator states to be kept goes into memory at once (kalfa memory add --layer personal).';
+	'This is a conversation: a talk with the user about one subject, of no Agent and no repository. It has no Task, no Section and no Plan; the talk and its request threads are the record. Start no workers, and change no repository or live system that an Agent owns (kalfa agents list); reading is free. Such work goes to its owner as a request, one for each Agent (kalfa agents request new --to <agent>), and only after the user said yes to it. Each question and each answer comes here as a prompt of its own ("kalfa request result <id>: …"): this conversation replies, checks the proof and says done itself; the request skill says how. What the user states to be kept goes into memory at once (kalfa memory add --layer personal).';
 
 const PLACES: Record<NonNullable<Place['kind']>, string> = {
 	shared: 'It counts as Shared: its memory and its requests go to every machine that syncs, so put nothing of a Local project into them, and open no files of one.',

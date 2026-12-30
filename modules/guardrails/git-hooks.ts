@@ -2,7 +2,7 @@
 // agent's git only. The step writes the folder in the machine data folder and
 // asks for three entries in the environment of the agent's commands, which set
 // `core.hooksPath` to it (git 2.31 and later read config from the environment).
-// No repository file changes, and the Operator's own git does not see it.
+// No repository file changes, and the user's own git does not see it.
 //
 // Each hook name has a wrapper that runs the repository's own hook of that
 // name, so every hook the repository has still runs. The repository's hooks

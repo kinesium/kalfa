@@ -1,4 +1,4 @@
-// A deferred item (ADR 0002, amendment 2026-11-08): work the Operator has not
+// A deferred item (ADR 0002, amendment 2026-11-08): work the user has not
 // taken on. It is not memory, so it is not a Memory record: one Markdown file
 // in the `deferred/` folder of its layer in the Memory home, private as the
 // layer is. A YAML header between `---` lines, then the body: why it waits and
@@ -22,7 +22,7 @@ import { formOf, scanNotes } from '../../src/core/planner/note-files.ts';
 import { placeInLayer } from '../../src/core/planner/note-places.ts';
 import { parseVersioned, type VersionedFormat } from '../../src/core/versioned-file.ts';
 
-/** `open` is on the list; `taken` the Operator took on (a Plan or a Task); `dropped` will not be done. */
+/** `open` is on the list; `taken` the user took on (a Plan or a Task); `dropped` will not be done. */
 export const DEFERRED_STATUSES = ['open', 'taken', 'dropped'] as const;
 export type DeferredStatus = (typeof DEFERRED_STATUSES)[number];
 

@@ -1,6 +1,6 @@
 ---
 name: recall
-description: Searches what kalfa remembers (Memory records, Task Records, project docs, old archives) and does the Cleanup that takes a closed Task's findings into Long-term memory. Use before work that may repeat an old decision or fault, when the Operator asks what was decided or found before, when a recall hit on the first prompt looks relevant, or at Task close when kalfa gives the Cleanup steps.
+description: Searches what kalfa remembers (Memory records, Task Records, project docs, old archives) and does the Cleanup that takes a closed Task's findings into Long-term memory. Use before work that may repeat an old decision or fault, when the user asks what was decided or found before, when a recall hit on the first prompt looks relevant, or at Task close when kalfa gives the Cleanup steps.
 ---
 
 # Recall memory
@@ -26,7 +26,7 @@ with `kalfa memory show <id>` (`[[personal:id]]` with `--layer personal`); add
 Put it in the **Remember:** part of the Section, one bullet per finding; the
 old names Memory candidates and Lesson candidates still work. In a session
 without a Task, write the finding at once with `kalfa memory add`, linked as
-the Cleanup links one. What the Operator states goes straight in: a rule with
+the Cleanup links one. What the user states goes straight in: a rule with
 `kalfa rules add` (into its layer's Rule pack), anything else with `kalfa
 memory add`.
 
@@ -39,13 +39,13 @@ only (its hardware, its programs, its paths) gets `--machine <name>`; `kalfa
 memory label <id> --machine <name>` gives it to a record that is there. When a
 layer is over its budget, the steps also list its likely duplicates and its open items: merge
 the duplicates and close each item whose work you can show is done. You
-decide; do not ask the Operator. Then mark the record with `kalfa planner task
+decide; do not ask the user. Then mark the record with `kalfa planner task
 reconciled --task <id>`. The steps also list up to three closed records that
 missed their Cleanup, the oldest first: take their findings in the same way,
 with their own Task as the source, and mark each one. A marked record stays
 among the Task Records while its Plan is open, an open Task names it, or fewer
 than five Active days follow its close; a later Task close then moves it with its
-Checkpoints to the archive of the project's layer, where search still finds it.
+handoffs to the archive of the project's layer, where search still finds it.
 
 **The lint only reports.** `kalfa memory lint` names stale, duplicate and
 over-budget records, broken links, personal records that link into a

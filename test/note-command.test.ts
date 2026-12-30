@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { HOME_FORMAT, homeFormat, KINDS_FORMAT, NOTES_FORMAT } from '../src/core/memory/home-format.ts';
 import { memoryHome } from '../src/core/memory/homes.ts';
-import { notesCommand } from '../src/cli/commands/notes.ts';
+import { notesCommand } from '../modules/planner/commands/notes.ts';
 import { captureIo, machineNamed } from './helpers.ts';
 import { git, stateOf } from './homes-fixtures.ts';
 import { card, document, homeWith, inProject, item, NINE, NINE_LATER, noteMachine, oldTopic, putFiles, rawCard, runNote } from './note-fixtures.ts';
@@ -16,7 +16,7 @@ const KEY = 'github.com/o/shop';
 const OTHER = 'github.com/o/other';
 const TIME = /^\d{4}-\d\d-\d\dT[\d:.]+Z$/;
 
-/** A home that takes Notes, with one of the Operator's, one of an agent and a topic. */
+/** A home that takes Notes, with one of the user's, one of an agent and a topic. */
 async function moved() {
 	const world = noteMachine([KEY, OTHER]);
 	const home = memoryHome(world.env);
@@ -147,7 +147,7 @@ test('a ready Note gets the yes of another machine anew, and that of its own onl
 	const before = stateOf(home);
 	assert.deepEqual((await ready(env, '--operator')).note, first, 'the same machine changes nothing');
 	const desk = machineNamed('desk', env.HOME);
-	assert.match((await ready(desk)).err, /3f9a01bc: ready is the Operator's alone/);
+	assert.match((await ready(desk)).err, /3f9a01bc: ready is the user's alone/);
 	assert.equal(stateOf(home), before);
 	const { note } = await ready(desk, '--operator');
 	assert.equal(note.ready.machine, 'desk');
@@ -160,7 +160,7 @@ test('a ready Note gets the yes of another machine anew, and that of its own onl
 test('show prints the whole Note for a person and names what is for the board alone', async () => {
 	const { run, shop, get } = await moved();
 	const { version, words, made } = await get('3f9a01bc');
-	assert.equal((await run(shop, ['show', '3f9a01bc'])).out, `3f9a01bc (${KEY}): Dark\n\nState: inbox\nMade: ${made.at} on laptop\nThe Operator's: title\nFor the board: rank\nVersion: ${version}\n\nWords of ${words[0]!.written}:\nDark mode?`);
+	assert.equal((await run(shop, ['show', '3f9a01bc'])).out, `3f9a01bc (${KEY}): Dark\n\nState: inbox\nMade: ${made.at} on laptop\nThe user's: title\nFor the board: rank\nVersion: ${version}\n\nWords of ${words[0]!.written}:\nDark mode?`);
 	assert.deepEqual(await run(shop, ['show', 'none']), { code: 1, out: '', err: 'no Note none here (kalfa planner note list --all)' });
 });
 
@@ -224,18 +224,18 @@ test('without --operator kalfa refuses ready, words, what is in yours, and a rem
 	const before = stateOf(home);
 	const set = (fields: object) => document([{ change: '3f9a01bc', base: version, set: fields }]);
 	const refused: [string[], RegExp, string?][] = [
-		[['change', 'abcd0001', '--state', 'ready'], /abcd0001: ready is the Operator's alone/],
-		[['add', '--title', 'T', '--state', 'ready'], /ready is the Operator's alone/],
-		[['add', '--words', 'Not theirs'], /a change of its words is the Operator's alone/],
-		[['change', '3f9a01bc', '--title', 'Other'], /a change of title, which they gave it, is the Operator's alone/],
+		[['change', 'abcd0001', '--state', 'ready'], /abcd0001: ready is the user's alone/],
+		[['add', '--title', 'T', '--state', 'ready'], /ready is the user's alone/],
+		[['add', '--words', 'Not theirs'], /a change of its words is the user's alone/],
+		[['change', '3f9a01bc', '--title', 'Other'], /a change of title, which they gave it, is the user's alone/],
 		[['change', '3f9a01bc', '--title', ''], /a change of title/],
 		[['change', '3f9a01bc', '--topic', ''], /a change of place/],
 		[['change', '3f9a01bc', '--state', 'deferred'], /a change of place/],
 		[['apply'], /a change of its words/, set({ words: [{ text: 'Other' }] })],
 		[['apply'], /a change of its words/, set({ words: null })],
 		[['apply'], /what is listed in yours/, set({ yours: null })],
-		[['apply'], /ready is the Operator's alone/, set({ state: 'ready' })],
-		[['apply'], /to remove it is the Operator's alone/, document([{ remove: '3f9a01bc', base: version }])],
+		[['apply'], /ready is the user's alone/, set({ state: 'ready' })],
+		[['apply'], /to remove it is the user's alone/, document([{ remove: '3f9a01bc', base: version }])],
 		[['apply'], /topic-77aa00ff: to remove it/, document([{ remove: 'topic-77aa00ff', base: topic.version }])],
 		[['apply'], /topic-77aa00ff: a change of name/, document([{ topic: '77aa00ff', base: topic.version, set: { name: 'Other' } }])],
 		[['apply'], /a change of its words/, document([{ add: { id: 'ff01', words: [{ text: 'Not theirs' }] } }])],
@@ -243,7 +243,7 @@ test('without --operator kalfa refuses ready, words, what is in yours, and a rem
 	for (const [args, why, stdin] of refused) assert.match(await refusal(args[0] === 'apply' ? outside : shop, args, stdin), why);
 	assert.equal(stateOf(home), before);
 	const shaped = await apply([{ change: '3f9a01bc', base: version, set: { goal: 'G', doneWhen: 'D', body: 'B', task: { id: 'feat-x' }, booster: { schema: 1 }, title: 'Dark' } }, { topic: '99', set: { key: KEY, name: "An agent's" } }], []);
-	assert.deepEqual([shaped.notes[0]!.yours, shaped.topics[0]!.yours], [['title', 'place'], []], 'what an agent gives is not listed as the Operator\'s');
+	assert.deepEqual([shaped.notes[0]!.yours, shaped.topics[0]!.yours], [['title', 'place'], []], 'what an agent gives is not listed as the user\'s');
 	assert.equal((await json(shop, ['change', '3f9a01bc', '--state', 'done', '--result', 'on their word'])).note.state, 'done');
 });
 
@@ -265,14 +265,14 @@ test('a Note has a kind of work where somebody named one: in its text, its JSON,
 	assert.match(await refusal(shop, ['add', '--title', 'T', '--kind', 'large']), /--kind is small, screen, structure, direction or research, not 'large'/);
 });
 
-test("the kind that the Operator gave is in yours, and an agent's change of it is refused as for the title", async () => {
+test("the kind that the user gave is in yours, and an agent's change of it is refused as for the title", async () => {
 	const { apply, refusal, get, outside, shop, home } = await moved();
 	const { version } = await get('3f9a01bc');
 	const [given] = (await apply([{ change: '3f9a01bc', base: version, set: { kind: 'direction' } }])).notes;
 	assert.deepEqual([given!.kind, given!.yours], ['direction', ['title', 'kind']]);
 	const before = stateOf(home);
 	const set = (fields: object) => document([{ change: '3f9a01bc', base: given!.version, set: fields }]);
-	for (const fields of [{ kind: 'small' }, { kind: null }]) assert.match(await refusal(outside, ['apply'], set(fields)), /3f9a01bc: a change of kind, which they gave it, is the Operator's alone/);
+	for (const fields of [{ kind: 'small' }, { kind: null }]) assert.match(await refusal(outside, ['apply'], set(fields)), /3f9a01bc: a change of kind, which they gave it, is the user's alone/);
 	assert.match(await refusal(shop, ['change', '3f9a01bc', '--kind', 'small']), /a change of kind, which they gave it/);
 	assert.match(await refusal(outside, ['apply', '--operator'], set({ kind: 'large' })), /changes\.0: set\.kind: /);
 	assert.equal(stateOf(home), before);
@@ -281,7 +281,7 @@ test("the kind that the Operator gave is in yours, and an agent's change of it i
 	assert.deepEqual([taken!.kind, taken!.yours], [undefined, []]);
 });
 
-test('what the Operator writes is listed in yours until they empty it', async () => {
+test('what the user writes is listed in yours until they empty it', async () => {
 	const { json, shop } = await moved();
 	const yours = async (...args: string[]) => (await json(shop, ['change', 'abcd0001', '--operator', ...args])).note.yours;
 	assert.deepEqual(await yours('--goal', 'G', '--done-when', 'D'), ['goal', 'doneWhen']);

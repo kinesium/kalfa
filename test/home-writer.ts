@@ -5,13 +5,14 @@
 import { appendFileSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { noteStep } from '../modules/agents/threads.ts';
-import { noteCommand } from '../src/cli/commands/note.ts';
-import { ruleCommand } from '../src/cli/commands/rule.ts';
+import { noteCommand } from '../modules/planner/commands/note.ts';
+import { rulesBranch } from '../modules/rules/commands.ts';
 import { commitHome } from '../src/core/memory/home.ts';
 import { memoryHome } from '../src/core/memory/homes.ts';
 import { withHomeLock } from '../src/core/memory/home-lock.ts';
 import { sleepSync } from '../src/core/sleep.ts';
 import { captureIo } from './helpers.ts';
+import { branchOf } from './fakes.ts';
 
 /** The thread, and the summary of the rules, that every process writes. */
 export const SHARED_THREAD = 'shared';
@@ -40,7 +41,7 @@ const jobs: Record<string, (id: string) => unknown> = {
 	/** A change of the one thread. */
 	note: (id) => noteStep(home, SHARED_THREAD, { by: 'infra', at: new Date().toISOString(), text: id }, id),
 	/** A rule whose id every process wants. */
-	rule: (id) => ruleCommand(new Map(), () => []).run(['add', '--layer', 'personal', '--summary', SHARED_RULE], captureIo(machine, env, id)),
+	rule: (id) => branchOf(rulesBranch({ adapters: new Map(), moduleDirs: () => [] })).run(['add', '--layer', 'personal', '--summary', SHARED_RULE], captureIo(machine, env, id)),
 	/** A Note of its own. */
 	addNote: (id) => noteCommand.run(['add', '--layer', 'personal', '--id', id, '--title', id], captureIo(machine, env)),
 	/** A field of the one Note, which no other process changes: each change is made on the Note as it is then. */

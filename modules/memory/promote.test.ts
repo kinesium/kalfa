@@ -41,7 +41,7 @@ test('without --yes it shows the whole text, where it goes and the links that wo
 		),
 	);
 	assert.match(out, /Records that stay and link to it, as \[\[personal:to-share\]\] from then on: stays\n/);
-	assert.match(out, /Nothing was moved\.[^]*Show the Operator this text, and only with their yes: kalfa memory promote to-share --yes$/);
+	assert.match(out, /Nothing was moved\.[^]*Show the user this text, and only with their yes: kalfa memory promote to-share --yes$/);
 });
 
 test('a link that would name another record there is told as well', async () => {

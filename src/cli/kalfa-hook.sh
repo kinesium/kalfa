@@ -22,7 +22,7 @@
 # there: without the hook's input and output, and in a process group of its own,
 # which goes on when the harness or its terminal ends. `set -m` gives it that
 # group, since macOS has no setsid.
-# On a machine that syncs, a prompt that the Operator typed makes this the
+# On a machine that syncs, a prompt that the user typed makes this the
 # machine in use (ADR 0004; modules/sync/machines.ts): its time is the time of one small file,
 # which is written here, without Node and without a process. kalfa makes the
 # file where it syncs, so elsewhere a prompt costs one look for it.
@@ -61,9 +61,12 @@ woken() {
 }
 
 result_waits() {
-	[[ $event == prompt.submit && -n ${BOOSTER_SESSION_ID:-} ]] || return 1
+	[[ $event == prompt.submit ]] || return 1
+	# Its name as core/host-session.ts gives it: booster's session before that of another host.
+	local session=${BOOSTER_SESSION_ID:-${KALFA_SESSION:-}}
+	[[ -n $session ]] || return 1
 	local results=${XDG_CACHE_HOME:-$HOME/.cache}/kalfa/results file
-	for file in "$results"/*.booster-"${BOOSTER_SESSION_ID//[^A-Za-z0-9_-]/_}".*; do [[ -e $file ]] && return; done
+	for file in "$results"/*-"${session//[^A-Za-z0-9_-]/_}".*; do [[ -e $file ]] && return; done
 	[[ ${KALFA_AGENT_ROLE:-} == main && -n ${KALFA_AGENT:-} ]] || return 1
 	for file in "$results/$KALFA_AGENT".*; do [[ -e $file ]] && return; done
 	return 1

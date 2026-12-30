@@ -28,8 +28,8 @@ export const GIVE_ORDER = [
 	'recap',
 	/** The request threads of the session's Agent, or its own. */
 	'threads',
-	/** The Handoff of the Task the session goes on with; it is only cut, and says where to read it whole. */
-	'handoff',
+	/** The brief of the Task the session goes on with; it is only cut, and says where to read it whole. */
+	'brief',
 	'rules',
 ] as const;
 

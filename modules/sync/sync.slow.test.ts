@@ -6,7 +6,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, wr
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { activeDays, markActiveDay } from '../../src/core/active-days.ts';
-import { writeCheckpoint } from '../../src/core/checkpoint.ts';
+import { writeHandoff } from '../../src/core/handoff.ts';
 import { commitHome } from '../../src/core/memory/home.ts';
 import { HOME_FORMAT } from '../../src/core/memory/home-format.ts';
 import { withHomeLock } from '../../src/core/memory/home-lock.ts';
@@ -122,7 +122,7 @@ for (const [what, stop] of Object.entries(STOPS)) {
 	});
 }
 
-test('Task Records, Checkpoints and Active days of two machines merge; Sections that both add to one record stop the sync, and neither is lost', async () => {
+test('Task Records, handoffs and Active days of two machines merge; Sections that both add to one record stop the sync, and neither is lost', async () => {
 	const { one, two } = await twoMachines();
 	const repos = [one, two].map(() => {
 		const { main } = cloned({}, 'app');
@@ -141,7 +141,7 @@ test('Task Records, Checkpoints and Active days of two machines merge; Sections 
 	start(one, repos[0], 'of-one');
 	close(two, repos[1], 'On two');
 	[one, two].forEach((m, i) => markActiveDay(repos[i]!, m.env, new Date(2026, 11, 3 + i)));
-	writeCheckpoint(repos[0], { task: 'feat-x', trigger: 'auto', at: '2026-12-02T11:00:00.000Z', summary: 'Where one stood.' }, one.env);
+	writeHandoff(repos[0], { task: 'feat-x', trigger: 'auto', at: '2026-12-02T11:00:00.000Z', summary: 'Where one stood.' }, one.env);
 	for (const m of [one, two, one]) await m.synced();
 	assert.deepEqual(one.state(), two.state());
 	assert.deepEqual(Object.keys(one.state().files).filter((path) => /\/(tasks|checkpoints|active-days)\//.test(path)), ['active-days/one', 'active-days/two', 'checkpoints/feat-x/20261202T110000Z-auto.md', 'tasks/feat-x.md', 'tasks/of-one.md'].map(inProject));
@@ -485,7 +485,7 @@ test('syncs that start together end with everything sent once and the machine in
 	assert.deepEqual(one.state(), two.state());
 });
 
-test("nothing of the Operator's git settings changes a merge, and no hook or signature holds it up", async () => {
+test("nothing of the user's git settings changes a merge, and no hook or signature holds it up", async () => {
 	const { root, one, two } = await twoMachines();
 	const hooks = join(root, 'hooks');
 	mkdirSync(hooks);
@@ -499,7 +499,7 @@ test("nothing of the Operator's git settings changes a merge, and no hook or sig
 	writeFileSync(process.env.GIT_CONFIG_GLOBAL, `[core]\n\thooksPath = ${hooks}\n\tattributesFile = ${root}/attributes\n\texcludesFile = ${root}/ignore\n[commit]\n\tgpgSign = true\n[gpg]\n\tprogram = /bin/false\n[merge]\n\tconflictStyle = diff3\n\tff = only\n[push]\n\tgpgSign = true\n[fetch]\n\tprune = true\n`);
 	try {
 		const { outcome, stop } = await two.sync();
-		assert.equal(outcome, 'stopped', 'a merge driver of the Operator would have joined the two');
+		assert.equal(outcome, 'stopped', 'a merge driver of the user would have joined the two');
 		const path = world.path;
 		assert.doesNotMatch(readFileSync(join(stop!.dir, path), 'utf8'), /^\|{7}/m);
 		writeFileSync(join(stop!.dir, path), world.joined);

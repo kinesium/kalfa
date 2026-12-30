@@ -5,7 +5,6 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { agentsModule } from '../modules/agents/handlers.ts';
 import { isAgentPrompt } from '../src/core/agent-host.ts';
 import { continuePrompt } from '../src/core/continue-word.ts';
 import { writeMachineEventTable } from '../src/core/fast-path.ts';
@@ -13,6 +12,7 @@ import { UNTYPED_PROMPT } from '../src/core/typed-prompt.ts';
 import { leaveResult, promptOfResult } from '../src/core/waiting-results.ts';
 import { pathOf, tempDir, tempRepo } from './helpers.ts';
 import { shimIn } from './shim-fixtures.ts';
+import { ownModule } from './fakes.ts';
 
 const bin = tempDir();
 const shim = shimIn(bin, ['session.start']);
@@ -27,7 +27,7 @@ writeFileSync(
 );
 chmodSync(join(bin, 'adapters', 'fake', 'context-probe'), 0o755);
 
-// No machine settings unless a test makes them: the Operator's own must not leak in, nor the session the tests run in.
+// No machine settings unless a test makes them: the user's own must not leak in, nor the session the tests run in.
 const machine = { XDG_CONFIG_HOME: join(tempDir(), 'config'), XDG_CACHE_HOME: join(tempDir(), 'cache'), XDG_DATA_HOME: join(tempDir(), 'data') };
 // The machine table that the first event of a machine makes, for no event.
 mkdirSync(join(machine.XDG_CACHE_HOME, 'kalfa'), { recursive: true });
@@ -170,7 +170,7 @@ test('a prompt starts Node while a result waits for its booster session, or for 
 
 test('a prompt that names a result starts Node also when the result is gone, so the late one can be stopped; no other prompt does', () => {
 	const dirs = machineSettings();
-	writeMachineEventTable(dirs, [agentsModule]);
+	writeMachineEventTable(dirs, [ownModule('agents')]);
 	const root = tempRepo();
 	const runs = (prompt: string) =>
 		execFileSync('bash', [shim, 'fake', 'prompt.submit'], { cwd: root, input: JSON.stringify({ session_id: 's', prompt }), env: { ...env, ...dirs, BOOSTER_SESSION_ID: 's1' } }).toString() !== '';
@@ -261,7 +261,7 @@ test('the prompts that nobody typed are the ones that kalfa or the harness makes
 	assert.deepEqual(UNTYPED.slice(0, 6).filter((prompt) => !isAgentPrompt(prompt)), [], 'and each that the host types is one of these');
 });
 
-test('where a machine syncs, a prompt that the Operator typed leaves its time in one file, without Node; no other one does, and no file is made elsewhere', () => {
+test('where a machine syncs, a prompt that the user typed leaves its time in one file, without Node; no other one does, and no file is made elsewhere', () => {
 	const note = join(tempDir(), 'kalfa', 'memory-shared.sync', 'typed');
 	const dirs = { XDG_DATA_HOME: join(note, '..', '..', '..') };
 	const submit = (prompt: string, event = 'prompt.submit') => execFileSync('bash', [shim, 'fake', event], { cwd: tempDir(), input: JSON.stringify({ session_id: 's', prompt }), env: { ...env, ...dirs } }).toString();

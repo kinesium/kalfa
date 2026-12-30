@@ -1,102 +1,123 @@
-// The Dispatcher runs the handlers of the Core, of the core Modules and of the
-// enabled optional ones for one Core event, in that order, and merges their results. It owns the wakes
-// (core/wake.ts): it takes the session's wake for the event before the
-// handlers run, gives each Module its own data, and writes the wakes the
-// handlers ask for. Their context is fitted under the harness's cap
+// The Dispatcher runs the handlers of the Core and of the Modules that are on
+// for one Core event, in that order, and merges their results. A session start
+// begins with the session report, which the Modules make together (report.ts).
+// It owns the wakes (core/wake.ts): it takes the session's wake for the event
+// before the handlers run, gives each Module its own data, and writes the wakes
+// the handlers ask for. Their context is fitted under the harness's cap
 // (context-fit.ts). Background context comes last, into the room the others
 // leave of it, and not with an event that a handler blocks or stops, since no
 // turn reads it then.
 import { fitContext, type ModuleContext } from './context-fit.ts';
 import type { Background, CoreEvent, DispatchResult, HandlerResult } from './events.ts';
 import { BLOCKING_EVENTS, contextText, STOPPING_EVENTS } from './events.ts';
-import { currentNames, defaultsOn, listNotice, machineList, projectList } from './listed-modules.ts';
-import { CORE_MODULE, type HandlerContext, handlesEvent, type ModuleDefinition } from './modules.ts';
+import { activeModules, listNotice, machineList, projectList } from './listed-modules.ts';
+import { CORE_MODULE, type DispatchContext, type HandlerContext, handlesEvent, type ModuleDefinition, moduleSettings } from './modules.ts';
 import { isPrivateDirIgnored } from './private-dir.ts';
-import { setWake, takeWake } from './wake.ts';
+import type { Registry } from './registry.ts';
+import { arrive, composeReport, type FillingPart, ownParts, type ReportPart, type SessionStart } from './report.ts';
+import { setWake, takeWake, type Wakes } from './wake.ts';
 
-const coreNames = (registry: ReadonlyMap<string, ModuleDefinition>) => [...registry.values()].filter(({ kind }) => kind === 'core').map(({ name }) => name);
-
-/**
- * The Modules that run in this context, each once: the Core, the core Modules,
- * then the machine's own Modules, then those the project file adds, then the
- * default ones that no list names, so a list keeps its order.
- */
-export function activeModules(
-	registry: ReadonlyMap<string, ModuleDefinition>,
-	context: Pick<HandlerContext, 'project' | 'settings'>,
-): { modules: ModuleDefinition[]; unknown: string[] } {
-	const names = new Set([CORE_MODULE, ...coreNames(registry), ...currentNames([...context.settings.modules, ...(context.project?.file?.modules ?? [])]), ...defaultsOn(context.settings).filter((name) => registry.has(name))]);
-	const modules: ModuleDefinition[] = [];
-	const unknown: string[] = [];
-	for (const name of names) {
-		const module = registry.get(name);
-		if (module) modules.push(module);
-		else if (name !== CORE_MODULE) unknown.push(name);
-	}
-	return { modules, unknown };
+/** What the run of one event collects. */
+interface Collected {
+	result: DispatchResult;
+	contexts: ModuleContext[];
+	backgrounds: { module: string; background: NonNullable<HandlerResult['background']> }[];
 }
 
-export async function dispatch(event: CoreEvent, registry: ReadonlyMap<string, ModuleDefinition>, context: HandlerContext): Promise<DispatchResult> {
-	const result: DispatchResult = { context: [], block: [], quiet: true, stop: [], notice: [], given: [] };
-	const contexts: ModuleContext[] = [];
-	const backgrounds: ModuleBackground[] = [];
-	const { modules, unknown } = activeModules(registry, context);
-	if (unknown.length) result.notice.push(`kalfa: kalfa.yaml or the machine settings name unknown Module(s): ${unknown.join(', ')}; check \`kalfa setup doctor\``);
-	// At each session start, not with every event: the list is the Operator's to change when it suits them.
-	if (event.name === 'session.start' && !event.subagent) {
-		const notice = listNotice([machineList(context.settings), projectList(context.project)], (name) => registry.get(name)?.kind === 'core');
-		if (notice) result.notice.push(`kalfa: ${notice}`);
+/** The Core and the Modules that are on here; what is wrong with one of them is a notice. */
+function modulesHere(event: CoreEvent, registry: Registry, context: DispatchContext, notice: string[]): ModuleDefinition[] {
+	const { modules, unknown, problems } = activeModules(registry, context);
+	if (unknown.length) notice.push(`kalfa: kalfa.yaml or the machine settings name unknown Module(s): ${unknown.join(', ')}; check \`kalfa setup doctor\``);
+	notice.push(...problems.map((problem) => `kalfa: ${problem}`));
+	// At each session start, not with every event: the list is the user's to change when it suits them.
+	const changed = event.name === 'session.start' && !event.subagent ? listNotice([machineList(context.machine), projectList(context.project)]) : undefined;
+	if (changed) notice.push(`kalfa: ${changed}`);
+	const core = registry.get(CORE_MODULE);
+	return [...(core ? [core] : []), ...modules];
+}
+
+/** What the handlers of the Module get besides the event. */
+const contextOf = (module: ModuleDefinition, context: DispatchContext, wakes?: Wakes): HandlerContext => {
+	const wake = wakes?.[module.name];
+	return { ...context, settings: moduleSettings(module, context), ...(wake && { wake }) };
+};
+
+const failure = (module: string, event: CoreEvent, error: unknown): string => `kalfa: Module ${module} failed on ${event.name}: ${(error as Error).message}`;
+
+/** The session report; a Module whose part fails is a notice, and the others still give theirs. */
+async function report(event: SessionStart, modules: readonly ModuleDefinition[], context: DispatchContext, { result, contexts }: Collected): Promise<void> {
+	const reporting = modules.filter((module) => module.report && handlesEvent(module, event.name, context));
+	if (!reporting.length) return;
+	const arrived = await arrive(event, context);
+	const parts: (ReportPart | FillingPart)[] = ownParts(modules, context);
+	for (const module of reporting) {
+		try {
+			parts.push(...(await module.report!(event, { ...contextOf(module, context), ...(arrived && { arrived }) })));
+		} catch (error) {
+			result.notice.push(failure(module.name, event, error));
+		}
 	}
+	const composed = composeReport(parts, context.contextCap);
+	if (composed?.context) contexts.push({ module: CORE_MODULE, context: composed.context, gives: composed.gives });
+	if (composed?.summary) result.summary = composed.summary;
+	if (composed?.notice) result.notice.push(composed.notice);
+}
+
+/** Runs one handler and adds what it gives back; the failure of a guard stops the action. */
+async function handle(event: CoreEvent, module: ModuleDefinition, context: DispatchContext, wakes: Wakes | undefined, { result, contexts, backgrounds }: Collected): Promise<HandlerResult['wake']> {
+	try {
+		const out = await module.handlers[event.name]!(event, contextOf(module, context, wakes));
+		if (out?.context) contexts.push({ module: module.name, context: out.context, gives: out.gives });
+		if (out?.notice) result.notice.push(out.notice);
+		if (out?.block && BLOCKING_EVENTS.has(event.name)) {
+			result.block.push(out.block);
+			result.quiet &&= out.quiet === true;
+		}
+		if (out?.stop && STOPPING_EVENTS.has(event.name)) result.stop.push(out.stop);
+		if (out?.background) backgrounds.push({ module: module.name, background: out.background });
+		return out?.wake;
+	} catch (error) {
+		const message = failure(module.name, event, error);
+		if (module.failClosed?.includes(event.name) && BLOCKING_EVENTS.has(event.name)) {
+			result.block.push(`${message} (the action is stopped because this guard could not run)`);
+			result.quiet = false;
+		} else result.notice.push(message);
+		return undefined;
+	}
+}
+
+export async function dispatch(event: CoreEvent, registry: Registry, context: DispatchContext): Promise<DispatchResult> {
+	const collected: Collected = { result: { context: [], block: [], quiet: true, stop: [], notice: [], given: [] }, contexts: [], backgrounds: [] };
+	const { result } = collected;
+	const modules = modulesHere(event, registry, context, result.notice);
 	// A subagent shares the session id but not the conversation: it neither takes nor sets a wake.
 	const root = event.subagent ? undefined : context.project?.root;
 	const wakes = root ? takeWake(root, event.name, event.sessionId) : undefined;
 
+	if (event.name === 'session.start') await report(event, modules, context, collected);
 	for (const module of modules) {
-		const handler = module.handlers[event.name];
-		if (!handler || !handlesEvent(module, event.name, context)) continue;
-		try {
-			const wake = wakes?.[module.name];
-			const out = await handler(event, wake ? { ...context, wake } : context);
-			if (out?.context) contexts.push({ module: module.name, context: out.context, gives: out.gives });
-			if (out?.notice) result.notice.push(out.notice);
-			if (out?.block && BLOCKING_EVENTS.has(event.name)) {
-				result.block.push(out.block);
-				result.quiet &&= out.quiet === true;
-			}
-			if (out?.stop && STOPPING_EVENTS.has(event.name)) result.stop.push(out.stop);
-			if (out?.wake && root) writeWake(root, event, module.name, out.wake);
-			if (out?.background) backgrounds.push({ module: module.name, background: out.background });
-		} catch (error) {
-			const message = `kalfa: Module ${module.name} failed on ${event.name}: ${(error as Error).message}`;
-			if (module.failClosed?.includes(event.name) && BLOCKING_EVENTS.has(event.name)) {
-				result.block.push(`${message} (the action is stopped because this guard could not run)`);
-				result.quiet = false;
-			} else result.notice.push(message);
-		}
+		if (!module.handlers[event.name] || !handlesEvent(module, event.name, context)) continue;
+		const wake = await handle(event, module, context, wakes, collected);
+		if (wake && root) writeWake(root, event, module.name, wake);
 	}
 	if (!result.block.length) result.quiet = false;
-	const { texts, cut } = fitContext(contexts, context.contextCap);
+	const { texts, cut } = fitContext(collected.contexts, context.contextCap);
 	result.context = texts;
 	if (cut) result.cut = cut;
 	const reads = !result.block.length && !result.stop.length;
-	for (const background of reads ? backgrounds : []) addBackground(result, event, background, context.contextCap);
+	for (const { module, background } of reads ? collected.backgrounds : []) addBackground(result, event, module, background, context.contextCap);
 	return result;
 }
 
-interface ModuleBackground {
-	module: string;
-	background: (room: number) => Background | undefined;
-}
-
 /** Adds a Module's background context to `result`; a failure is a notice, as a handler's is. */
-function addBackground(result: DispatchResult, event: CoreEvent, { module, background }: ModuleBackground, cap = Number.POSITIVE_INFINITY): void {
+function addBackground(result: DispatchResult, event: CoreEvent, module: string, background: (room: number) => Background | undefined, cap = Number.POSITIVE_INFINITY): void {
 	try {
 		const part = background(cap - contextText([...result.context, '']).length);
 		if (part?.context) result.context.push(part.context);
 		if (part?.notice) result.notice.push(part.notice);
 		if (part?.given) result.given.push(part.given);
 	} catch (error) {
-		result.notice.push(`kalfa: Module ${module} failed on ${event.name}: ${(error as Error).message}`);
+		result.notice.push(failure(module, event, error));
 	}
 }
 

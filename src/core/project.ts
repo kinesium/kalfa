@@ -1,8 +1,11 @@
-// The project a session works in: the repository root and its committed
-// project file. A repository without `kalfa.yaml` gets the Core alone.
-import { existsSync } from 'node:fs';
+// The project a session works in: the repository root and its committed project
+// file, or a folder outside git in which a Task was started. Such a folder has a
+// mark in its private folder, and no project file.
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
+import { PRIVATE_DIR } from './private-dir.ts';
 import { readVersioned, type VersionedFormat } from './versioned-file.ts';
 
 export const PROJECT_FILE = 'kalfa.yaml';
@@ -47,12 +50,23 @@ export interface Project {
 	file: ProjectFile | undefined;
 }
 
-/** The nearest directory at or above `dir` that holds `.git` (a folder, or a file in a work tree). */
+/** The mark of a folder outside git that is a project. */
+const FOLDER_MARK = join(PRIVATE_DIR, 'folder');
+
+/** The nearest directory at or above `dir` that holds `.git` (a folder, or a file in a work tree), or that is marked as a project; the home folder is one for itself alone. */
 export function repoRootOf(dir: string): string | undefined {
 	for (let at = dir; ; at = dirname(at)) {
 		if (existsSync(join(at, '.git'))) return at;
+		if (existsSync(join(at, FOLDER_MARK)) && (at === dir || at !== homedir())) return at;
 		if (dirname(at) === at) return undefined;
 	}
+}
+
+/** Makes the folder `dir`, which is in no repository, a project. */
+export function markFolder(dir: string): Project {
+	mkdirSync(join(dir, PRIVATE_DIR), { recursive: true });
+	writeFileSync(join(dir, FOLDER_MARK), 'This folder has Tasks of kalfa (https://github.com/kinesium/kalfa).\n');
+	return { root: dir, file: undefined };
 }
 
 /** The project around `cwd`; `undefined` outside a repository. */

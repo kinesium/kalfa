@@ -1,4 +1,4 @@
-// What the Operator reads and types: `kalfa sync now` with a merge that waits, the
+// What the user reads and types: `kalfa sync now` with a merge that waits, the
 // bundle in place of a remote, and the questions of `kalfa sync init`.
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';

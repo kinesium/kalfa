@@ -5,20 +5,18 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { personalLayer, projectLayerOfKey, readLayer } from '../../src/core/memory/home.ts';
 import { memoryHome } from '../../src/core/memory/homes.ts';
-import type { HandlerContext } from '../../src/core/modules.ts';
+import type { DispatchContext } from '../../src/core/modules.ts';
 import { loadProject } from '../../src/core/project.ts';
 import { loadSettings } from '../../src/core/settings.ts';
 import { KalfaError } from '../../src/core/errors.ts';
-import { fakeAdapter } from '../../test/fakes.ts';
+import { defaultsOf, fakeAdapter, kalfaModules, raise } from '../../test/fakes.ts';
 import { captureIo, gitRepo, tempRepo } from '../../test/helpers.ts';
 import { inProject, putFiles, rawCard } from '../../test/note-fixtures.ts';
 import { openIndex } from '../memory/search.ts';
-import { memorySettings } from '../memory/settings.ts';
-import { deferCommand } from './command.ts';
+import type { MemorySettings } from '../memory/settings.ts';
+import { deferCommand } from './commands/defer.ts';
 import { itemPath, scanDeferred } from './deferred.ts';
-import { plannerModule } from './handlers.ts';
 import { dispatch } from '../../src/core/dispatcher.ts';
-import { modules } from '../../src/modules/index.ts';
 
 const KEY = 'github.com/someone/project';
 
@@ -46,8 +44,8 @@ async function defer(cwd: string, env: NodeJS.ProcessEnv, args: string[], stdin 
 
 const homeLog = (env: NodeJS.ProcessEnv) => execFileSync('git', ['-C', memoryHome(env), 'log', '--format=%s'], { encoding: 'utf8' }).trim().split('\n');
 
-function contextOf(repo: string, env: NodeJS.ProcessEnv): HandlerContext {
-	return { project: loadProject(repo), settings: loadSettings(env), env, capabilities: fakeAdapter.capabilities };
+function contextOf(repo: string, env: NodeJS.ProcessEnv): DispatchContext {
+	return { project: loadProject(repo), machine: loadSettings(env), env, capabilities: fakeAdapter.capabilities };
 }
 
 test('defer add writes one item file in the layer\'s deferred folder, not a Memory record, and commits it', async () => {
@@ -72,7 +70,7 @@ test('defer list and show --json pin the contract of src/cli/json.ts', async () 
 	};
 	assert.deepEqual(await json('list'), { schema: 2, items: [], problems: [] });
 
-	await defer(repo, env, ['add', '--layer', 'personal', '--summary', 'Quiz feature'], 'Why: later.\nSource: the Operator.');
+	await defer(repo, env, ['add', '--layer', 'personal', '--summary', 'Quiz feature'], 'Why: later.\nSource: the user.');
 	await defer(repo, env, ['add', '--layer', 'project', '--summary', 'DNS writes', '--when', 'a second domain is needed']);
 	await defer(repo, env, ['add', '--layer', 'project', '--summary', 'Fork the parser']);
 	await defer(repo, env, ['drop', 'fork-the-parser', 'fixed upstream']);
@@ -84,7 +82,7 @@ test('defer list and show --json pin the contract of src/cli/json.ts', async () 
 	assert.deepEqual(await json('list'), { schema: 2, items: [quiz, dns], problems: [] });
 	assert.deepEqual(await json('list', '--all'), { schema: 2, items: [quiz, dns, fork], problems: [] });
 	assert.deepEqual(await json('list', '--layer', 'project'), { schema: 2, items: [dns], problems: [] });
-	assert.deepEqual(await json('show', 'quiz-feature'), { schema: 2, item: { ...quiz, body: 'Why: later.\nSource: the Operator.' } });
+	assert.deepEqual(await json('show', 'quiz-feature'), { schema: 2, item: { ...quiz, body: 'Why: later.\nSource: the user.' } });
 	assert.deepEqual(await json('show', 'dns-writes'), { schema: 2, item: { ...dns, body: '' } });
 
 	writeFileSync(itemPath(projectLayerOfKey(memoryHome(env), KEY), 'broken'), 'no header\n');
@@ -118,17 +116,17 @@ test('defer list shows open items of both layers; take and drop leave the list a
 
 test('the session start counts the open items per layer, not lists them; a broken file is named, not fatal', async () => {
 	const { repo, env } = machine();
-	const start = () => plannerModule.handlers['session.start']({ name: 'session.start', harness: 'fake', cwd: repo, source: 'startup' }, contextOf(repo, env));
-	assert.equal(start(), undefined);
-	await defer(repo, env, ['add', '--layer', 'personal', '--summary', 'Quiz feature', '--when', 'the Operator asks']);
+	const start = () => raise('planner', { name: 'session.start', harness: 'fake', cwd: repo, source: 'startup' }, contextOf(repo, env));
+	assert.equal(await start(), undefined);
+	await defer(repo, env, ['add', '--layer', 'personal', '--summary', 'Quiz feature', '--when', 'the user asks']);
 	await defer(repo, env, ['add', '--layer', 'project', '--summary', 'Fork the parser']);
 	await defer(repo, env, ['add', '--layer', 'project', '--summary', 'Deploy action']);
 	await defer(repo, env, ['drop', 'deploy-action', 'not', 'needed']);
 	writeFileSync(itemPath(personalLayer(memoryHome(env)), 'broken'), 'no header');
-	const result = start();
+	const result = await start();
 	assert.equal(
 		result?.context,
-		'Deferred items: 2 open (personal 1, project 1; 1 with a condition). The list: kalfa defer list. The Operator takes one on; a condition is only something to report, it never starts the work.',
+		'Deferred items: 2 open (personal 1, project 1; 1 with a condition). The list: kalfa defer list. The user takes one on; a condition is only something to report, it never starts the work.',
 	);
 	assert.doesNotMatch(result?.context ?? '', /quiz-feature|fork-the-parser|when:/, 'no item lines');
 	assert.match(result?.notice ?? '', /^kalfa: planner: 2 deferred items\nkalfa: deferred items left out: .*broken\.md/);
@@ -137,14 +135,14 @@ test('the session start counts the open items per layer, not lists them; a broke
 test('a layer with no open item is left out of the count', async () => {
 	const { repo, env } = machine();
 	await defer(repo, env, ['add', '--layer', 'project', '--summary', 'Fork the parser']);
-	const result = plannerModule.handlers['session.start']({ name: 'session.start', harness: 'fake', cwd: repo, source: 'startup' }, contextOf(repo, env));
+	const result = await raise('planner', { name: 'session.start', harness: 'fake', cwd: repo, source: 'startup' }, contextOf(repo, env));
 	assert.match(result?.context ?? '', /^Deferred items: 1 open \(project 1\)\. The list:/);
 });
 
 test('memory search finds a deferred item and names how to read it', async () => {
 	const { repo, env } = machine();
 	await defer(repo, env, ['add', '--layer', 'project', '--summary', 'Walrus gateway rewrite'], 'Waits for the Envoy upgrade.');
-	const hits = openIndex({ project: loadProject(repo), env, archives: memorySettings.parse({}).archives }).search('walrus envoy', 5);
+	const hits = openIndex({ project: loadProject(repo), env, archives: defaultsOf<MemorySettings>('memory').archives }).search('walrus envoy', 5);
 	assert.deepEqual(
 		hits.map((h) => `${h.kind} ${h.title} — ${h.ref}`),
 		[`deferred deferred: Walrus gateway rewrite — kalfa defer show walrus-gateway-rewrite (${KEY})`],
@@ -154,7 +152,7 @@ test('memory search finds a deferred item and names how to read it', async () =>
 test('with no Module turned on the deferred list works and the session start counts it', async () => {
 	const { repo, env } = machine();
 	assert.equal((await defer(repo, env, ['add', '--layer', 'project', '--summary', 'Fork the parser'])).code, 0);
-	const result = await dispatch({ name: 'session.start', harness: 'fake', cwd: repo, source: 'startup' }, modules, contextOf(repo, env));
+	const result = await dispatch({ name: 'session.start', harness: 'fake', cwd: repo, source: 'startup' }, kalfaModules, contextOf(repo, env));
 	assert.match(result.context.join('\n'), /Deferred items: 1 open \(project 1\)/);
 	assert.deepEqual(result.notice, ['kalfa: planner: 1 deferred item']);
 });

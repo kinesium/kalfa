@@ -1,6 +1,6 @@
 // The Root Hubs at session start (ADR 0003): each layer's Root Hub, a short
 // map of the layer, loads in the session report in place of its index lines.
-// A Root Hub over its limit loads cut, never refused: the Operator gets a
+// A Root Hub over its limit loads cut, never refused: the user gets a
 // notice and the lint names it. The Core finds the Root Hub (the record
 // `root`, or the end of its supersede chain) and keeps room for it.
 import { cutText } from '../../src/core/cut-text.ts';

@@ -1,6 +1,6 @@
 // A worker session (ADR 0005): a session of an Agent that does one Task. Two
 // starts give it its work: `kalfa agents worker --for` gives the work of a taken
-// request thread, and `kalfa agents worker` gives work the Operator asked of the
+// request thread, and `kalfa agents worker` gives work the user asked of the
 // session that runs it (the Agent's main session, mostly). Work whose result is
 // a file of the repository gets a branch, and a worktree of its own to do it in;
 // work with none (research, a diagnosis, an install) gets a name, and runs in
@@ -10,16 +10,16 @@
 // Task's close reports to that source: in the thread, with a nudge to the
 // session on it, or to the starting session as a prompt. A done thread has no
 // session, so there the Agent's main session gets the result. In a session the
-// Operator talks to, that prompt comes once the session is free, and one of the
-// Operator's before it brings the result instead (results.ts). A result that
+// user talks to, that prompt comes once the session is free, and one of the
+// user's before it brings the result instead (results.ts). A result that
 // waits is reported. A worker whose Done when holds has nothing left to do, so
 // its session closes once its turn has ended, and the host shows it as finished,
-// with its proof, until the Operator has seen the result; one whose Done when
+// with its proof, until the user has seen the result; one whose Done when
 // does not hold stays open to be looked at. A worker starts no workers. An
 // orchestrator's Task reports and ends its session the same way (orchestrator.ts
 // starts one).
 import { basename, dirname, join } from 'node:path';
-import { startTask } from '../../src/cli/commands/task.ts';
+import { startTask } from '../planner/api.ts';
 import { taskWorktree, type TaskWorktreeDeps } from '../../src/cli/task-worktree.ts';
 import type { Agent, Role } from '../../src/core/agents.ts';
 import type { AgentHost } from '../../src/core/agent-host.ts';
@@ -57,9 +57,9 @@ export type WorkerDeps = StartDeps & TaskWorktreeDeps;
 const sourceWords = (agent: string, source: WorkSource): { work: string; report: string } =>
 	'thread' in source
 		? { work: `Agent ${agent} gives this session the work of request thread ${source.thread} (kalfa agents request show ${source.thread})`, report: "The close reports to the thread's own session, which answers the thread." }
-		: { work: `Agent ${agent} gives this session work the Operator asked for in session ${source.starter.id}`, report: 'The close reports to that session.' };
+		: { work: `Agent ${agent} gives this session work the user asked for in session ${source.starter.id}`, report: 'The close reports to that session.' };
 
-export const readTask = (task: string): string => `Read the Task: kalfa planner task show --handoff --task ${task}.`;
+export const readTask = (task: string): string => `Read the Task: kalfa planner task show --brief --task ${task}.`;
 
 /** How a worker on a branch works. */
 export const WORKER_LINE = "Do it under this repository's rules; record each logical Section with kalfa planner section close, and close the Task with kalfa planner task close when its Done when holds or cannot hold.";
@@ -187,12 +187,12 @@ export function closeNudge(thread: Thread, record: TaskRecord, root: string): Nu
 		thread.status === 'answered'
 			? ` and check it. The thread is answered already: answer it again (${answer}) only where the result changes the answer or adds to it, else do nothing more.`
 			: `, check it, then answer the thread with its proof (${answer}), or give what is left to another worker.`;
-	return nudgeTo(thread, 'receiver', `kalfa request ${thread.id}: the worker's Task ${record.id} closed (Done when ${verdictOf(record)}). Read its result (kalfa agents request show ${thread.id}; kalfa planner task show --handoff --task ${record.id} in ${root})${next}`);
+	return nudgeTo(thread, 'receiver', `kalfa request ${thread.id}: the worker's Task ${record.id} closed (Done when ${verdictOf(record)}). Read its result (kalfa agents request show ${thread.id}; kalfa planner task show --brief --task ${record.id} in ${root})${next}`);
 }
 
-/** The prompt that tells a starting session the Operator does not talk to, an orchestrator, of its worker's result. */
+/** The prompt that tells a starting session the user does not talk to, an orchestrator, of its worker's result. */
 export const resultPrompt = (record: TaskRecord, root: string): string =>
-	`kalfa worker result: Task ${record.id} closed (Done when ${verdictWords(record)}): ${oneLine(record.header.goal, GOAL_MAX)}. Read its result (kalfa planner task show --handoff --task ${record.id} in ${root}), check its proof, then go on with the parts that waited for it, or give what is left to another worker.`;
+	`kalfa worker result: Task ${record.id} closed (Done when ${verdictWords(record)}): ${oneLine(record.header.goal, GOAL_MAX)}. Read its result (kalfa planner task show --brief --task ${record.id} in ${root}), check its proof, then go on with the parts that waited for it, or give what is left to another worker.`;
 
 /** The most characters of a goal and of a finish line's answer in a result; the Task Record holds the rest. */
 const GOAL_MAX = 200;
@@ -204,19 +204,19 @@ const doerOf = (record: TaskRecord): ResultKind & Role => (record.header.parts ?
 /** How the session that started the worker or orchestrator reads a closed Task. The command names the main checkout, which holds the record, since the worktree can be gone by then. */
 export function resultOf(record: TaskRecord, root: string): { text: string; line: string; turn: string } {
 	const goal = oneLine(record.header.goal, GOAL_MAX);
-	const show = `kalfa planner task show --handoff --task ${record.id}, in ${mainCheckout(root)}`;
+	const show = `kalfa planner task show --brief --task ${record.id}, in ${mainCheckout(root)}`;
 	const check = namedRole(record) === 'worker' ? 'see that it answers the goal, without doing the work again,' : 'check its proof once with a read-only command';
 	return {
 		text: [`Task ${record.id} closed by its ${doerOf(record)}: ${goal}`, `  Done when: ${oneLine(record.close?.get(DONE_WHEN_PART) ?? 'not answered', ANSWER_MAX)}`, `  Its record: ${show}`].join('\n'),
 		line: `Task ${record.id} closed, Done when ${verdictWords(record)}: ${goal}`,
-		turn: `Read its record (${show}), ${check} and tell the Operator in a few lines.`,
+		turn: `Read its record (${show}), ${check} and tell the user in a few lines.`,
 	};
 }
 
 /**
  * Reports the closed Task of a worker or an orchestrator to the session that started it, or to the
  * Agent's main session when that one has ended or none is given (the work of a done thread): the
- * result is left for it and sent as a prompt (results.ts); a starting session the Operator does not
+ * result is left for it and sent as a prompt (results.ts); a starting session the user does not
  * talk to gets only a prompt.
  * Returns whether the result is where its session finds it, and the line that
  * says so; nothing when the session that closes the Task, the one of `env`, would get its own result.

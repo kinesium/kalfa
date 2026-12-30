@@ -1,16 +1,31 @@
-schema: 1
-kind: core
-description: The work data of every repository. Tasks with their Sections, Plans and the Recap at session start, the continue word and the Checkpoints; the view of the open work (active and proposed Plans, open Tasks, Notes by state, Plan faults), the account of where the work stood (/where-was-i, from kalfa planner recap) and the capture of deferred work as a Note in the state deferred (kalfa planner note, private in the Memory home; kalfa defer in a home from before the Notes) or a proposed Plan; and the refusal, in an agent's shell, of the Operator's rights over a Note (--operator) and of kalfa planner note apply.
+schema: 2
+title: Tasks and notes
+summary: What is worked on and what waits, carried over between sessions
+about: >
+  A Task holds one piece of work: its goal and finish line, where it stands now, and each closed Section with its proof.
+  A Plan is a page over several Tasks, and a Note is work that is no Task yet.
+  A session starts with what is open, and goes on with its Task after a new context.
+recommended: true
+why: Work goes on where it stopped, in any later session and in any harness.
+uses: [agents]
 needs:
   - capability: context-injection
     without: no Plans, Tasks, Recap or count of the Notes at session start; the agent runs kalfa planner plan list, kalfa planner task list and kalfa planner note list itself
   - capability: command-block
-    without: kalfa still refuses a Note's ready, its words and what the Operator gave it without --operator, but nothing stops an agent that gives the flag
+    without: kalfa still refuses a Note's ready, its words and what the user gave it without --operator, but nothing stops an agent that gives the flag
   - capability: task-list
     without: a closed Section stays in the Task Record only
   - capability: compaction
-    without: a compaction keeps what the harness chooses, and the Task gets no Checkpoint
-commands:
+    without: a compaction keeps what the harness chooses, and the Task gets no handoff
+events:
+  session.start:
+  prompt.submit: { on-wake: true }
+  # A payload with neither of these starts nothing.
+  command.before: { matches: '--operator|note.*apply', on-failure: block }
+  compact.before:
+  compact.after:
+  section.close:
+approvals:
   allow:
     - kalfa planner plan list*
     - kalfa planner plan show *
@@ -20,7 +35,7 @@ commands:
     - kalfa planner recap*
     - kalfa planner note list*
     - kalfa planner note show *
-    # It can set nothing that is the Operator's: the Module refuses --operator in an agent's shell.
+    # It can set nothing that is the user's: the Module refuses --operator in an agent's shell.
     - kalfa planner note add *
     # The old names (ADR 0007), until no caller has one.
     - kalfa plan list*

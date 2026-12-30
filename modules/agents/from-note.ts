@@ -1,6 +1,6 @@
-// The start of an autonomous Task from the Note that the Operator marked
+// The start of an autonomous Task from the Note that the user marked
 // (`--note`, ADR 0005 and 0006). The goal, the finish line, the kind and the mode
-// come from the Note, so an agent gives none of the Operator's yes itself. The
+// come from the Note, so an agent gives none of the user's yes itself. The
 // Note is tied to the Task in the step that makes the Task, under the lock of its
 // home, so two starts at once make one Task and a mark that was taken back
 // meanwhile starts nothing. The Note stays in the inbox: its `task` says that it
@@ -40,12 +40,12 @@ function refusedNote(kept: Kept<Note>, { agent, env }: Reader): string | undefin
 	const { mode, state } = kept.value;
 	const key = projectOf(kept);
 	const here = thisMachine(env);
-	if (!mode) return 'it is not marked as autonomous, which the Operator alone does; guided work starts with a goal and --done-when';
+	if (!mode) return 'it is not marked as autonomous, which the user alone does; guided work starts with a goal and --done-when';
 	if (isClosed(state)) return `only a Note in the inbox starts, and this one is ${state}`;
 	if (key === undefined || key !== agent.store) return `it is of ${key ?? 'no project'}, and a session of Agent ${agent.name} starts the work of ${agent.store ?? 'its own repository'} alone`;
 	const closed = closedToAutonomous(readRegistry(homeOfKey(env, key)), key);
 	if (closed) return closed;
-	if (mode.machine !== undefined && mode.machine !== here) return `it was marked on ${mode.machine}, which is the machine that starts it; to start it on ${here ?? 'this one'}, the Operator marks it here`;
+	if (mode.machine !== undefined && mode.machine !== here) return `it was marked on ${mode.machine}, which is the machine that starts it; to start it on ${here ?? 'this one'}, the user marks it here`;
 	return undefined;
 }
 

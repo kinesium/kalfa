@@ -1,8 +1,8 @@
 // `kalfa herdr space new`: the guided form over `kalfa herdr space open`. The form has no
-// logic of its own: it asks the Operator for each value, offers a default for
+// logic of its own: it asks the user for each value, offers a default for
 // every value that can have one, and builds the same `SpaceRequest` the
 // `space open` flags build. `spaceOpenCommand` renders that request as the
-// matching command line, so the Operator sees what runs and can type it next
+// matching command line, so the user sees what runs and can type it next
 // time. The form depends on `Prompter` only, so tests give set answers.
 import { existsSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -14,6 +14,7 @@ import { listRecords } from '../../src/core/task-store.ts';
 import { type GitRun, remoteDefault } from '../../src/core/worktree.ts';
 import type { Choice, Prompter } from '../../src/cli/prompter.ts';
 import { expandHome, type FirstPrompt, type ModelChoice, type PresetTab, presetTabs, resolveRepo, type SpaceRequest, type SpaceSettings, tabKey } from './space.ts';
+import { taskBranches } from '../../src/core/task-record.ts';
 
 export interface FormContext {
 	settings: SpaceSettings;
@@ -164,14 +165,14 @@ async function askMode(prompter: Prompter, start: FormStart | undefined, hasOpen
 	return prompter.select('What to open', modes, { default: modes[0]!.value });
 }
 
-/** Asks the Operator for each value of a space, with its default, and builds the request. */
+/** Asks the user for each value of a space, with its default, and builds the request. */
 export async function askSpace(prompter: Prompter, ctx: FormContext, start?: FormStart): Promise<SpaceRequest> {
 	const presetNames = Object.keys(ctx.settings.presets);
 	if (!presetNames.length && !ctx.harness) throw new KalfaError('no Preset to open: add one under settings.herdr.presets in the machine settings (~/.config/kalfa/config.yaml)');
 
 	const main = await prompter.search('Repository', repoChoices(ctx));
 	/** An open Task without a branch has no worktree to open. */
-	const openTasks = listRecords(main, ctx.env).flatMap((record) => (record.header.status === 'open' && record.header.branch ? [{ id: record.id, goal: record.header.goal, branch: record.header.branch }] : []));
+	const openTasks = listRecords(main, ctx.env).flatMap(({ id, header }) => (header.status === 'open' ? taskBranches(header).slice(0, 1).map((branch) => ({ id, goal: header.goal, branch })) : []));
 	const mode = await askMode(prompter, start, openTasks.length > 0);
 
 	const request: SpaceRequest = { main };

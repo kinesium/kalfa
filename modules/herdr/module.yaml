@@ -1,5 +1,41 @@
-schema: 1
-advice:
-  recommended: false
-  why: It is only for a machine where the sessions run in Herdr.
-description: Starts the next session on an open Task, in a new Herdr tab or in the background; shows every agent session with its Task on a board (kalfa herdr board), labels the panes with their Task and Next, and closes workspaces whose Tasks are all closed after the Operator's yes; opens a repository's Workspace from a Preset, and a worktree for a Task (kalfa herdr space open); says when Herdr cannot show the session's state.
+schema: 2
+title: Herdr
+summary: Agent sessions and workspaces in Herdr
+about: >
+  It starts the next session on an open Task in a new Herdr tab or in the background, shows every agent session with its Task on a board, and labels the panes with their Task and what is next.
+  A repository's Workspace opens from a Preset, with a worktree for a Task where one is named, and one whose Tasks are all closed is closed after your yes.
+recommended: false
+why: It is only for a machine where the sessions run in Herdr.
+first: Herdr
+requires: [planner]
+events:
+  session.start:
+  section.close:
+  task.close:
+settings:
+  presets:
+    description: The tabs that a Workspace opens with, by the name of the Preset; each tab runs an agent or a command
+    type: object
+    propertyNames: { pattern: '^[a-z][a-z0-9_-]*$' }
+    additionalProperties:
+      type: array
+      minItems: 1
+      items:
+        anyOf:
+          - type: object
+            additionalProperties: false
+            required: [agent]
+            properties: { agent: { type: string, minLength: 1 }, label: { type: string, minLength: 1 }, model: { type: string, minLength: 1 } }
+          - type: object
+            additionalProperties: false
+            required: [run, label]
+            properties: { run: { type: string, minLength: 1 }, label: { type: string, minLength: 1 } }
+    default: {}
+  default-preset:
+    description: The Preset that opens where none is named
+    type: string
+  space-dirs:
+    description: Folders where a bare repository name is looked up, in order
+    type: array
+    items: { type: string, pattern: '^(/|~/)' }
+    default: []

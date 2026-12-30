@@ -11,10 +11,10 @@ import { hookCommand } from '../src/cli/commands/hook.ts';
 import { projectLayerOfKey } from '../src/core/memory/home.ts';
 import { memoryHome } from '../src/core/memory/homes.ts';
 import { commitPack, type PackRule, packRulesDir } from '../src/core/rules/pack.ts';
-import { modules } from '../src/modules/index.ts';
 import { captureIo, tempDir } from './helpers.ts';
 import { fakeHost, inSession, machine, ownArgs, worker } from './request-fixtures.ts';
 import { cloned, git } from './space-fixtures.ts';
+import { kalfaModules } from './fakes.ts';
 
 const ALWAYS = '.claude/rules/kalfa-project/always.md';
 const SCOPED = '.claude/rules/kalfa-project/paths/charts.md';
@@ -40,7 +40,7 @@ const BUILT = { 'kalfa.yaml': 'schema: 1\nmodules: [agents]\n', '.gitignore': '.
 
 /** Agent infra with its main session i1, its repository with `files`, and its Rule pack; `atStart` runs when the host starts a session, with its folder. */
 function setup(files: Record<string, string> = BUILT, atStart: (dir: string) => void = () => {}) {
-	const { base, infra } = machine();
+	const { base, infra } = machine('[agents, rules]');
 	const { main, origin } = cloned(files);
 	onGitHub(main, origin, 'o/infra');
 	const layer = projectLayerOfKey(memoryHome(base), 'github.com/o/infra');
@@ -75,7 +75,7 @@ const filesUnder = (root: string) => (readdirSync(root, { recursive: true }) as 
 async function workerStart(base: NodeJS.ProcessEnv, dir: string) {
 	const env = { ...inSession(base, 'w'), KALFA_AGENT: 'infra', KALFA_AGENT_ROLE: 'worker' };
 	const io = captureIo(dir, env, JSON.stringify({ session_id: 'w', cwd: dir, hook_event_name: 'SessionStart', source: 'startup' }));
-	assert.equal(await hookCommand(new Map([['claude', claudeAdapter]]), modules).run(['claude', 'session.start'], io), 0, io.stderr.join('\n'));
+	assert.equal(await hookCommand(new Map([['claude', claudeAdapter]]), kalfaModules).run(['claude', 'session.start'], io), 0, io.stderr.join('\n'));
 	const out = JSON.parse(io.stdout.join('')) as { systemMessage?: string; hookSpecificOutput: { additionalContext: string } };
 	return { context: out.hookSpecificOutput.additionalContext, notice: out.systemMessage ?? '' };
 }

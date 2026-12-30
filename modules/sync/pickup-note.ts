@@ -53,7 +53,7 @@ export function hasPicked(gitDir: string): boolean {
 	return !!move || Object.keys(branches).length > 0;
 }
 
-/** The move that began in this checkout and did not end. One that the branch went away from by hand is over: the files are the Operator's again. */
+/** The move that began in this checkout and did not end. One that the branch went away from by hand is over: the files are the user's again. */
 export function moveIn(gitDir: string, at: { branch?: string; head: string }): Move | undefined {
 	const { move } = readNote(gitDir);
 	return move && move.branch === at.branch && [move.old.head, move.to.head].includes(at.head) ? move : undefined;

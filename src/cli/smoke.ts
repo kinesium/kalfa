@@ -1,5 +1,5 @@
 // `kalfa setup doctor --smoke`: the clean-state smoke. It installs this kalfa into a
-// throw-away HOME, uses it on a throw-away repository the way an Operator and a
+// throw-away HOME, uses it on a throw-away repository the way a user and a
 // harness would, then takes it away again and checks that nothing is left.
 // Every kalfa call is a new process that runs the built files through the
 // links, so the smoke proves the bundle and the shim, not the source. Nothing
@@ -28,7 +28,7 @@ const PROJECT_RULE = 'Smoke project rule.';
 const PERSONAL_RULES = '.claude/rules/kalfa-personal/always.md';
 /** The instruction file an earlier kalfa wrote with the Personal layer's index; retired with ADR 0003, so nothing writes it. */
 const RETIRED_INSTRUCTIONS = '.claude/rules/kalfa-memory.md';
-/** The Memory home kalfa memory creates, the Operator's data: kalfa setup uninstall keeps it. */
+/** The Memory home kalfa memory creates, the user's data: kalfa setup uninstall keeps it. */
 const MEMORY_HOME = '.local/share/kalfa/memory';
 /** Which repository has its Task Records there (src/core/task-store.ts). */
 const TASK_PLACES = '.local/share/kalfa/task-places';
@@ -40,7 +40,7 @@ const REMEMBERED = 'Smoke remembered finding.';
 const ROOT_HUB = 'Smoke map of the project layer.';
 const GOAL = 'smoke goal';
 
-/** The Operator's own settings: an approval and a hook that kalfa must keep. */
+/** The user's own settings: an approval and a hook that kalfa must keep. */
 /** The session report's summary line (src/modules/core.ts), and the count of the planner. */
 const SUMMARY = /^kalfa: (planner: \d+ (deferred items?|open Notes?)|memory: \d+ (rules?|index lines?)|\d+ open Plans?|Task \S+ open|\d+ (other )?open Tasks?|continuing Task)/;
 
@@ -49,7 +49,7 @@ const OPERATOR_SETTINGS = {
 	hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'operator-own-hook' }] }] },
 };
 
-/** The Operator's own user settings: a hook of another tool, a status line and a key that kalfa setup install must keep. */
+/** The user's own user settings: a hook of another tool, a status line and a key that kalfa setup install must keep. */
 const USER_SETTINGS = '.claude/settings.json';
 const OPERATOR_USER_SETTINGS = {
 	model: 'smoke-model',
@@ -57,20 +57,24 @@ const OPERATOR_USER_SETTINGS = {
 	hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'other-tool-hook' }] }] },
 };
 
+/** The Modules of the package that are on for the machine from the start. */
+const MACHINE_MODULES = ['meter', 'planner', 'rules'];
+
 const HOME_FILES: Record<string, string> = {
 	[USER_SETTINGS]: `${JSON.stringify(OPERATOR_USER_SETTINGS)}\n`,
 	// The machine's own Modules: their approvals go into the user settings.
-	'.config/kalfa/config.yaml': 'schema: 1\nmodules: [smoke]\nmodules-off: [agents, memory, sync]\n',
+	'.config/kalfa/config.yaml': `schema: 2\nmodules: [smoke-machine, ${MACHINE_MODULES.join(', ')}]\n`,
 };
 
 const SMOKE_MODULE: Record<string, string> = {
-	'smoke/module.yaml': "schema: 1\ndescription: The smoke test's Module.\ncommands:\n  allow: ['smoke-check *']\n",
+	'smoke-machine/module.yaml': "schema: 2\nsummary: The smoke test's Module of the machine\napprovals:\n  allow: ['machine-check *']\n",
+	'smoke/module.yaml': "schema: 2\nsummary: The smoke test's Module of the project\napprovals:\n  allow: ['smoke-check *']\n",
 	'smoke/skills/smoke-skill/SKILL.md': '---\nname: smoke-skill\ndescription: The smoke test skill.\n---\nBody.\n',
 	'smoke/rules/always.md': 'A rule from the smoke Module.\n',
 };
 
-/** The skills of the core Module planner, which no list names. */
-const CORE_SKILLS = ['defer', 'kalfa-status', 'where-was-i'];
+/** The skills of the Module planner, which the install links for every repository. */
+const PLANNER_SKILLS = ['defer', 'kalfa-status', 'where-was-i'];
 
 const REPO_FILES: Record<string, string> = {
 	'.gitignore': '.claude/\n',
@@ -232,23 +236,24 @@ const steps: Array<{ name: string; run: (world: World) => void }> = [
 	{
 		name: 'install: kalfa setup link puts kalfa and kalfa-hook on PATH',
 		run(world) {
-			const linked = exec(world, process.execPath, [join(world.packageRoot, 'dist', LINKED.kalfa), 'link'], { cwd: world.home });
+			const linked = exec(world, join(world.packageRoot, 'dist', LINKED.kalfa), ['link'], { cwd: world.home });
 			expect(linked.status === 0, `kalfa setup link exited ${linked.status}: ${linked.stderr.trim()}`);
 			expect(kalfa(world, ['--version'], world.home).trim() === version, 'kalfa on PATH is not this version');
 			expect(doctor(world, world.home).includes(`install linked to this checkout (${join(world.bin, 'kalfa')})`), 'kalfa setup doctor does not see the link');
 		},
 	},
 	{
-		name: "install: kalfa setup install writes its hooks, the status-line tap and the approvals next to the Operator's own",
+		name: "install: kalfa setup install writes its hooks, the status-line tap and the approvals next to the user's own",
 		run(world) {
 			kalfa(world, ['setup', 'install'], world.home);
 			const settings = userSettings(world);
-			expect(settings.model === OPERATOR_USER_SETTINGS.model, 'the Operator key is not kept');
+			expect(settings.model === OPERATOR_USER_SETTINGS.model, 'the user key is not kept');
 			expect(settings.hooks.SessionStart[0].hooks[0].command === 'other-tool-hook', "the other tool's hook is not kept first");
 			for (const hook of ['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'PostToolUse']) installedHook(world, hook);
 			expect(/status-tap operator-status-line --short$/.test(settings.statusLine.command), `the status line is ${settings.statusLine.command}`);
 			const allowed: string[] = settings.permissions?.allow ?? [];
-			expect(allowed.includes('Bash(smoke-check *)') && allowed.includes('Bash(kalfa defer list*)'), `the user approvals are ${JSON.stringify(settings.permissions)}`);
+			expect(allowed.includes('Bash(machine-check *)') && allowed.includes('Bash(kalfa defer list*)'), `the user approvals are ${JSON.stringify(settings.permissions)}`);
+			for (const skill of PLANNER_SKILLS) expect(existsSync(join(world.home, '.claude/skills', skill, 'SKILL.md')), `the skill ${skill} is not linked`);
 			expect(kalfa(world, ['setup', 'install'], world.home).includes('nothing to change'), 'a second kalfa setup install changed something');
 		},
 	},
@@ -274,15 +279,15 @@ const steps: Array<{ name: string; run: (world: World) => void }> = [
 		},
 	},
 	{
-		name: "build writes the Module's files and keeps the Operator's settings",
+		name: "build writes the Module's files and keeps the user's settings",
 		run(world) {
 			kalfa(world, ['setup', 'build']);
-			for (const skill of ['smoke-skill', ...CORE_SKILLS]) expect(existsSync(join(world.repo, '.claude/skills', skill, 'SKILL.md')), `the skill ${skill} is not written`);
+			expect(existsSync(join(world.repo, '.claude/skills/smoke-skill/SKILL.md')), 'the skill smoke-skill is not written');
 			expect(existsSync(join(world.repo, '.claude/rules/kalfa-smoke-always.md')), 'the rule is not written');
 			const settings = JSON.parse(read(world, SETTINGS));
-			expect(isDeepStrictEqual(settings.hooks, OPERATOR_SETTINGS.hooks), "the Operator's hook is not kept");
+			expect(isDeepStrictEqual(settings.hooks, OPERATOR_SETTINGS.hooks), "the user's hook is not kept");
 			const allowed: string[] = settings.permissions?.allow ?? [];
-			expect(['Bash(git status)', 'Bash(smoke-check *)', 'Bash(kalfa defer list*)'].every((entry) => allowed.includes(entry)), `the approvals are ${JSON.stringify(settings.permissions)}`);
+			expect(['Bash(git status)', 'Bash(smoke-check *)'].every((entry) => allowed.includes(entry)), `the approvals are ${JSON.stringify(settings.permissions)}`);
 			expect(doctor(world).includes('build up to date'), 'kalfa setup doctor does not see the build as up to date');
 		},
 	},
@@ -293,13 +298,13 @@ const steps: Array<{ name: string; run: (world: World) => void }> = [
 			const start = exec(world, 'sh', ['-c', installedHook(world, 'SessionStart')], { input: hookPayload(world, 'SessionStart', { source: 'startup' }) });
 			expect(start.status === 0, `session.start exited ${start.status}: ${start.stderr.trim()}`);
 			const output = JSON.parse(start.stdout || '{}');
-			// The one-line summary for the Operator is expected; any other notice is a fault.
+			// The one-line summary for the user is expected; any other notice is a fault.
 			const faults = String(output.systemMessage ?? '').split('\n').filter((line) => line && !SUMMARY.test(line));
 			expect(!faults.length, `session.start gave a notice: ${faults.join(' / ')}`);
 			const context = String(output.hookSpecificOutput?.additionalContext ?? '');
 			expect(context.includes(PLAN_TITLE) && context.includes(GOAL), 'the session report does not name the Plan and the Task');
 			expect(existsSync(join(world.repo, '.kalfa/events')), 'session.start did not write the event table');
-			// No Module handles command.before, so the shim must answer without Node.
+			// Nothing handles this command, so the shim must answer without Node.
 			const noNode = { KALFA_NODE: join(world.root, 'no-node') };
 			const before = exec(world, 'kalfa-hook', ['claude', 'command.before'], { input: hookPayload(world, 'PreToolUse', { tool_name: 'Bash', tool_input: { command: 'ls' } }), env: noNode });
 			expect(before.status === 0 && before.stdout === '', `command.before started Node (exit ${before.status}: ${before.stderr.trim()})`);
@@ -316,9 +321,9 @@ const steps: Array<{ name: string; run: (world: World) => void }> = [
 	{
 		name: 'memory: the memory Module turns on; kalfa memory writes records in the Memory home and refuses a rule; session.start holds the Personal and the project layer, and no instruction file is written',
 		run(world) {
+			cpSync(join(world.packageRoot, 'modules', 'memory'), join(world.root, 'modules', 'memory'), { recursive: true });
 			const off = exec(world, 'kalfa', ['memory', 'list']);
 			expect(off.status === 1 && off.stderr.includes('the Module memory is off here'), `kalfa memory ran with the memory Module off (exit ${off.status}): ${off.stderr.trim()}`);
-			cpSync(join(world.packageRoot, 'modules', 'memory'), join(world.root, 'modules', 'memory'), { recursive: true });
 			changeProject(world, { modules: [...parse(read(world, 'kalfa.yaml')).modules, 'memory'] });
 			kalfa(world, ['setup', 'build']);
 			const home = join(world.home, MEMORY_HOME);
@@ -416,6 +421,7 @@ const steps: Array<{ name: string; run: (world: World) => void }> = [
 			writeFiles(home, { 'agents.yaml': stringify({ schema: 1, agents: { smoke: { store: 'local/repo' }, other: { store: 'local/other' } } }) });
 			// The host's list has the repository by a name that is not the one on disk.
 			symlinkSync(world.root, join(world.root, 'link'));
+			exec(world, 'git', ['init', '-q', join(world.root, 'other')], { cwd: world.root });
 			const host = fakeHost(world, { repo: join(world.root, 'link', 'repo'), other: join(world.root, 'other') });
 			const session = (role: string) => ({ PATH: [host.path, world.env.PATH].join(delimiter), BOOSTER_SESSION_ID: 'smoke', BOOSTER_SOCKET: join(world.root, 'socket'), KALFA_AGENT: 'smoke', KALFA_AGENT_ROLE: role });
 			const inSession = (args: string[], input = '') => {
@@ -519,16 +525,16 @@ const steps: Array<{ name: string; run: (world: World) => void }> = [
 			rmSync(join(world.root, 'modules', 'planner'), { recursive: true });
 			kalfa(world, ['setup', 'build']);
 			// kalfa rewrites the settings file with its own JSON layout; compare its content.
-			expect(isDeepStrictEqual(JSON.parse(read(world, SETTINGS)), OPERATOR_SETTINGS), "the settings file is not the Operator's own again");
+			expect(isDeepStrictEqual(JSON.parse(read(world, SETTINGS)), OPERATOR_SETTINGS), "the settings file is not the user's own again");
 			const left = differences(world.afterInit!, snapshot(world.repo, ['.git', '.kalfa'])).filter((d) => d !== `${SETTINGS} changed` && d !== 'kalfa.yaml changed');
 			expect(!left.length, `the repository differs from right after init: ${left.join('; ')}`);
 			kalfa(world, ['setup', 'uninstall'], world.home);
-			expect(isDeepStrictEqual(userSettings(world), OPERATOR_USER_SETTINGS), "the user settings are not the Operator's own again");
+			expect(isDeepStrictEqual(userSettings(world), OPERATOR_USER_SETTINGS), "the user settings are not the user's own again");
 			kalfa(world, ['setup', 'unlink'], world.home);
 			// The bin and cache folders are the user's own; kalfa leaves them, empty. Its backups stay.
 			const backup = new RegExp(`^${USER_SETTINGS.replace(/\./g, '\\.')}\\.bak-kalfa-\\S+ is new$`);
 			const userFolders = ['.local', relative(world.home, world.bin), '.cache'].map((path) => `${path} is new`);
-			// The Memory home holds the Operator's records, not kalfa's install: it stays, with the files of its lock and the place of each repository's Task Records in it.
+			// The Memory home holds the user's records, not kalfa's install: it stays, with the files of its lock and the place of each repository's Task Records in it.
 			const memory = (d: string) => MEMORY_HOME.split('/').some((_, i, parts) => d === `${parts.slice(0, i + 1).join('/')} is new`) || d.startsWith(`${MEMORY_HOME}/`) || d === `${homeLockPath(MEMORY_HOME)} is new` || d.startsWith(homeLinePath(MEMORY_HOME)) || d.startsWith(TASK_PLACES);
 			const home = differences(world.homeBefore!, snapshot(world.home)).filter((d) => !userFolders.includes(d) && d !== `${USER_SETTINGS} changed` && !backup.test(d) && !memory(d));
 			expect(!home.length, `left in HOME: ${home.join(', ')}`);
@@ -550,13 +556,14 @@ function setUp(packageRoot: string): World {
 	mkdirSync(home);
 	writeFiles(home, HOME_FILES);
 	writeFiles(modules, SMOKE_MODULE);
-	// The smoke's Module folder stands in for the package's, which holds the core Modules.
-	cpSync(join(packageRoot, 'modules', 'planner'), join(modules, 'planner'), { recursive: true });
+	// The smoke's Module folder stands in for the package's.
+	for (const name of MACHINE_MODULES) cpSync(join(packageRoot, 'modules', name), join(modules, name), { recursive: true });
 	writeFiles(repo, REPO_FILES);
 	const env: NodeJS.ProcessEnv = { HOME: home, PATH: [bin, dirname(process.execPath), ...cleanPath(process.env.PATH)].join(delimiter), KALFA_MODULES_DIR: modules, GIT_CONFIG_NOSYSTEM: '1' };
 	if (process.env.TMPDIR) env.TMPDIR = process.env.TMPDIR;
 	const world: World = { packageRoot, root, home, bin, repo, env, homeBefore: snapshot(home) };
-	const init = exec(world, 'git', ['init', '-q', repo], { cwd: root });
+	// Its Task has a branch of its own, as work has.
+	const init = exec(world, 'git', ['init', '-q', '-b', 'smoke-work', repo], { cwd: root });
 	expect(init.status === 0, `git init failed: ${init.stderr.trim()}`);
 	return world;
 }

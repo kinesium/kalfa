@@ -1,9 +1,9 @@
 // The Short-term window (ADR 0003). A closed Task Record stays beside the open
-// ones, with its Checkpoints, while open work may still need it: while its Plan
+// ones, with its handoffs, while open work may still need it: while its Plan
 // is open, while an open Task Record names it, or while it closed fewer than N
 // Active days ago, so the days a project lies idle do not age it. A record
 // leaves only after its Cleanup (reconciled); leaving moves it and its
-// Checkpoints to the archive in the project's layer, where search still finds
+// handoffs to the archive in the project's layer, where search still finds
 // it. The records of a repository that still has them in `.kalfa/` leave for
 // the layer's `tasks/` and `checkpoints/`, which are their archive.
 import { existsSync, readFileSync, rmSync } from 'node:fs';
@@ -77,7 +77,7 @@ export function outsideWindow(root: string, records: readonly TaskRecord[], days
 }
 
 /**
- * Moves each Task Record outside the window, with its Checkpoints, to the
+ * Moves each Task Record outside the window, with its handoffs, to the
  * archive in one commit. Returns the ids of the records that left. When the
  * commit fails it throws, and every file stays. The home's lock covers the list
  * too, since two Tasks of one repository can close at once.
@@ -100,7 +100,7 @@ export function archiveOutsideWindow({ root }: Project, days: number, env: NodeJ
 	});
 }
 
-/** The records and their Checkpoints of a checkout that still has its own, as files of the layer. */
+/** The records and their handoffs of a checkout that still has its own, as files of the layer. */
 function copiesFrom(store: TaskStore, layer: Layer, records: readonly TaskRecord[]): { path: string; text: string }[] {
 	return records.flatMap((record) => {
 		const dir = join(store.checkpoints, record.id);

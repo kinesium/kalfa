@@ -32,7 +32,7 @@ export function migrationPlan(project: Project, days: number, env: NodeJS.Proces
 
 /**
  * Marks each closed record that has no mark reconciled, then moves the
- * records outside the window, with their Checkpoints, to the archive. A
+ * records outside the window, with their handoffs, to the archive. A
  * failed move keeps the marks and every file, and is returned as the
  * failure: the next Task close moves the records.
  */
@@ -55,6 +55,6 @@ export function migrationLines({ marked, moved, failure }: Migration, dryRun: bo
 		marked.length ? `${mark} ${plural(marked.length, 'closed Task Record')} reconciled: ${marked.join(', ')}` : 'No closed Task Record waits for its mark.',
 		...(failure
 			? [`The move to the archive failed, so the records stay where they are; the next Task close moves them: ${failure}`]
-			: [moved.length ? `${move} ${plural(moved.length, 'Task Record')} with ${moved.length === 1 ? 'its' : 'their'} Checkpoints to the archive in the Memory home: ${moved.join(', ')}` : 'No Task Record is outside the Short-term window.']),
+			: [moved.length ? `${move} ${plural(moved.length, 'Task Record')} with ${moved.length === 1 ? 'its' : 'their'} handoffs to the archive in the Memory home: ${moved.join(', ')}` : 'No Task Record is outside the Short-term window.']),
 	];
 }

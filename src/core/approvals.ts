@@ -1,6 +1,6 @@
-// Command approvals that kalfa shares with the Operator in one harness file.
+// Command approvals that kalfa shares with the user in one harness file.
 // kalfa adds what the Modules want and removes only what it added before, so
-// an entry the Operator wrote is never taken away. `kalfa setup build` uses it for a
+// an entry the user wrote is never taken away. `kalfa setup build` uses it for a
 // repository, `kalfa setup install` for the user settings.
 import type { ApprovalLayout } from '../adapters/adapter.ts';
 import { APPROVAL_KINDS, type Approvals, type ModuleSource } from './module-source.ts';
@@ -8,11 +8,11 @@ import { APPROVAL_KINDS, type Approvals, type ModuleSource } from './module-sour
 export const noApprovals = (): Approvals => ({ allow: [], ask: [], deny: [] });
 
 /** The approvals the Modules want, in the harness's form, without repeats. */
-export function planApprovals(sources: ModuleSource[], layout: ApprovalLayout): Approvals {
+export function planApprovals(sources: readonly ModuleSource[], layout: Pick<ApprovalLayout, 'entry'>): Approvals {
 	const approvals = noApprovals();
 	for (const source of sources) {
 		for (const kind of APPROVAL_KINDS) {
-			for (const pattern of source.manifest.commands[kind]) {
+			for (const pattern of source.manifest.approvals[kind]) {
 				const entry = layout.entry(pattern);
 				if (!approvals[kind].includes(entry)) approvals[kind].push(entry);
 			}

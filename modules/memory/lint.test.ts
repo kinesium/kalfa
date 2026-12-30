@@ -4,7 +4,8 @@ import { type Layer, personalLayer, projectLayerOfKey } from '../../src/core/mem
 import type { MemoryRecord, RecordStatus } from '../../src/core/memory/record.ts';
 import { DEFAULT_MEMORY_BUDGETS } from '../../src/core/settings.ts';
 import { lint, linkFindings } from './lint.ts';
-import { memorySettings } from './settings.ts';
+import type { MemorySettings } from './settings.ts';
+import { defaultsOf } from '../../test/fakes.ts';
 
 const personal = personalLayer('/home');
 const project = projectLayerOfKey('/home', 'github.com/someone/project');
@@ -73,7 +74,7 @@ test('the lint reports the link findings with the others', () => {
 	const findings = lint({
 		scans: scans([[personal, [rec('git-habits', 'See [[nope]].')]]]),
 		budgets: DEFAULT_MEMORY_BUDGETS,
-		ageLimits: memorySettings.parse({})['age-limits'],
+		ageLimits: defaultsOf<MemorySettings>('memory')['age-limits'],
 		today: '2026-11-22',
 		here: () => true,
 	});

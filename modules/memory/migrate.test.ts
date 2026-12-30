@@ -5,8 +5,9 @@ import { test } from 'node:test';
 import { taskStore } from '../../src/core/task-store.ts';
 import { captureIo } from '../../test/helpers.ts';
 import { homeLog, KEY, PLACES, type Place, setup } from '../../test/short-term-fixtures.ts';
-import { memoryCommand } from './command.ts';
+import { memoryBranch } from './command.ts';
 import { migrate, migrationPlan } from './migrate.ts';
+import { branchOf } from '../../test/fakes.ts';
 
 // A zone east of UTC, as in the Active days tests: the days are local ones.
 process.env.TZ = 'Europe/Skopje';
@@ -62,7 +63,7 @@ for (const place of PLACES) {
 }
 
 for (const place of PLACES) {
-	test(`the Migration marks each closed record that has no mark reconciled, then moves the records outside the window with their Checkpoints (${place})`, () => {
+	test(`the Migration marks each closed record that has no mark reconciled, then moves the records outside the window with their handoffs (${place})`, () => {
 		const world = repository(place);
 		const { env, home, project, recordOf, checkpointsOf, archive } = world;
 		const result = migrate(project, 5, env, MIGRATION_DAY);
@@ -103,7 +104,7 @@ for (const place of PLACES) {
 
 const run = async (root: string, env: NodeJS.ProcessEnv, ...args: string[]) => {
 	const io = captureIo(root, env);
-	const code = await memoryCommand().run(['migrate', ...args], io);
+	const code = await branchOf(memoryBranch).run(['migrate', ...args], io);
 	return { code, out: io.stdout.join('\n') };
 };
 
@@ -116,14 +117,14 @@ for (const place of PLACES) {
 		assert.equal(dry.code, 0);
 		assert.equal(
 			dry.out,
-			'Would mark 3 closed Task Records reconciled: feat-old, feat-planned, feat-recent\nWould move 3 Task Records with their Checkpoints to the archive in the Memory home: feat-done, feat-old, feat-recent',
+			'Would mark 3 closed Task Records reconciled: feat-old, feat-planned, feat-recent\nWould move 3 Task Records with their handoffs to the archive in the Memory home: feat-done, feat-old, feat-recent',
 		);
 		assert.deepEqual(stateFiles(root, env), before, 'the dry run writes nothing');
 		assert.deepEqual(logOf(home), commits);
 
 		const done = await run(root, env);
 		assert.equal(done.code, 0);
-		assert.equal(done.out, 'Marked 3 closed Task Records reconciled: feat-old, feat-planned, feat-recent\nMoved 3 Task Records with their Checkpoints to the archive in the Memory home: feat-done, feat-old, feat-recent');
+		assert.equal(done.out, 'Marked 3 closed Task Records reconciled: feat-old, feat-planned, feat-recent\nMoved 3 Task Records with their handoffs to the archive in the Memory home: feat-done, feat-old, feat-recent');
 		assert.deepEqual(await run(root, env), { code: 0, out: 'No closed Task Record waits for its mark.\nNo Task Record is outside the Short-term window.' });
 	});
 }

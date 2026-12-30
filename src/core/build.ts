@@ -3,7 +3,7 @@
 // reads, and nothing else. `.kalfa/build.yaml` records every
 // file and approval entry kalfa wrote, with a hash, so a later build removes
 // what a Module no longer produces and never overwrites or removes a file
-// kalfa did not write or the Operator changed by hand. Every target must be
+// kalfa did not write or the user changed by hand. Every target must be
 // ignored by git: the repositories are public, and generated files are not
 // committed.
 import { spawnSync } from 'node:child_process';
@@ -12,9 +12,9 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, st
 import { dirname, join, relative } from 'node:path';
 import { z } from 'zod';
 import type { ProjectFiles } from '../adapters/adapter.ts';
-import { mergeApprovals, noApprovals, planApprovals } from './approvals.ts';
+import { mergeApprovals, planApprovals } from './approvals.ts';
 import { KalfaError } from './errors.ts';
-import { APPROVAL_KINDS, type Approvals, type ModuleSource, type Rule } from './module-source.ts';
+import type { Approvals, ModuleSource } from './module-source.ts';
 import { PRIVATE_DIR, privateDir } from './private-dir.ts';
 import type { PlannedRules } from './rules/files.ts';
 import { readVersioned, type VersionedFormat } from './versioned-file.ts';
@@ -24,7 +24,7 @@ const entries = z.array(z.string()).default([]);
 const harnessState = z.strictObject({
 	/** Path → sha256 of what kalfa wrote. */
 	files: z.record(z.string(), z.string()).default({}),
-	/** The approval entries kalfa added; the Operator's own entries are never listed. */
+	/** The approval entries kalfa added; the user's own entries are never listed. */
 	approvals: z.strictObject({ allow: entries, ask: entries, deny: entries }).default({ allow: [], ask: [], deny: [] }),
 });
 
@@ -85,9 +85,11 @@ export interface LayerFiles {
 /**
  * What the Modules and the project layer's rules produce for one harness.
  * `skills` gives each Module's skill bundles; a skill-form rule is copied from
- * its Rule pack like a Module's skill.
+ * its Rule pack like a Module's skill. `onMachine` are the paths below HOME that
+ * hold a Module's skill or rule for every repository of this machine, so that
+ * the harness does not load it twice.
  */
-export function planHarness(sources: ModuleSource[], project: ProjectFiles, skills: (source: ModuleSource) => SkillBundle[], rules?: LayerFiles): PlannedHarness {
+export function planHarness(sources: ModuleSource[], project: ProjectFiles, skills: (source: ModuleSource) => SkillBundle[], rules?: LayerFiles, onMachine: ReadonlySet<string> = new Set()): PlannedHarness {
 	const files = new Map<string, Buffer>();
 	const owner = new Map<string, string>();
 	const add = (path: string, content: Buffer, module: string) => {
@@ -99,11 +101,12 @@ export function planHarness(sources: ModuleSource[], project: ProjectFiles, skil
 	for (const source of sources) {
 		const module = `the Module ${source.name}`;
 		for (const skill of skills(source)) {
+			if (onMachine.has(project.skillDir(skill.name))) continue;
 			for (const [path, content] of skill.files) add(`${project.skillDir(skill.name)}/${path}`, content, module);
 		}
 		for (const rule of source.rules) {
 			const { path, text } = project.rule(source.name, rule);
-			add(path, Buffer.from(text), module);
+			if (!onMachine.has(path)) add(path, Buffer.from(text), module);
 		}
 	}
 	if (rules) {
@@ -130,36 +133,6 @@ export function notIgnored(root: string, paths: string[]): string[] {
 	return paths.filter((path) => !ignored.has(path));
 }
 
-/** A core Module as far as it fits in one repository for one harness, and the paths that were left out. */
-export interface FittedCore {
-	source: ModuleSource;
-	skills: SkillBundle[];
-	left: string[];
-}
-
-/**
- * Nobody turned a core Module on in this repository, so it stops no build there:
- * a skill, a rule or the approvals whose file git does not ignore are left out,
- * where the same file of an optional Module is refused.
- */
-export function fitCore(root: string, project: ProjectFiles, source: ModuleSource, skills: SkillBundle[]): FittedCore {
-	const skillPaths = (skill: SkillBundle) => [...skill.files.keys()].map((path) => `${project.skillDir(skill.name)}/${path}`);
-	const rulePath = (rule: Rule) => project.rule(source.name, rule).path;
-	const hasCommands = APPROVAL_KINDS.some((kind) => source.manifest.commands[kind].length);
-	const seen = new Set(notIgnored(root, [...skills.flatMap(skillPaths), ...source.rules.map(rulePath), ...(hasCommands ? [project.approvals.path] : [])]));
-	const isSeen = (skill: SkillBundle) => skillPaths(skill).some((path) => seen.has(path));
-	const commands = seen.has(project.approvals.path) ? noApprovals() : source.manifest.commands;
-	return {
-		source: { ...source, manifest: { ...source.manifest, commands }, rules: source.rules.filter((rule) => !seen.has(rulePath(rule))) },
-		skills: skills.filter((skill) => !isSeen(skill)),
-		left: [
-			...skills.filter(isSeen).map((skill) => `${project.skillDir(skill.name)}/`),
-			...source.rules.map(rulePath).filter((path) => seen.has(path)),
-			...(seen.has(project.approvals.path) ? [project.approvals.path] : []),
-		],
-	};
-}
-
 export interface BuildOptions {
 	dryRun?: boolean;
 	/** Overwrite files kalfa wrote that were changed by hand since. */
@@ -167,7 +140,7 @@ export interface BuildOptions {
 }
 
 export interface HarnessResult {
-	/** One line per change, for the Operator. */
+	/** One line per change, for the user. */
 	report: string[];
 	state: HarnessState;
 }

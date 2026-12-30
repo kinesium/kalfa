@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { handledEvents, writeEventTable } from '../src/core/fast-path.ts';
 import { privateDir } from '../src/core/private-dir.ts';
 import { gitRepo, tempDir } from './helpers.ts';
+import { machineWith } from './fakes.ts';
 
 test('kalfa refuses to write .kalfa/ when git does not ignore it', () => {
 	const root = gitRepo();
@@ -18,8 +19,9 @@ test('kalfa creates .kalfa/ when git ignores it', () => {
 	assert.equal(existsSync(join(root, '.kalfa')), true);
 });
 
-test('outside a git repository the check fails loudly', () => {
-	assert.throws(() => privateDir(tempDir()), { name: 'KalfaError', message: /check-ignore failed/ });
+test('a folder outside git has a private folder of its own', () => {
+	const folder = tempDir();
+	assert.equal(privateDir(folder), join(folder, '.kalfa'));
 });
 
 const a = { name: 'a', handlers: { 'tool.after': () => undefined, 'session.start': () => undefined } };
@@ -38,7 +40,7 @@ test('an event a Module handles only on a wake is in no event table', () => {
 	const root = gitRepo({ '.gitignore': '.kalfa/\n' });
 	assert.equal(readFileSync(writeEventTable(root, [woken, meter]), 'utf8'), 'session.start\nprompt.submit\t(/meter)\n', 'the wake-only Module takes no filter away');
 	const gated = (gate: () => boolean) => ({ name: 'gated', handlers: { 'prompt.submit': () => undefined }, wakeOnly: { 'prompt.submit': gate } });
-	const context = { project: undefined, settings: { schema: 1 as const, modules: [] } };
+	const context = { project: undefined, machine: machineWith() };
 	assert.deepEqual(handledEvents([gated(() => true)], context), [], 'wake-only here');
 	assert.deepEqual(handledEvents([gated(() => false)], context), ['prompt.submit'], 'a setting makes it run on every prompt');
 	const broken = () => {

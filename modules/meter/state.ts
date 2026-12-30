@@ -1,5 +1,5 @@
 // The meter's state per session, in the machine's cache: a session belongs
-// to the Operator, not to the repository. Old states are pruned.
+// to the user, not to the repository. Old states are pruned.
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { machineCacheDir } from '../../src/core/machine-paths.ts';

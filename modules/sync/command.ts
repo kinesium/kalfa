@@ -50,7 +50,7 @@ export interface SyncDeps {
 	sharedCheckouts: (hostMs?: number) => string[];
 	/** Brings the harnesses' rule files to the Personal layer as it is now; gives what went wrong. */
 	writeRules: () => string[];
-	/** Asks the Operator for what the options do not say; none without a terminal. */
+	/** Asks the user for what the options do not say; none without a terminal. */
 	prompter?: Prompter;
 	ask?: AskWithoutLogin;
 	/** Who knows the sessions of this machine; booster when not given. */
@@ -87,7 +87,7 @@ function stopLines({ stop }: SyncResult): string[] {
 		`A merge waits for a person since ${at}. The live files are as they were, and every session goes on with them; nothing is sent before it is done.`,
 		...files.flatMap(({ path, kind, why }, i) => ['', `${i + 1}. ${path}: ${why}`, ...(kind === 'conflict' ? bothTexts(dir, path) : [])]),
 		'',
-		`To repair it, join the texts with the Operator in the worktree ${dir}: edit each file there so that it keeps what both sides say, then`,
+		`To repair it, join the texts with the user in the worktree ${dir}: edit each file there so that it keeps what both sides say, then`,
 		`  git -C '${dir}' add <file>      (git rm <file> for one that is to go)`,
 		'Then run kalfa sync now again: it checks the result, takes in what was written meanwhile, and finishes.',
 		'To start again from both texts: kalfa sync drop',
@@ -100,7 +100,7 @@ const joinedLines = ({ joined }: SyncResult): string[] =>
 		? [`${joined === 1 ? '1 commit that waited was made anew' : `${joined} commits that waited are one now`}, without what the secret scan found there. git keeps the old text on this machine for a month or more, where no sync sends it, so nothing more is to be done here`]
 		: [];
 
-/** What a sync did, for the Operator. */
+/** What a sync did, for the user. */
 export function resultLines(result: SyncResult): string[] {
 	const { outcome, reason, wayOut, changed, sent, waiting, lastSynced } = result;
 	const came = changed.length ? `${plural(changed.length, 'file')} of the Shared home changed here` : undefined;

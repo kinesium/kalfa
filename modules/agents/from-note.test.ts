@@ -6,7 +6,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { UsageError } from '../../src/cli/command.ts';
-import type { NoteJson } from '../../src/cli/json.ts';
+import type { NoteJson } from '../planner/json.ts';
 import type { AgentHost } from '../../src/core/agent-host.ts';
 import { KalfaError } from '../../src/core/errors.ts';
 import type { CoreEvent } from '../../src/core/events.ts';
@@ -72,7 +72,7 @@ test('a named worker and an orchestrator start from a Note too', async () => {
 	const two = await marked();
 	const { out, error } = await orchestrator(two.infra, two.main, ['--note', 'aa01', '--name', 'both-tools'], two.host);
 	assert.equal(error, undefined);
-	assert.match(out, /It is autonomous, so it asks the Operator nothing\. Its Task close tells/);
+	assert.match(out, /It is autonomous, so it asks the user nothing\. Its Task close tells/);
 	assert.deepEqual(two.calls, [['start', two.root, 'infra', 'orchestrator', orchestratorPrompt('infra', starter, 'both-tools', words)]]);
 	assert.deepEqual([(await two.get()).task, readRecord(two.root, 'both-tools', two.base)!.header.mode], [{ id: 'both-tools' }, 'autonomous']);
 });
@@ -89,7 +89,7 @@ test('the first prompt says what does not hold, in one line, and a guided one is
 test('a start is refused with nothing started where the Note may not start one', async () => {
 	const cases: [string, (setup: Awaited<ReturnType<typeof marked>>) => unknown, RegExp][] = [
 		['no mark', ({ set }) => set({ mode: null }), /^aa01: it is not marked as autonomous/],
-		['a closed project', ({ setRegistry }) => setRegistry((text) => text.replace('    autonomous: true\n', '')), /^aa01: github\.com\/o\/infra is closed to autonomous work; the Operator opens it: kalfa agents change infra --autonomous open$/],
+		['a closed project', ({ setRegistry }) => setRegistry((text) => text.replace('    autonomous: true\n', '')), /^aa01: github\.com\/o\/infra is closed to autonomous work; the user opens it: kalfa agents change infra --autonomous open$/],
 		['a Task already', ({ set }) => set({ task: { id: 'feat-other' } }), /^aa01: it has a Task already: feat-other$/],
 		['a Task of another repository', ({ set }) => set({ task: { id: 'feat-own', key: 'github.com/o/app' } }), /^aa01: it has a Task already: feat-own \(github\.com\/o\/app\)$/],
 		['no goal, no line, no kind', ({ set }) => set({ goal: null, doneWhen: null, kind: null }), /^aa01: it cannot start before it has a goal and a Done when and a kind of work/],
@@ -112,7 +112,7 @@ test('only the machine of the mark starts it, and only for a project of its Agen
 	const settings = settingsPath(setup.base);
 	const text = readFileSync(settings, 'utf8');
 	writeFileSync(settings, text.replace(`machine: ${HERE}`, 'machine: desk'));
-	assert.match((await setup.start(['--name', 'x'])).error ?? '', /^aa01: it was marked on one, which is the machine that starts it; to start it on desk, the Operator marks it here$/);
+	assert.match((await setup.start(['--name', 'x'])).error ?? '', /^aa01: it was marked on one, which is the machine that starts it; to start it on desk, the user marks it here$/);
 	writeFileSync(settings, text);
 	setup.setRegistry((registry) => registry.replace('store: github.com/o/app\n', 'store: github.com/o/app\n    autonomous: true\n'));
 	const [other] = await setup.apply({ add: { id: 'bb02', key: 'github.com/o/app', title: 'Of the app', ...WORK, mode: 'autonomous' } });
@@ -167,7 +167,7 @@ test('a session of an autonomous Task is told so at each start, and the workers 
 	const own = agentEnv(base, sessions.at(-1)!.id, 'orchestrator');
 	const event: CoreEvent = { name: 'session.start', source: 'startup', session: 's', cwd: root } as never;
 	const told = async (env: NodeJS.ProcessEnv) => (await sessionStartHandler(() => host)(event, handlerContext(root, env)))?.context ?? '';
-	const asks = /Ask the Operator in this session for what needs them/;
+	const asks = /Ask the user in this session for what needs them/;
 	const orchestrators = await told(own);
 	assert.match(orchestrators, /orchestrator session of Agent infra/);
 	assert.doesNotMatch(orchestrators, asks);

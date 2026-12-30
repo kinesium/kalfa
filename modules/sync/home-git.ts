@@ -1,5 +1,5 @@
 // The sync's git in a Memory home: the one of git-run.ts with nothing of the
-// Operator's or the system's settings, so a merge comes out alike on every
+// user's or the system's settings, so a merge comes out alike on every
 // machine, and what the sync asks of it: what differs between two commits, and
 // the files behind that.
 import { changeWithin } from '../../src/core/memory/home-lock.ts';

@@ -4,10 +4,10 @@
 // Each write is one commit in the Memory home, then a nudge to the other side
 // (nudge.ts), which may start a request session for the thread; a done or a
 // drop closes the thread's request sessions and brings the end of the thread
-// to the session the Operator talks to (results.ts). `release` is the
-// Operator's: the Module refuses it in an agent's shell (handlers.ts). `kalfa
+// to the session the user talks to (results.ts). `release` is the
+// user's: the Module refuses it in an agent's shell (handlers.ts). `kalfa
 // agents worker --for` gives a taken thread's work to a worker session, and `kalfa
-// agents worker` gives one the work the Operator asked of this session (worker.ts).
+// agents worker` gives one the work the user asked of this session (worker.ts).
 // `kalfa agents orchestrator` gives work with several parts to an orchestrator session
 // (orchestrator.ts); in such a session a new request and a new worker become
 // parts of its Task. A conversation, a session of no Agent, is the asker of the
@@ -30,10 +30,11 @@ import { loadSettings } from '../../src/core/settings.ts';
 import { SHORT_ID_FORM, taskShortId } from '../../src/core/short-id.ts';
 import { taskProject } from '../../src/core/task-store.ts';
 import { WORK_KINDS } from '../../src/core/work-kind.ts';
-import { choiceOf, type Command, type CommandGroup, commandGroup, type ModuleCommands, parseCommandArgs, UsageError } from '../../src/cli/command.ts';
-import { listAgents } from '../../src/cli/commands/agent.ts';
+import { choiceOf, type Command, type CommandGroup, commandGroup, parseCommandArgs, UsageError } from '../../src/cli/command.ts';
+import { listAgents } from './list.ts';
 import type { Io } from '../../src/cli/io.ts';
 import { jsonOption, printJson } from '../../src/cli/json.ts';
+import type { Kalfa, ModuleBranch } from '../../src/cli/module-commands.ts';
 import { firstOf, plural, printDetail, printList, say } from '../../src/cli/output.ts';
 import { isAskedBy, NO_WORKERS, tellConversation, waitsToBeTold } from './conversation.ts';
 import { goOnHere, heldSide, heldThread, knowsOthers, moveSide, nextSide } from './elsewhere.ts';
@@ -61,7 +62,7 @@ interface Context {
 	/** The session's role, as its session host named it. */
 	role?: Role;
 	session?: SessionRef;
-	/** The Operator talks to this session, so no nudge is typed into it, only the result of what it started, once it is free. */
+	/** The user talks to this session, so no nudge is typed into it, only the result of what it started, once it is free. */
 	withOperator: () => boolean;
 	host: () => AgentHost | undefined;
 	/** What a nudge, or the end of a thread, needs to reach the other sessions. */
@@ -93,12 +94,12 @@ function contextOf(io: Io, hostOf: HostOf): Context {
 
 const now = () => new Date().toISOString();
 
-const noAgent = 'this session has no Agent: run it in a repository an Agent owns, or with KALFA_AGENT from its session host';
+const noAgent = 'this session has no Agent: run it in a repository that one owns. The user gives this repository its Agent with kalfa agents add, in its folder';
 
 /** Why a session of no Agent starts no other session. */
 const noStarter = (ctx: Context): string => (ctx.isConversation ? NO_WORKERS : noAgent);
 
-/** The side this session acts on in `thread`; the Operator where it is neither Agent and `operatorMay`. */
+/** The side this session acts on in `thread`; the user where it is neither Agent and `operatorMay`. */
 function sideOf(thread: Thread, ctx: Context, operatorMay: boolean): Side {
 	if (ctx.isConversation) {
 		if (isAskedBy(thread, ctx.session)) return 'asker';
@@ -131,8 +132,8 @@ function parentOf(ctx: Context, agent: string, named: string | undefined, thread
 function refuseCrossing({ agents, agent, agentHome, isConversation, place }: Context, to: string): void {
 	if (!agentNamed(agents, to)) throw new KalfaError(`no Agent ${to} in the registry\nAll of them: kalfa agents list`);
 	if (!agentNamed(agents, to, agentHome)) {
-		if (isConversation) throw new KalfaError(`this conversation counts as Local here, and Agent ${to} has a Shared project: no request goes between them (ADR 0004); tell the Operator, who carries it by hand`);
-		throw new KalfaError(`a request thread lies in the home of both its Agents, and one of ${agent} and ${to} has a Shared project, the other a Local one: no request goes between them (ADR 0004); tell the Operator, who carries it by hand`);
+		if (isConversation) throw new KalfaError(`this conversation counts as Local here, and Agent ${to} has a Shared project: no request goes between them (ADR 0004); tell the user, who carries it by hand`);
+		throw new KalfaError(`a request thread lies in the home of both its Agents, and one of ${agent} and ${to} has a Shared project, the other a Local one: no request goes between them (ADR 0004); tell the user, who carries it by hand`);
 	}
 	if (agentHome !== place.home) {
 		throw new KalfaError(`Agent ${agent} has a Shared project, and this folder counts as a Local one, so no request of that Agent is written from here (ADR 0004): run it in the Agent's repository`);
@@ -145,7 +146,7 @@ async function create(args: string[], io: Io, hostOf: HostOf): Promise<number> {
 	const ctx = contextOf(io, hostOf);
 	const { name: agent, session } = ctx;
 	if (!agent) throw new KalfaError(noAgent);
-	if (ctx.isConversation && !session) throw new KalfaError('a conversation is known by its session, and no session host names this one (BOOSTER_SESSION_ID, BOOSTER_SOCKET), so no answer could come back');
+	if (ctx.isConversation && !session) throw new KalfaError('a conversation is known by its session, and no session host names this one (KALFA_HOST and KALFA_SESSION), so no answer could come back');
 	if (ctx.isConversation && values.for) throw new KalfaError('a conversation takes no request, so its own serve none: leave out --for');
 	refuseCrossing(ctx, values.to);
 	const text = await textOf(io);
@@ -185,7 +186,7 @@ function act(verb: Exclude<Verb, 'request'>, hostOf: HostOf) {
 			const thread = readThread(ctx.place.reads, id);
 			const side = verb === 'release' && !ctx.isConversation ? 'operator' : sideOf(thread, ctx, verb === 'drop');
 			const next = applyVerb(thread, verb, { side, by: side === 'operator' ? 'operator' : ctx.name!, at: now(), text, session: ctx.session });
-			writeThread(next, `request ${verb} ${id} (${side === 'operator' ? 'the Operator' : ctx.name})`);
+			writeThread(next, `request ${verb} ${id} (${side === 'operator' ? 'the user' : ctx.name})`);
 			return { thread, side, next };
 		});
 		say(io, `'${id}' is ${next.status} now.`);
@@ -201,12 +202,12 @@ function act(verb: Exclude<Verb, 'request'>, hostOf: HostOf) {
 	};
 }
 
-/** The Operator said to go on here with work that a session on another machine holds (elsewhere.ts). */
+/** The user said to go on here with work that a session on another machine holds (elsewhere.ts). */
 const hereOption = { here: { type: 'boolean' } } as const;
 const workerOptions = { ...hereOption, branch: { type: 'string' }, base: { type: 'string' }, name: { type: 'string' }, 'done-when': { type: 'string' }, kind: { type: 'string' }, repo: { type: 'string' } } as const;
 
 const noteOption = { note: { type: 'string' } } as const;
-const noteHelp: [string, string] = ['--note', "the work of a Note that the Operator marked as autonomous: the goal, the Done when and the kind come from it, the same step ties it to the Task, and the session asks nothing. Refused without the mark, in a project that is closed to such work, for a Note that has a Task, and on another machine than that of the mark"];
+const noteHelp: [string, string] = ['--note', "the work of a Note that the user marked as autonomous: the goal, the Done when and the kind come from it, the same step ties it to the Task, and the session asks nothing. Refused without the mark, in a project that is closed to such work, for a Note that has a Task, and on another machine than that of the mark"];
 
 /** Refuses what a Note says itself beside `--note`. */
 function checkNoteAlone(note: string, values: { 'done-when'?: string; kind?: string; for?: string; here?: boolean }, words: readonly string[]): void {
@@ -273,7 +274,7 @@ interface Machine {
 /** What the start of a session with the role `role` needs from this session's machine; refused without a host that knows Agents. */
 function startDeps(ctx: Context, io: Io, role: TaskRole): StartDeps {
 	const host = ctx.host();
-	if (!host) throw new KalfaError(`${aRole(role)} session needs a session host with Agents (booster) on this machine`);
+	if (!host) throw new KalfaError(`${aRole(role)} session needs a session host with Agents, such as booster or Casterm, on this machine`);
 	return { host, env: io.env, settings: loadSettings(io.env), place: ctx.place, now: now() };
 }
 
@@ -283,7 +284,7 @@ function workerDeps(ctx: Context, io: Io, adapters: ReadonlyMap<string, Adapter>
 	return { ...startDeps(ctx, io, 'worker'), adapters };
 }
 
-const shortIdOfStart = ({ dir, task }: Started, env: NodeJS.ProcessEnv): string => `Its short id is ${taskShortId(taskProject(dir, env), task)}: name the session to the Operator by its name and this id.`;
+const shortIdOfStart = ({ dir, task }: Started, env: NodeJS.ProcessEnv): string => `Its short id is ${taskShortId(taskProject(dir, env), task)}: name the session to the user by its name and this id.`;
 
 /** Says what a start made, and where the worker's close reports. */
 function printStart(io: Io, agent: Agent, started: Started, noted: string, report: string): void {
@@ -319,7 +320,7 @@ async function threadWorker(id: string, { values, words }: WorkerArgs, io: Io, m
 	return 0;
 }
 
-/** Gives work the Operator asked of this session to a worker session, with no request thread. */
+/** Gives work the user asked of this session to a worker session, with no request thread. */
 async function ownWorker({ values, words }: WorkerArgs, io: Io, machine: Machine): Promise<number> {
 	const { note } = values;
 	if (note !== undefined) checkNoteAlone(note, values, words);
@@ -342,7 +343,7 @@ async function ownWorker({ values, words }: WorkerArgs, io: Io, machine: Machine
 	return 0;
 }
 
-/** `kalfa agents worker`: with `--for`, the work of that request, else what the Operator asked of this session. */
+/** `kalfa agents worker`: with `--for`, the work of that request, else what the user asked of this session. */
 async function giveWork(args: string[], io: Io, machine: Machine): Promise<number> {
 	const { values, positionals: words } = parseCommandArgs(args, { ...workerOptions, ...noteOption, for: { type: 'string' } }, true);
 	const { for: id, ...order } = values;
@@ -358,9 +359,9 @@ async function threadWorkerOnce(args: string[], io: Io, machine: Machine): Promi
 	return threadWorker(id, { values, words }, io, machine);
 }
 
-const FOR_THE_OPERATOR = "only a session the Operator talks to starts an orchestrator: an Agent's main session, or one with no role in the Agent's repository";
+const FOR_THE_OPERATOR = "only a session the user talks to starts an orchestrator: an Agent's main session, or one with no role in the Agent's repository";
 
-/** Gives work with several parts, which the Operator asked of this session, to an orchestrator session. */
+/** Gives work with several parts, which the user asked of this session, to an orchestrator session. */
 async function orchestrate(args: string[], io: Io, { hostOf, homeSyncOf }: Omit<Machine, 'adapters'>): Promise<number> {
 	const { values, positionals } = parseCommandArgs(args, { ...hereOption, ...noteOption, name: { type: 'string' }, plan: { type: 'string' }, 'done-when': { type: 'string' }, kind: { type: 'string' } }, true);
 	const { note } = values;
@@ -380,7 +381,7 @@ async function orchestrate(args: string[], io: Io, { hostOf, homeSyncOf }: Omit<
 	for (const note of started.notes) say(io, note);
 	say(io, `Started orchestrator session ${started.session} of Agent ${agent.name} in ${started.dir} on Task ${started.task}.`);
 	say(io, shortIdOfStart(started, io.env));
-	say(io, `${work.mode ? 'It is autonomous, so it asks the Operator nothing.' : 'It asks the Operator in its own session.'} Its Task close tells this session the result, as a later prompt: do not wait in this turn.`);
+	say(io, `${work.mode ? 'It is autonomous, so it asks the user nothing.' : 'It asks the user in its own session.'} Its Task close tells this session the result, as a later prompt: do not wait in this turn.`);
 	return 0;
 }
 
@@ -404,7 +405,7 @@ async function nudge(args: string[], io: Io, hostOf: HostOf): Promise<number> {
 	if (!due.length) return 0;
 	const host = ctx.host();
 	if (!host) {
-		say(io, `${due.length} thread(s) not taken, and no session host with Agents (booster) to nudge their receivers`);
+		say(io, `${due.length} thread(s) not taken, and no session host with Agents, such as booster or Casterm, to nudge their receivers`);
 		return 0;
 	}
 	for (const thread of due) {
@@ -473,7 +474,7 @@ export const findCommand = (hostOf: HostOf = agentHostOf): Command => ({
 	audience: 'agent',
 	summary: 'The work and its session that a short id names',
 	usage: '<short id> [--json]',
-	about: `The Operator refers to a worker, an orchestrator or a request session by its short id: ${SHORT_ID_FORM}. It runs in any folder.`,
+	about: `The user refers to a worker, an orchestrator or a request session by its short id: ${SHORT_ID_FORM}. It runs in any folder.`,
 	run: async (args, io) => (await import('./find.ts')).runFind(args, io, hostOf),
 });
 
@@ -489,13 +490,10 @@ export const continueCommand = (adapters: ReadonlyMap<string, Adapter>, hostOf: 
 	run: async (args, io) => (await import('./continue.ts')).runContinue(args, io, adapters, hostOf),
 });
 
-/** The branch of the agents Module: the registry, the request threads, the workers, the orchestrators and the work of other machines. */
-export const agentsCommands = (adapters: ReadonlyMap<string, Adapter>, homeSyncOf?: HomeSyncOf): ModuleCommands =>
-	commandGroup({
-		name: 'agents',
-		summary: 'Who owns which repository, and the requests between them',
-		commands: [listAgents, addAgent, changeAgent, removeAgent, requestCommand(), workerCommand(adapters, agentHostOf, homeSyncOf), orchestratorCommand(agentHostOf, homeSyncOf), findCommand(), continueCommand(adapters)],
-	});
+/** The registry, the request threads, the workers, the orchestrators and the work of other machines. */
+export const agentsBranch = ({ adapters, homeSyncOf }: Pick<Kalfa, 'adapters' | 'homeSyncOf'>): ModuleBranch => ({
+	commands: [listAgents, addAgent, changeAgent, removeAgent, requestCommand(), workerCommand(adapters, agentHostOf, homeSyncOf), orchestratorCommand(agentHostOf, homeSyncOf), findCommand(), continueCommand(adapters)],
+});
 
 export function requestCommand(hostOf: HostOf = agentHostOf): CommandGroup {
 	return commandGroup({
@@ -519,14 +517,14 @@ export function requestCommand(hostOf: HostOf = agentHostOf): CommandGroup {
 				summary: 'Nudge each Agent that has not taken its request',
 				usage: '[<id> [--here]]',
 				about: 'It nudges each receiver that has not taken its thread for 5 minutes, or the one of <id> at once, and tells each conversation of this machine what the sync brought back on its requests.',
-				options: [['--here', "after the Operator's yes: a request session on this machine goes on with a thread that one on another machine holds"]],
+				options: [['--here', "after the user's yes: a request session on this machine goes on with a thread that one on another machine holds"]],
 				run: (args, io) => nudge(args, io, hostOf),
 			},
 		],
 	});
 }
 
-/** A worker session for work the Operator asked of this session, or with `--for` for that of a taken thread. */
+/** A worker session for work the user asked of this session, or with `--for` for that of a taken thread. */
 export function workerCommand(adapters: ReadonlyMap<string, Adapter>, hostOf: HostOf = agentHostOf, homeSyncOf?: HomeSyncOf): Command {
 	const machine = { adapters, hostOf, homeSyncOf };
 	return {
@@ -547,14 +545,14 @@ export function workerCommand(adapters: ReadonlyMap<string, Adapter>, hostOf: Ho
 			kindHelp,
 			noteHelp,
 			['--for', 'the receiving Agent: the work of a request it took, with --branch or --name as above; its close reports in the thread'],
-			['--here', "after the Operator's yes: go on here with the open Task of a worker on another machine; with --for, also with a request that a session there holds"],
+			['--here', "after the user's yes: go on here with the open Task of a worker on another machine; with --for, also with a request that a session there holds"],
 		],
 		old: [{ name: 'worker' }, { name: 'request worker', run: (args, io) => threadWorkerOnce(args, io, machine) }],
 		run: (args, io) => giveWork(args, io, machine),
 	};
 }
 
-/** An orchestrator session for work with several parts that the Operator asked of this session. */
+/** An orchestrator session for work with several parts that the user asked of this session. */
 export function orchestratorCommand(hostOf: HostOf = agentHostOf, homeSyncOf?: HomeSyncOf): Command {
 	return {
 		name: 'orchestrator',
@@ -565,8 +563,8 @@ export function orchestratorCommand(hostOf: HostOf = agentHostOf, homeSyncOf?: H
 			'--note <id> --name <name> [--plan <path>]',
 			'--name <name> --here',
 		],
-		about: 'For a session the Operator talks to. The parts are workers and requests, and the result comes to this session as a prompt of its own. After a start that the host refused, the same command runs again with the same Task.',
-		options: [kindHelp, noteHelp, ['--here', "after the Operator's yes: go on here with the open Task of an orchestrator on another machine"]],
+		about: 'For a session the user talks to. The parts are workers and requests, and the result comes to this session as a prompt of its own. After a start that the host refused, the same command runs again with the same Task.',
+		options: [kindHelp, noteHelp, ['--here', "after the user's yes: go on here with the open Task of an orchestrator on another machine"]],
 		old: [{ name: 'orchestrator' }],
 		run: (args, io) => orchestrate(args, io, { hostOf, homeSyncOf }),
 	};

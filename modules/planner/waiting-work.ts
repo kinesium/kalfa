@@ -10,13 +10,13 @@ import { sessionLayers } from '../../src/core/memory/session-layers.ts';
 import { isClosed, NOTE_STATES } from '../../src/core/planner/note.ts';
 import { formOf, scanNotes } from '../../src/core/planner/note-files.ts';
 import { sessionPlaces } from '../../src/core/planner/note-places.ts';
-import { plural } from '../../src/modules/report-part.ts';
+import { plural } from '../../src/core/report.ts';
 import { scanDeferred } from './deferred.ts';
 
 /** What one form of the work has to say. */
 interface Report {
 	context?: string;
-	/** How much is open, for the Operator's line. */
+	/** How much is open, for the user's line. */
 	open?: string;
 	/** The files that were left out. */
 	problems: string[];
@@ -35,7 +35,7 @@ function deferredReport(context: HandlerContext, isOld: (home: string) => boolea
 	if (!open.length) return { problems };
 	const perLayer = scans.flatMap(({ layer, open }) => (open.length ? [`${layer} ${open.length}`] : [])).join(', ');
 	const conditions = withCondition(open.filter(({ header }) => header.condition).length);
-	return { context: `Deferred items: ${open.length} open (${perLayer}${conditions}). The list: kalfa defer list. The Operator takes one on; ${A_CONDITION}`, open: plural(open.length, 'deferred item'), problems };
+	return { context: `Deferred items: ${open.length} open (${perLayer}${conditions}). The list: kalfa defer list. The user takes one on; ${A_CONDITION}`, open: plural(open.length, 'deferred item'), problems };
 }
 
 const OPEN_STATES = NOTE_STATES.filter((state) => !isClosed(state));
@@ -54,7 +54,7 @@ function notesReport(context: HandlerContext, isOld: (home: string) => boolean):
 		return states.length ? [`${place.layer === 'project' ? 'project' : place.label}: ${states.join(', ')}`] : [];
 	});
 	const conditions = withCondition(open.filter(({ value }) => value.state === 'deferred' && value.condition).length);
-	return { context: `Notes, work that is no Task yet: ${open.length} open (${perPlace.join('; ')}${conditions}). The list: kalfa planner note list. The Operator alone makes one ready, and it is closed (done, dropped) on their word; ${A_CONDITION}`, open: plural(open.length, 'open Note'), problems };
+	return { context: `Notes, work that is no Task yet: ${open.length} open (${perPlace.join('; ')}${conditions}). The list: kalfa planner note list. The user alone makes one ready, and it is closed (done, dropped) on their word; ${A_CONDITION}`, open: plural(open.length, 'open Note'), problems };
 }
 
 /** The open work of what the session sees, and the files that are none. */
@@ -68,7 +68,7 @@ export function waitingWork(context: HandlerContext): Pick<HandlerResult, 'conte
 	const [items, notes] = [deferredReport(context, isOld), notesReport(context, isOld)];
 	const said = [items.context, notes.context].filter(Boolean).join('\n');
 	const notice = [
-		...[items.open, notes.open].flatMap((open) => (open ? [`kalfa: planner: ${open}`] : [])),
+		...(context.duties?.has('work-view') ? [] : [items.open, notes.open].flatMap((open) => (open ? [`kalfa: planner: ${open}`] : []))),
 		...(items.problems.length ? [`kalfa: deferred items left out: ${items.problems.join('; ')}`] : []),
 		...(notes.problems.length ? [`kalfa: Notes left out: ${notes.problems.join('; ')}`] : []),
 	].join('\n');

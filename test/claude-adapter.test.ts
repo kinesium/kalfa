@@ -105,7 +105,7 @@ test('a quiet block on a prompt also drops the prompt from the session', () => {
 	});
 });
 
-test('a stop after a tool ends the turn, with the reasons for the Operator', () => {
+test('a stop after a tool ends the turn, with the reasons for the user', () => {
 	assert.deepEqual(json(expected['tool.after']!, { stop: ['paused'], context: ['note'] }), {
 		continue: false,
 		stopReason: 'paused',

@@ -1,44 +1,45 @@
-// The meter Module's code: the context meter and the idle guard on every
+// The meter Module's handlers: the context meter and the idle guard on every
 // prompt and after every tool (guard.ts decides). The shim starts Node for it
 // only from GUARD_FROM tokens of context, or for a /meter prompt, or on its
 // wake after a Reset. In Auto mode a logical point from RESET_FROM starts the
 // Reset (reset.ts) through the session's host (host.ts): a Section close with
 // --switch, a Task close, or `kalfa meter reset`. The session then always goes
 // on by itself (the host types the continue word, and the Core loads the
-// Handoff); a Next that waits for the Operator is asked by the new session at
+// brief); a Next that waits for the user is asked by the new session at
 // once. A prompt or a compaction that comes before the /clear ends that Reset
 // (claim.ts). At session start the agent is told the rule.
-import { z } from 'zod';
 import { taskRoleOf } from '../../src/core/agents.ts';
 import { isContinueWord } from '../../src/core/continue-word.ts';
 import { hearsOperator } from '../../src/core/delegation.ts';
-import type { CoreEvent, HandlerResult } from '../../src/core/events.ts';
+import type { CoreEvent, EventOf, HandlerResult } from '../../src/core/events.ts';
 import { isNotification } from '../../src/core/notification.ts';
-import { type HandlerContext, type ModuleDefinition, moduleSettings } from '../../src/core/modules.ts';
+import type { HandlerContext, Handlers } from '../../src/core/modules.ts';
 import { ownOpenTask } from '../../src/core/own-task.ts';
 import type { Project } from '../../src/core/project.ts';
 import { readRecord } from '../../src/core/task-store.ts';
 import { isConversation } from '../../src/core/session-env.ts';
 import type { UsageSource } from '../../src/core/usage.ts';
-import { handoffPart } from '../../src/modules/parts.ts';
-import { COMPACT_AT, GUARD_FROM, RESET_FROM } from './budget.ts';
+import { briefPart } from '../planner/api.ts';
+import { RESET_FROM } from './budget.ts';
 import { claimReset, endClaimOf } from './claim.ts';
 import { AUTO_START, autoOn, decide, type Verdict } from './guard.ts';
 import { type HostSession, hostOf } from './host.ts';
-import { type HandoffMark, logReset, type ResetJob, type ResetTrigger, type SpawnWaiter, spawnWaiter, takeHandoff } from './reset.ts';
+import { type HandoffMark, logReset, type ResetJob, type ResetTrigger, type SpawnWaiter, takeHandoff } from './reset.ts';
 import { readState, stateDir, writeState } from './state.ts';
 
-const settings = z.strictObject({
+export interface MeterSettings {
 	/** The compact point in tokens; the meter does not run below GUARD_FROM. */
-	'compact-at': z.number().int().min(GUARD_FROM).default(COMPACT_AT),
+	'compact-at': number;
 	/** Auto mode in every session that a session host runs, unless /meter on|off ends it for one session. */
-	auto: z.boolean().default(false),
-});
+	auto: boolean;
+}
 
-/** What the Operator can do instead of writing the whole context again. */
+type Context = HandlerContext<MeterSettings>;
+
+/** What the user can do instead of writing the whole context again. */
 export function freshStart(project: Project | undefined, env: NodeJS.ProcessEnv): string {
 	const record = project && ownOpenTask(project.root, env);
-	if (record) return `Task ${record.id} is open: record the Section with \`kalfa planner section close\`, then /clear shows its brief and \"continue\" loads its Handoff in a fresh, small session.`;
+	if (record) return `Task ${record.id} is open: record the Section with \`kalfa planner section close\`, then /clear shows its brief and \"continue\" loads its brief in a fresh, small session.`;
 	return '/clear starts a fresh, small session.';
 }
 
@@ -53,11 +54,7 @@ function toResult(verdict: Verdict): HandlerResult | undefined {
 	}
 }
 
-const settingsOf = (context: Pick<HandlerContext, 'project' | 'settings'>) => moduleSettings(meterModule, context.project, context.settings);
-const compactPointOf = (context: HandlerContext) => settingsOf(context)['compact-at'];
-
-function meter(event: CoreEvent, context: HandlerContext, now = Date.now()): HandlerResult | undefined {
-	if (event.name !== 'prompt.submit' && event.name !== 'tool.after') return undefined;
+function meter(event: EventOf<'prompt.submit' | 'tool.after'>, context: Context, now = Date.now()): HandlerResult | undefined {
 	if (event.subagent || !event.sessionId || !event.transcript || !context.usage) return undefined;
 	const last = context.usage.lastRequest(event.transcript);
 	if (!last) return undefined;
@@ -71,46 +68,46 @@ function meter(event: CoreEvent, context: HandlerContext, now = Date.now()): Han
 		last,
 		now,
 		state: before,
-		compactAt: compactPointOf(context),
+		compactAt: context.settings['compact-at'],
 		fresh: () => freshStart(context.project, context.env),
 		withOperator: () => hearsOperator(context),
 		host: !!hostOf(context.env),
 		conversation: isConversation(context.env),
-		autoDefault: settingsOf(context).auto,
+		autoDefault: context.settings.auto,
 	});
 	if (JSON.stringify(state) !== JSON.stringify(before)) writeState(dir, event.sessionId, state);
 	return toResult(verdict);
 }
 
-/** The first prompt after a Reset (the meter's wake): the Task's Handoff, unless a continue word already brings it (the Core). */
-function afterReset(event: CoreEvent, context: HandlerContext): HandlerResult | undefined {
+/** The first prompt after a Reset (the meter's wake): the Task's brief, unless a continue word already brings it (the Core). */
+function afterReset(event: EventOf<'prompt.submit'>, context: Context): HandlerResult | undefined {
 	const task = context.wake?.task;
 	const repo = context.wake?.repo;
-	if (event.name !== 'prompt.submit' || !task || !repo || isContinueWord(event.prompt)) return undefined;
+	if (!task || !repo || isContinueWord(event.prompt)) return undefined;
 	const record = readRecord(repo, task, context.env);
 	if (!record) return undefined;
 	const state = record.header.status === 'open' ? 'open' : 'closed';
-	const handoff = handoffPart(record, repo, context.env);
+	const handoff = briefPart(record, repo, context.env);
 	return {
-		context: `Auto mode reset this session at a logical point of Task ${task} (${state}); its record, with the question or report the Operator may answer in Next (${handoff.show}):\n\n${handoff.text}`,
+		context: `Auto mode reset this session at a logical point of Task ${task} (${state}); its record, with the question or report the user may answer in Next (${handoff.show}):\n\n${handoff.text}`,
 		gives: [handoff],
-		notice: `kalfa: Handoff of Task ${task} loaded`,
+		notice: `kalfa: brief of Task ${task} loaded`,
 	};
 }
 
 /** The conversation goes on past the point of a Reset that still waits, so that Reset ends. */
-function endReset(event: CoreEvent, context: HandlerContext): void {
+function endReset(event: CoreEvent, context: Context): void {
 	const host = event.subagent ? undefined : hostOf(context.env);
 	if (host && event.sessionId) endClaimOf(stateDir(context.env), host, event.sessionId);
 }
 
 /**
- * Every prompt: the Handoff after a Reset, else the meter and the idle guard. One that begins a turn ends the Reset
+ * Every prompt: the brief after a Reset, else the meter and the idle guard. One that begins a turn ends the Reset
  * that waits; a notification does not, since it is the agent's own work, which a Reset waits for.
  */
-function promptSubmit(event: CoreEvent, context: HandlerContext): HandlerResult | undefined {
+function promptSubmit(event: EventOf<'prompt.submit'>, context: Context): HandlerResult | undefined {
 	const result = afterReset(event, context) ?? meter(event, context);
-	if (event.name === 'prompt.submit' && !result?.block && !isNotification(event.prompt)) endReset(event, context);
+	if (!result?.block && !isNotification(event.prompt)) endReset(event, context);
 	return result;
 }
 
@@ -122,7 +119,8 @@ export interface ResetDeps {
 /** Where a Reset happens: the session, its host, and the size it carries. */
 export interface ResetPoint {
 	env: NodeJS.ProcessEnv;
-	settings: HandlerContext['settings'];
+	/** Whether Auto mode is on where nobody said it for the session. */
+	auto: boolean;
 	project: Project | undefined;
 	usage: UsageSource | undefined;
 	sessionId: string | undefined;
@@ -140,7 +138,7 @@ export function startReset(point: ResetPoint, deps: ResetDeps): { job?: ResetJob
 	if (!point.sessionId || !point.transcript || !point.usage) return { refused: 'no-session' };
 	const host: HostSession | undefined = hostOf(point.env);
 	const dir = stateDir(point.env);
-	if (isConversation(point.env) || !autoOn(readState(dir, point.sessionId), settingsOf(point).auto, true)) return { refused: 'auto-off' };
+	if (isConversation(point.env) || !autoOn(readState(dir, point.sessionId), point.auto, true)) return { refused: 'auto-off' };
 	if (!host) return { refused: 'no-host' };
 	const last = point.usage.lastRequest(point.transcript);
 	if (!last || last.context < RESET_FROM) return { refused: 'small' };
@@ -151,9 +149,9 @@ export function startReset(point: ResetPoint, deps: ResetDeps): { job?: ResetJob
 	return { job };
 }
 
-const pointOf = (event: CoreEvent, context: HandlerContext, task: string, trigger: ResetTrigger): ResetPoint => ({
+const pointOf = (event: CoreEvent, context: Context, task: string, trigger: ResetTrigger): ResetPoint => ({
 	env: context.env,
-	settings: context.settings,
+	auto: context.settings.auto,
 	project: context.project,
 	usage: context.usage,
 	sessionId: event.sessionId,
@@ -163,17 +161,17 @@ const pointOf = (event: CoreEvent, context: HandlerContext, task: string, trigge
 	trigger,
 });
 
-/** What the agent does before a Reset: the new session goes on from the Next, so a question for the Operator goes there, not into this turn's report. */
-const GOES_ON = 'The Next part must name the next work, or the question or yes the Operator must give, because the new session goes on from it and asks that at once. Stop the monitors and background tasks you started, report in a few lines, and end your turn; start no new work and ask the Operator nothing in this turn: the /clear hides it.';
+/** What the agent does before a Reset: the new session goes on from the Next, so a question for the user goes there, not into this turn's report. */
+const GOES_ON = 'The Next part must name the next work, or the question or yes the user must give, because the new session goes on from it and asks that at once. Stop the monitors and background tasks you started, report in a few lines, and end your turn; start no new work and ask the user nothing in this turn: the /clear hides it.';
 
 /** Auto mode at a Section close: --switch starts the Reset from RESET_FROM; a close without --switch is a keep. */
-export function sectionClose(event: CoreEvent, context: HandlerContext, deps: ResetDeps): HandlerResult | undefined {
-	if (event.name !== 'section.close' || event.subagent || isConversation(context.env)) return undefined;
+export function sectionClose(event: EventOf<'section.close'>, context: Context, deps: ResetDeps): HandlerResult | undefined {
+	if (event.subagent || isConversation(context.env)) return undefined;
 	if (!event.switch) {
 		// No Reset: logged from RESET_FROM in Auto mode, so the usage report can weigh what followed.
 		const host = hostOf(context.env);
 		const last = event.transcript && context.usage?.lastRequest(event.transcript);
-		if (host && event.sessionId && last && last.context >= RESET_FROM && autoOn(readState(stateDir(context.env), event.sessionId), settingsOf(context).auto, true)) {
+		if (host && event.sessionId && last && last.context >= RESET_FROM && autoOn(readState(stateDir(context.env), event.sessionId), context.settings.auto, true)) {
 			logReset(stateDir(context.env), { at: deps.now(), kind: 'keep', repo: context.project?.root ?? event.cwd, task: event.task, model: last.model, context: last.context, from: event.sessionId });
 		}
 		return undefined;
@@ -181,19 +179,19 @@ export function sectionClose(event: CoreEvent, context: HandlerContext, deps: Re
 	const { refused } = startReset(pointOf(event, context, event.task, 'switch'), deps);
 	switch (refused) {
 		case undefined:
-			return { context: `Auto mode: this session resets when your turn ends: /clear, then the host types "continue", which loads the Task's Handoff. ${GOES_ON}` };
+			return { context: `Auto mode: this session resets when your turn ends: /clear, then the host types "continue", which loads the Task's brief. ${GOES_ON}` };
 		case 'pending':
 			return { context: 'Auto mode: a Reset of this session already waits for your turn to end.' };
 		case 'no-host':
-			return { context: 'Auto mode is on, but no session host (booster or Herdr) runs this session, so it cannot reset itself. Go on; Claude Code compacts when it needs to. Do not ask the Operator to compact.' };
+			return { context: 'Auto mode is on, but no session host (booster or Herdr) runs this session, so it cannot reset itself. Go on; Claude Code compacts when it needs to. Do not ask the user to compact.' };
 		default:
 			return undefined;
 	}
 }
 
 /** Auto mode at a Task close: the Reset follows the Cleanup, when the turn ends; the session then goes on. */
-export function taskClose(event: CoreEvent, context: HandlerContext, deps: ResetDeps): HandlerResult | undefined {
-	if (event.name !== 'task.close' || event.subagent) return undefined;
+export function taskClose(event: EventOf<'task.close'>, context: Context, deps: ResetDeps): HandlerResult | undefined {
+	if (event.subagent) return undefined;
 	// The Task of a worker or an orchestrator is its whole work: no next work to go on with, and the agents Module closes the session when it is done.
 	if (taskRoleOf(context.env)) return undefined;
 	const { refused } = startReset(pointOf(event, context, event.task, 'task'), deps);
@@ -211,16 +209,16 @@ const POINT_NAMES: Record<ResetTrigger, (task: string) => string> = {
 /** The notice after a Reset: where it came from, and that the session goes on. */
 const resetNotice = (mark: HandoffMark): string => `kalfa: Auto mode reset this session ${POINT_NAMES[mark.trigger](mark.task)}; it goes on by itself.`;
 
-/** Auto mode at session start: the agent learns the rule once; after a Reset the first prompt brings the Handoff. */
-function sessionStart(event: CoreEvent, context: HandlerContext, now = Date.now()): HandlerResult | undefined {
-	if (event.name !== 'session.start' || event.subagent) return undefined;
+/** Auto mode at session start: the agent learns the rule once; after a Reset the first prompt brings the brief. */
+function sessionStart(event: EventOf<'session.start'>, context: Context, now = Date.now()): HandlerResult | undefined {
+	if (event.subagent) return undefined;
 	if (event.source === 'compact') endReset(event, context);
 	const host = hostOf(context.env);
 	if (!host) return undefined;
 	const dir = stateDir(context.env);
 	const mark = event.source === 'clear' ? takeHandoff(dir, host.host, host.id, now) : undefined;
 	const state = event.sessionId ? readState(dir, event.sessionId) : { level: 0 };
-	const rule = !isConversation(context.env) && autoOn(state, settingsOf(context).auto, true) ? AUTO_START : undefined;
+	const rule = !isConversation(context.env) && autoOn(state, context.settings.auto, true) ? AUTO_START : undefined;
 	if (!mark) return rule ? { context: rule } : undefined;
 	return {
 		context: rule,
@@ -229,20 +227,11 @@ function sessionStart(event: CoreEvent, context: HandlerContext, now = Date.now(
 	};
 }
 
-export function meterModuleWith(deps: ResetDeps) {
-	return {
-		name: 'meter',
-		settings,
-		filters: { 'prompt.submit': '"prompt"[[:space:]]*:[[:space:]]*"[[:space:]]*/meter([[:space:]]|")' },
-		minContext: { 'prompt.submit': GUARD_FROM, 'tool.after': GUARD_FROM },
-		handlers: {
-			'session.start': (event, context) => sessionStart(event, context),
-			'prompt.submit': (event, context) => promptSubmit(event, context),
-			'tool.after': (event, context) => meter(event, context),
-			'section.close': (event, context) => sectionClose(event, context, deps),
-			'task.close': (event, context) => taskClose(event, context, deps),
-		},
-	} satisfies ModuleDefinition & { settings: typeof settings };
-}
-
-export const meterModule = meterModuleWith({ spawn: spawnWaiter, now: () => Date.now() });
+/** The handlers with what starts a Reset; the tests give a fake one. */
+export const meterHandlers = (deps: ResetDeps): Handlers<MeterSettings> => ({
+	'session.start': (event, context) => sessionStart(event, context),
+	'prompt.submit': promptSubmit,
+	'tool.after': (event, context) => meter(event, context),
+	'section.close': (event, context) => sectionClose(event, context, deps),
+	'task.close': (event, context) => taskClose(event, context, deps),
+});

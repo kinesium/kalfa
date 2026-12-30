@@ -1,13 +1,13 @@
-// The Recap: where the work of a repository stood, for an Operator who comes
+// The Recap: where the work of a repository stood, for a user who comes
 // back after days away. It joins what kalfa already keeps, with no model call:
 // the Plan part, the last Task (goal, finish line, Sections, recent Decisions,
-// Next), its last Checkpoint, the commits since the record was last written,
+// Next), its last handoff, the commits since the record was last written,
 // and the other open Tasks. A session start shows it unasked when the
 // repository has had no activity for some days; `/where-was-i` tells it as a
 // line of thinking.
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { checkpointTimes, lastCheckpoint } from './checkpoint.ts';
+import { handoffTimes, lastHandoff } from './handoff.ts';
 import { commitsSince, currentBranch, headTime } from './git.ts';
 import { oneLine } from './one-line.ts';
 import { findPlans, isOpenPlan, openAnywhere, parsePlan, planSummary, progressOf, STEP_MAX } from './plans.ts';
@@ -24,10 +24,10 @@ const SESSION_STAMP = 'last-session';
 
 const newest = (times: (number | undefined)[]) => times.reduce<number | undefined>((a, b) => (b === undefined || (a !== undefined && a >= b) ? a : b), undefined);
 
-/** The time of the last work in the repository: the HEAD commit, a Task Record or a Checkpoint written. */
+/** The time of the last work in the repository: the HEAD commit, a Task Record or a handoff written. */
 export function lastWork(root: string, env: NodeJS.ProcessEnv): Date | undefined {
 	const records = listRecords(root, env).map((r) => lastWrite(r).getTime());
-	const time = newest([headTime(root)?.getTime(), ...records, ...checkpointTimes(root, env)]);
+	const time = newest([headTime(root)?.getTime(), ...records, ...handoffTimes(root, env)]);
 	return time === undefined ? undefined : new Date(time);
 }
 
@@ -124,8 +124,9 @@ export function recapView(root: string, plans: readonly string[], env: NodeJS.Pr
 	}
 	blocks.push(taskLines(record));
 
-	const checkpoint = lastCheckpoint(root, record.id, env);
-	blocks.push([checkpoint ? `Last Checkpoint: ${when(new Date(checkpoint.at))} (${checkpoint.trigger} compaction, ${ago(new Date(checkpoint.at), now)}): ${checkpoint.path}` : 'Last Checkpoint: none']);
+	const last = lastHandoff(root, record.id, env);
+	const from = last && (last.trigger === 'handoff' ? '' : `${last.trigger} compaction, `);
+	blocks.push([last ? `Last handoff: ${when(new Date(last.at))} (${from}${ago(new Date(last.at), now)}): ${last.path}` : 'Last handoff: none']);
 
 	const since = lastWrite(record);
 	const commits = commitsSince(root, since, COMMITS_MAX);

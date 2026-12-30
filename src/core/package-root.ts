@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -10,5 +10,11 @@ export function packageRoot(from = fileURLToPath(import.meta.url)): string {
 	}
 }
 
+/** The package folder by the path that stays with the next release: a release is at `app/<version>`, and `app/current` is a link to the one in use (install.sh). */
+export function stableRoot(root = packageRoot()): string {
+	const current = join(dirname(root), 'current');
+	return existsSync(current) && realpathSync(current) === realpathSync(root) ? current : root;
+}
+
 /** Where the Module folders are: the package's own, or KALFA_MODULES_DIR (Module work and the smoke). */
-export const modulesRoot = (env: NodeJS.ProcessEnv = process.env): string => env.KALFA_MODULES_DIR || join(packageRoot(), 'modules');
+export const modulesRoot = (env: NodeJS.ProcessEnv = process.env): string => env.KALFA_MODULES_DIR || join(stableRoot(), 'modules');

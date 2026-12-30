@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import type { NoteJson } from '../src/cli/json.ts';
+import type { NoteJson } from '../modules/planner/json.ts';
 import { registryPath } from '../src/core/agents.ts';
 import { commitHome } from '../src/core/memory/home.ts';
 import { homeFormat, KINDS_FORMAT, MODES_FORMAT } from '../src/core/memory/home-format.ts';
@@ -38,9 +38,9 @@ async function world() {
 
 const later = () => new Promise((done) => setTimeout(done, 5));
 
-test('the mark needs the rights of the Operator, by the options and by apply, and taking it away needs none', async () => {
+test('the mark needs the rights of the user, by the options and by apply, and taking it away needs none', async () => {
 	const { refusal, refused, change, shop, home, get } = await world();
-	const says = `${ID}: the mode autonomous is the Operator's alone: it needs --operator, which only they give`;
+	const says = `${ID}: the mode autonomous is the user's alone: it needs --operator, which only they give`;
 	const before = stateOf(home);
 	assert.equal(await refusal(shop, ['change', ID, '--mode', 'autonomous']), says);
 	assert.equal(await refused({ mode: 'autonomous' }, []), says);
@@ -59,7 +59,7 @@ test('the mark needs the rights of the Operator, by the options and by apply, an
 test('an add gives the mark too, and a repeated one changes nothing on the machine that it names', async () => {
 	const { apply, change, get, home, refusal, outside } = await world();
 	const add = { id: 'bb02', key: KEY, words: [{ text: 'Another' }], mode: 'autonomous' };
-	assert.match(await refusal(outside, ['apply'], document([{ add: { ...add, id: 'cc03', words: undefined, title: 'T' } }])), /^cc03: the mode autonomous is the Operator's alone/);
+	assert.match(await refusal(outside, ['apply'], document([{ add: { ...add, id: 'cc03', words: undefined, title: 'T' } }])), /^cc03: the mode autonomous is the user's alone/);
 	assert.equal((await apply([{ add }])).notes[0]!.mode!.is, 'autonomous');
 	await change('--mode', 'autonomous', '--operator');
 	const before = [await get(), stateOf(home)];
@@ -68,12 +68,12 @@ test('an add gives the mark too, and a repeated one changes nothing on the machi
 	assert.deepEqual([await get(), stateOf(home)], before);
 });
 
-test('on another machine the mark needs the Operator again and is given anew', async () => {
+test('on another machine the mark needs the user again and is given anew', async () => {
 	const { change, get, as, refusal, shop } = await world();
 	const first = (await change('--mode', 'autonomous', '--operator')).mode!;
 	as('desk');
 	await later();
-	assert.match(await refusal(shop, ['change', ID, '--mode', 'autonomous']), /is the Operator's alone/);
+	assert.match(await refusal(shop, ['change', ID, '--mode', 'autonomous']), /is the user's alone/);
 	assert.deepEqual((await get()).mode, first);
 	const second = (await change('--mode', 'autonomous', '--operator')).mode!;
 	assert.deepEqual([second.machine, second.changed], ['desk', second.at]);
@@ -90,7 +90,7 @@ test('the mark holds in the inbox of a project that is open to it alone, and one
 		{ add: { id: 'r001', key: KEY, title: 'Now', state: 'ready' } },
 	]);
 	const mark = { mode: 'autonomous' };
-	assert.equal(await refused(mark, undefined, 'c001'), `c001: ${CLOSED} is closed to autonomous work; the Operator opens it: kalfa agents change other --autonomous open`);
+	assert.equal(await refused(mark, undefined, 'c001'), `c001: ${CLOSED} is closed to autonomous work; the user opens it: kalfa agents change other --autonomous open`);
 	assert.equal(await refused(mark, undefined, 'f001'), `f001: no Agent owns ${FREE}, so it is closed to autonomous work`);
 	assert.equal(await refused(mark, undefined, 'e001'), 'e001: a Note of no project cannot be autonomous');
 	for (const [id, state] of [['d001', 'deferred'], ['r001', 'ready']] as const) assert.equal(await refused(mark, undefined, id), `${id}: only a Note in the inbox can be autonomous, and this one is ${state}`);
@@ -120,13 +120,13 @@ test('ready, deferred and another project take the mark away, a close keeps it, 
 	assert.equal('mode' in (await get()), false);
 });
 
-test('a closed Note that is opened again loses the mark, and gets a new one only from the Operator', async () => {
+test('a closed Note that is opened again loses the mark, and gets a new one only from the user', async () => {
 	const { get, refused, set } = await world();
 	const { mode } = await set({ mode: 'autonomous' });
 	for (const state of ['done', 'dropped']) {
 		const closed = await set({ state, result: 'So' });
 		assert.equal(closed.mode!.is, 'autonomous', state);
-		assert.equal(await refused({ state: 'inbox', mode: 'autonomous' }, []), `${ID}: the mode autonomous is the Operator's alone: it needs --operator, which only they give`);
+		assert.equal(await refused({ state: 'inbox', mode: 'autonomous' }, []), `${ID}: the mode autonomous is the user's alone: it needs --operator, which only they give`);
 		assert.deepEqual(await get(), closed);
 		await later();
 		const anew = (await set({ state: 'inbox', mode: 'autonomous' })).mode!;
@@ -143,7 +143,7 @@ test('a Task that is taken away takes the mark with it, since the start has used
 	assert.deepEqual((await change('--task', '')).mode, mode, 'there was no Task to take away');
 	await change('--task', 'feat-dark');
 	assert.deepEqual((await change('--task', 'feat-darker')).mode, mode);
-	assert.equal(await refused({ task: null, mode: 'autonomous' }, []), `${ID}: the mode autonomous is the Operator's alone: it needs --operator, which only they give`);
+	assert.equal(await refused({ task: null, mode: 'autonomous' }, []), `${ID}: the mode autonomous is the user's alone: it needs --operator, which only they give`);
 	await later();
 	const anew = await set({ task: null, mode: 'autonomous' });
 	assert.deepEqual([anew.task, anew.mode!.at > mode!.at, anew.mode!.changed], [undefined, true, anew.mode!.at]);

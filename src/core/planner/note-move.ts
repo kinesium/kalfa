@@ -1,5 +1,5 @@
 // The move of booster's cards and topics and of the deferred items to Notes
-// (ADR 0006), home by home, under the locks. The Operator's own words are in
+// (ADR 0006), home by home, under the locks. The user's own words are in
 // these files, so the order makes a stop at any point harmless: every file is
 // converted and proved by converting it back before anything is written; then
 // the backup; then one commit for the home; then the home is read again and
@@ -65,7 +65,7 @@ export interface MovePlan {
 /** Whether a run has something to do in this home. */
 export const isToMove = ({ converted, done, open }: HomeMove): boolean => converted.length + done.length > 0 || open?.state === 'moving' || open?.state === 'returning';
 
-/** The machines that the Operator named, now or for a run before this one. */
+/** The machines that the user named, now or for a run before this one. */
 export const toldIn = (open: readonly (NoteBackup | undefined)[], told: ReadonlyMap<string, string> = new Map()): Map<string, string> => new Map([...open.flatMap((backup) => Object.entries(backup?.machines ?? {})), ...told]);
 
 /** What the commits that took or dropped an item say of it: from before a project was shared they are in the Local home, so all homes are read. */

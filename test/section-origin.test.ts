@@ -1,20 +1,19 @@
 // A Section says where it was made (ADR 0004): its machine, the commit and the
-// commits that were not pushed; the Handoff says so on another machine.
+// commits that were not pushed; the brief says so on another machine.
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { beforeEach, test } from 'node:test';
-import { sectionCommand, taskCommand } from '../src/cli/commands/task.ts';
+import { sectionCommand, taskCommand } from '../modules/planner/commands/task.ts';
 import { readRecord } from '../src/core/task-store.ts';
 import { gitRun } from '../src/core/worktree.ts';
 import { coreModule } from '../src/modules/core.ts';
-import { plannerModule } from '../modules/planner/handlers.ts';
-import { fakeAdapter, registry } from './fakes.ts';
+import { fakeAdapter, ownModule, registry } from './fakes.ts';
 import { captureIo, gitRepo, machineNamed } from './helpers.ts';
 import { cloned, git } from './space-fixtures.ts';
 
 const adapters = new Map([['fake', fakeAdapter]]);
-const task = taskCommand(adapters, registry(coreModule, plannerModule));
-const section = sectionCommand(adapters, registry(coreModule, plannerModule));
+const task = taskCommand(adapters, registry(coreModule, ownModule('planner')));
+const section = sectionCommand(adapters, registry(coreModule, ownModule('planner')));
 
 let DESK = machineNamed('desk');
 let MAC = machineNamed('mac', DESK.HOME);
@@ -66,7 +65,7 @@ test('a checkout without a commit has none to name, and one without a remote has
 	assert.deepEqual(readRecord(root, 't', DESK)!.sections.map(({ machine, commit, unpushed }) => [machine, commit, unpushed]), [['desk', undefined, undefined], ['desk', head(root), 1]]);
 });
 
-test('the Handoff says where the last Section was made when that was on another machine, and when its commit is not here', async () => {
+test('the brief says where the last Section was made when that was on another machine, and when its commit is not here', async () => {
 	const { main } = cloned();
 	await start(main);
 	await close(main);

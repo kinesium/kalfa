@@ -1,11 +1,10 @@
 // The fast path: the `kalfa-hook` shim starts Node only when a handler can run.
-// The events of the Core and the core Modules are built into the shim, each with
-// the filter of the core Modules for it, if it has one. The Module events are in an
-// event table: in a repository with `kalfa.yaml`, `.kalfa/events` (the
-// machine's Modules and the project's); elsewhere the machine table in the
-// cache folder (the machine's Modules alone). A table is rewritten when it is
-// older than a file it is made from. One line per
-// event, the name alone (always run), or the name, a tab and a regex that the
+// The events of the Core are built into the shim, each with its filter, if it
+// has one. Those of the Modules are in an event table: in a repository with
+// `kalfa.yaml`, `.kalfa/events` (the machine's Modules and the project's);
+// elsewhere the machine table in the cache folder (the machine's Modules alone).
+// A table is rewritten at each session start, and when it is older than a file it
+// is made from. One line per event, the name alone (always run), or the name, a tab and a regex that the
 // raw payload must match (the Modules' filters joined; see ModuleDefinition),
 // then optionally a tab and the context size from which Node runs anyway (the
 // smallest `minContext`; the regex is empty when only that counts).

@@ -395,7 +395,7 @@ test('untracked files: named one by one up to a limit, the ignored ones never', 
 	assert.doesNotMatch(readFileSync(manifestPath(m.bundle), 'utf8'), /secret-name|k\.env/);
 });
 
-test("what starts kalfa and the Operator's settings change nothing: a hook's GIT_ variables, hooks, signing, odd diffs", async () => {
+test("what starts kalfa and the user's settings change nothing: a hook's GIT_ variables, hooks, signing, odd diffs", async () => {
 	const m = machines();
 	unfinished(m.one);
 	// The git that starts kalfa here works in the other checkout, on another branch.

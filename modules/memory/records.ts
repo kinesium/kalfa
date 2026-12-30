@@ -2,12 +2,13 @@
 // Memory record (ADR 0002, 0003). Each write is checked, dated and committed in
 // the Memory home, which the Core owns with the record format. A write is
 // never refused for space: a budget decides only what loads, and a record
-// past it is Stored (amendment 2026-11-08). What the Operator states and what
+// past it is Stored (amendment 2026-11-08). What the user states and what
 // the agent finds are written at once and active; a rule goes to its Rule pack
 // through `kalfa rules` (ADR 0003).
 import { existsSync } from 'node:fs';
 import { type Command, parseCommandArgs, type Run, UsageError } from '../../src/cli/command.ts';
 import type { Io } from '../../src/cli/io.ts';
+import { jsonOption, printJson } from '../../src/cli/json.ts';
 import { homeFor, idLayers, layerFor, layerName, layersFor, onlyOne } from '../../src/cli/layers.ts';
 import { machineChange, machineFrom, machineLines, machineOption } from '../../src/cli/machine-option.ts';
 import { firstOf, type Group, type Item, printDetail, printHeading, printItems, printList, printText, say } from '../../src/cli/output.ts';
@@ -30,6 +31,7 @@ import { ROOT_HUB_ID, rootRecord } from '../../src/core/memory/root-hub.ts';
 import { recordHistory } from '../../src/core/memory/share.ts';
 import { markUsed } from '../../src/core/memory/usage.ts';
 import { loadProject } from '../../src/core/project.ts';
+import { recordJson } from './json.ts';
 import { type LayerRecords, LinkGraph, neighbourItems } from './links.ts';
 
 const today = () => new Date().toLocaleDateString('sv-SE');
@@ -155,7 +157,7 @@ const recordSubcommands = {
 			// Read only to refuse it with its reason: an older instruction may still name it.
 			proposed: { type: 'boolean' },
 		});
-		if (values.proposed) throw new UsageError('--proposed is gone (ADR 0003): the agent writes what it finds as an active record, and the Operator does not review it');
+		if (values.proposed) throw new UsageError('--proposed is gone (ADR 0003): the agent writes what it finds as an active record, and the user does not review it');
 		const type = recordType(values.type);
 		const name = layerName(values.layer);
 		if (!name) throw new UsageError('give --layer personal, project or agent');
@@ -252,7 +254,7 @@ const recordSubcommands = {
 
 	/**
 	 * Proposed records become active: the named ones, or every proposed record
-	 * of the layers in scope. The Operator's review is the check, so the
+	 * of the layers in scope. The user's review is the check, so the
 	 * confirmed date is today. One commit per layer.
 	 */
 	async activate(args, io) {
@@ -320,12 +322,16 @@ const recordSubcommands = {
 	},
 
 	async list(args, io) {
-		const { values } = parseCommandArgs(args, { ...layerOption, status: { type: 'string' }, all: { type: 'boolean' } });
+		const { values } = parseCommandArgs(args, { ...jsonOption, ...layerOption, status: { type: 'string' }, all: { type: 'boolean' } });
 		const status = values.status ?? (values.all ? 'all' : 'active');
 		if (status !== 'all' && !(RECORD_STATUSES as readonly string[]).includes(status)) throw new UsageError(`--status is all or one of ${RECORD_STATUSES.join(', ')}`);
 		const found = layersFor(io, layerName(values.layer)).flatMap((layer) => readLayer(layer).map((record) => ({ layer, record })));
 		// The newest come first, so what a long list leaves out is what nobody looked at for the longest time.
 		const asked = found.filter(({ record }) => status === 'all' || record.header.status === status).sort((a, b) => b.record.header.confirmed.localeCompare(a.record.header.confirmed));
+		if (values.json) {
+			printJson(io, { records: asked.map(({ layer, record }) => recordJson(layer, record)) });
+			return 0;
+		}
 		const { shown, left } = firstOf(asked, values.all, 'records, confirmed before these,');
 		const groups = [...new Set(found.map(({ layer }) => layer))].filter((layer) => asked.some((each) => each.layer === layer)).map((layer): Group => {
 			const count = asked.filter((each) => each.layer === layer).length;
@@ -340,7 +346,7 @@ const recordSubcommands = {
 
 /** The record commands of `kalfa memory`. */
 export const recordCommands: readonly Command[] = [
-	{ name: 'list', audience: 'person', summary: 'The Memory records of the layers that load here', usage: '[--layer personal|project|agent] [--status active|proposed|superseded|closed|all] [--all]', options: [['--all', 'every record, of every status when --status names none; without it the 50 that were confirmed last']], run: recordSubcommands.list },
+	{ name: 'list', audience: 'person', summary: 'The Memory records of the layers that load here', usage: '[--layer personal|project|agent] [--status active|proposed|superseded|closed|all] [--all] [--json]', options: [['--all', 'every record, of every status when --status names none; without it the 50 that were confirmed last, or with --json every active one']], run: recordSubcommands.list },
 	{ name: 'show', audience: 'person', summary: 'One Memory record, with the records it links', usage: '<id> [--layer …] [--depth 0|1|2]', options: [['--depth', 'how many levels of linked records to name; 1 when not given']], run: recordSubcommands.show },
 	{ name: 'add', audience: 'agent', summary: 'Write a new Memory record', usage: '--type fact|decision|open|hub --layer personal|project|agent --summary "<one line>" [--source <link>] [--id <id>] [--machine <name>]', about: 'The body comes on stdin and can be empty. A rule is no record: kalfa rules add.', options: [['--machine', 'the one machine it holds on; recall on the others leaves it out']], run: recordSubcommands.add },
 	{ name: 'supersede', audience: 'agent', summary: 'Write a record in the place of an old one', usage: '<id> --summary "<one line>" [--layer …] [--id <id>] [--machine <name>|--all-machines]', about: 'The body comes on stdin and can be empty. The machine stays when neither option is given.', run: recordSubcommands.supersede },

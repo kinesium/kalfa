@@ -1,5 +1,5 @@
 // A result that waits (ADR 0005, amended 2026-12-12 and 2026-12-13): what ended
-// while the Operator did not look, kept for a session the Operator talks to
+// while the user did not look, kept for a session the user talks to
 // until a prompt there brings it (modules/agents/results.ts): the closed Task
 // of a worker or an orchestrator, or the end of a request thread. Each result is
 // a file of its own, so two that are left at the same moment both stay:

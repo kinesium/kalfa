@@ -1,6 +1,6 @@
 ---
 name: defer
-description: Records work for later, without starting it - as a deferred item (a Note in the state deferred, private, kalfa planner note) or as a proposed Plan (a Plan page with status proposed, steps and a Done when line per part). Use when the Operator says "add this as a deferred item", "defer this", "park this", "add a plan for this", "make this a deferred plan", or types /defer.
+description: Records work for later, without starting it - as a deferred item (a Note in the state deferred, private, kalfa planner note) or as a proposed Plan (a Plan page with status proposed, steps and a Done when line per part). Use when the user says "add this as a deferred item", "defer this", "park this", "add a plan for this", "make this a deferred plan", or types /defer.
 argument-hint: item | plan  <what to defer>
 ---
 
@@ -11,15 +11,15 @@ or make a step of it now.
 
 ## 1. Item or Plan
 
-Take the kind from the Operator's word:
+Take the kind from the user's word:
 
-| The Operator says | Kind |
+| The user says | Kind |
 |---|---|
 | "deferred item", "defer this", "park this", "note it for later" | **Item** |
 | "plan", "deferred plan", "proposed plan", "make a plan for this" | **Plan** |
 
 If the word does not say which, ask one question: item (one line in memory)
-or Plan (a page with steps)? Do not choose for the Operator.
+or Plan (a page with steps)? Do not choose for the user.
 
 ## 2a. Item: a Note in the state deferred
 
@@ -29,14 +29,14 @@ kalfa planner note add --state deferred --layer project --title "<what>" [--when
 
 - Body on stdin: why it is deferred and the source (PR, issue, Plan,
   session).
-- `--when` only if the Operator gave a condition. A condition is only
-  something to report. When it holds, tell the Operator; it never starts
+- `--when` only if the user gave a condition. A condition is only
+  something to report. When it holds, tell the user; it never starts
   the work.
 - Use `--layer personal` only when the item is about no one repository and
   true everywhere, and `--layer machine` when it must stay on this machine.
 - A Note is private (the Memory home) and is work, not memory: it is not a
   Memory record, and it does not load as one.
-- Give the Operator the id that the command prints.
+- Give the user the id that the command prints.
 
 **When kalfa answers "takes no Notes yet"**, the home is from before the Notes.
 Nothing was written. Run the same with the older command, which takes
@@ -54,7 +54,7 @@ kalfa defer add --layer project --summary "<what>" [--when "<what brings it back
 | shape one: title, goal, Done when, kind of work, topic | `kalfa planner note change <id> --title … --goal … --done-when … --kind … --topic …` |
 | tie one to its Task | `kalfa planner note change <id> --task <task id>` |
 
-Only on the Operator's word:
+Only on the user's word:
 
 - defer one: `--state deferred [--when …]`;
 - close one that a Plan or a Task took over: `--state done --result "<the Plan
@@ -65,13 +65,13 @@ In a home from before the Notes the two closes are `kalfa defer take <id> "<the
 Plan or Task it became>"` and `kalfa defer drop <id> "<why>"`.
 
 Never: `--state ready`, `--operator`, and `kalfa planner note apply`. Ready is the
-Operator's yes to start the work, and they give it themselves. When kalfa says
-that a change is the Operator's alone, tell them and leave the Note as it is.
+user's yes to start the work, and they give it themselves. When kalfa says
+that a change is the user's alone, tell them and leave the Note as it is.
 
 ## 2b. Plan: a page with status proposed
 
 A session that gives its repository changes to workers (the worker skill)
-settles the text with the Operator here, writes it to a file outside the
+settles the text with the user here, writes it to a file outside the
 repository and gives the steps below to a worker, whose goal names that file.
 
 1. Find where Plans live: the `plans:` globs in `kalfa.yaml`, and the paths

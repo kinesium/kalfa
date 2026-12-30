@@ -12,11 +12,11 @@ import { claudeAdapter } from '../../src/adapters/claude/adapter.ts';
 import type { CoreEvent } from '../../src/core/events.ts';
 import { thisMachine } from '../../src/core/machine-name.ts';
 import type { LastRequest, SessionUsage } from '../../src/core/usage.ts';
-import { handlerContext } from '../../test/fakes.ts';
+import { defaultsOf, handlerContext, machineWith, raise } from '../../test/fakes.ts';
 import { gitRepo, tempDir } from '../../test/helpers.ts';
 import { COMPACT_AT, LARGE_AT, LARGE_EVERY, RESET_FROM } from './budget.ts';
 import { decide, type GuardInput } from './guard.ts';
-import { meterModule, type ResetDeps, sectionClose, taskClose } from './handlers.ts';
+import { meterHandlers, type MeterSettings, type ResetDeps, sectionClose, taskClose } from './handlers.ts';
 import { claimReset, holdsClaim } from './claim.ts';
 import { boosterDriver, type HostDriver } from './host.ts';
 import { resets } from './report.ts';
@@ -45,18 +45,18 @@ test('/meter auto works only in a session host, keeps the compact point, and off
 	assert.match((decide(input({ prompt: '/meter', autoDefault: true })).verdict as { reason: string }).reason, /compact point 150k/, 'the setting does nothing without a host');
 });
 
-test('no meter note asks the Operator to compact; in Auto mode only a large context gets a note, again every LARGE_EVERY', () => {
+test('no meter note asks the user to compact; in Auto mode only a large context gets a note, again every LARGE_EVERY', () => {
 	const note = (context: number, level: number, over: Partial<GuardInput> = { host: true, autoDefault: true }) => {
 		const { verdict } = decide(input({ event: 'tool', tool: 'Bash', durationMs: 1, last: last(context), state: { level }, ...over }));
 		return verdict.action === 'allow' ? (verdict.note ?? '') : '';
 	};
 	assert.equal(note(COMPACT_AT + 60_000, 0), '', 'past the old compact point: nothing');
-	assert.match(note(LARGE_AT, 0), /300k tokens \(Auto mode\)[\s\S]*fine while the work needs its details[\s\S]*--switch[\s\S]*Never ask the Operator to compact/);
+	assert.match(note(LARGE_AT, 0), /300k tokens \(Auto mode\)[\s\S]*fine while the work needs its details[\s\S]*--switch[\s\S]*Never ask the user to compact/);
 	assert.equal(note(LARGE_AT + 10_000, 1), '', 'told once per level');
 	assert.match(note(LARGE_AT + LARGE_EVERY, 1), /400k tokens/);
 	const outside = [note(COMPACT_AT + 1, 0, { host: false, autoDefault: true }), note(COMPACT_AT + 60_000, 1, { host: false })];
 	assert.match(outside[0]!, /close a Section at each logical end[\s\S]*do not ask them to/i, 'without a host: the size and the Task Record');
-	assert.match(outside[1]!, /past the compact point[\s\S]*Do not ask the Operator to compact/);
+	assert.match(outside[1]!, /past the compact point[\s\S]*Do not ask the user to compact/);
 	assert.match(note(COMPACT_AT + 1, 0, { host: true, autoDefault: true, state: { level: 0, auto: false } }), /Close a Section/, '/meter on ended Auto mode');
 	for (const text of outside) assert.doesNotMatch(text, /remind the operator|run \/compact/i);
 });
@@ -73,9 +73,9 @@ const boosterEnv = (session = 'b1') => ({ HOME: tempDir(), BOOSTER_SESSION_ID: s
 test('at session start in a session host the auto setting tells the agent the rule; /meter off and other places hear nothing', async () => {
 	const env = boosterEnv();
 	const base = handlerContext(['meter']);
-	const withAuto = { ...base, env, settings: { ...base.settings, settings: { meter: { auto: true } } } };
+	const withAuto = { ...base, env, machine: machineWith({ settings: { meter: { auto: true } } }) };
 	const start = (context: typeof base, sessionId = 's1') =>
-		meterModule.handlers['session.start']({ harness: 'claude', cwd: '/repo', name: 'session.start', source: 'startup', sessionId }, context);
+		raise('meter', { harness: 'claude', cwd: '/repo', name: 'session.start', source: 'startup', sessionId }, context);
 	assert.match((await start(withAuto))?.context ?? '', /^Auto mode \(kalfa meter\): close a Section[\s\S]*from 100k[\s\S]*--switch/);
 	assert.equal(await start({ ...base, env }), undefined, 'the setting is off');
 	assert.equal(await start({ ...withAuto, env: { ...env, PATH: '' } }), undefined, 'no booster on PATH: no host');
@@ -95,23 +95,23 @@ function transcript(context: number): string {
 
 test('a Section close starts a Reset only with --switch, from RESET_FROM, in Auto mode with a host; it goes on by itself; a plain close is a keep', () => {
 	const env = boosterEnv();
-	const context = { ...handlerContext(['meter']), env, usage: claudeAdapter.usage };
+	const context = { ...handlerContext(['meter']), env, usage: claudeAdapter.usage, settings: defaultsOf<MeterSettings>('meter') };
 	const jobs: ResetJob[] = [];
 	const deps: ResetDeps = { spawn: (job) => jobs.push(job), now: () => NOW };
-	const event = (path: string, extra = {}): CoreEvent => ({ harness: 'claude', cwd: '/repo', name: 'section.close', task: 't', record: '/r', section: { title: 's', parts: new Map() }, sessionId: 's1', transcript: path, ...extra });
+	const event = (path: string, extra = {}) => ({ harness: 'claude', cwd: '/repo', name: 'section.close' as const, task: 't', record: '/r', section: { title: 's', parts: new Map() }, sessionId: 's1', transcript: path, ...extra });
 	const dir = stateDir(env);
 	const big = transcript(RESET_FROM + 10_000);
 
 	assert.equal(sectionClose(event(big, { switch: true }), context, deps), undefined, 'not in Auto mode');
 	writeState(dir, 's1', { level: 0, auto: true });
-	assert.match(sectionClose(event(big, { switch: true }), { ...context, env: { ...env, PATH: '' } }, deps)?.context ?? '', /no session host[\s\S]*Do not ask the Operator to compact/);
+	assert.match(sectionClose(event(big, { switch: true }), { ...context, env: { ...env, PATH: '' } }, deps)?.context ?? '', /no session host[\s\S]*Do not ask the user to compact/);
 	assert.equal(sectionClose(event(transcript(RESET_FROM - 1), { switch: true }), context, deps), undefined, 'below RESET_FROM');
 
 	assert.equal(sectionClose(event(big), context, deps), undefined, 'a plain close: no Reset, no text');
 	assert.deepEqual(readResets(dir).map((e) => [e.kind, e.from]), [['keep', 's1']]);
 
 	const told = sectionClose(event(big, { switch: true }), context, deps)?.context ?? '';
-	assert.match(told, /then the host types "continue"[\s\S]*Next part must name the next work, or the question or yes the Operator must give[\s\S]*asks that at once[\s\S]*end your turn; start no new work/);
+	assert.match(told, /then the host types "continue"[\s\S]*Next part must name the next work, or the question or yes the user must give[\s\S]*asks that at once[\s\S]*end your turn; start no new work/);
 	const { claim, ...job } = jobs[0]!;
 	assert.deepEqual(job, { host: 'booster', id: 'b1', machine: thisMachine(env), session: 's1', repo: '/repo', task: 't', model: 'claude-opus-5-5', context: RESET_FROM + 10_000, trigger: 'switch' });
 	assert.ok(holdsClaim(dir, job, claim), 'the waiter gets the claim it must hold');
@@ -121,10 +121,10 @@ test('a Section close starts a Reset only with --switch, from RESET_FROM, in Aut
 });
 
 test('a Task close in Auto mode resets after the Cleanup and goes on by itself', () => {
-	const context = (env: NodeJS.ProcessEnv) => ({ ...handlerContext(['meter']), env, usage: claudeAdapter.usage, settings: { ...handlerContext(['meter']).settings, settings: { meter: { auto: true } } } });
+	const context = (env: NodeJS.ProcessEnv) => ({ ...handlerContext(['meter']), env, usage: claudeAdapter.usage, settings: { ...defaultsOf<MeterSettings>('meter'), auto: true } });
 	const jobs: ResetJob[] = [];
 	const deps = { spawn: (job: ResetJob) => jobs.push(job), now: () => NOW };
-	const event = (path: string): CoreEvent => ({ harness: 'claude', cwd: '/repo', name: 'task.close', task: 't', record: '/r', sessionId: 's1', transcript: path });
+	const event = (path: string) => ({ harness: 'claude', cwd: '/repo', name: 'task.close' as const, task: 't', record: '/r', sessionId: 's1', transcript: path });
 	assert.match(taskClose(event(transcript(RESET_FROM)), context(boosterEnv('b1')), deps)?.context ?? '', /after the Cleanup[\s\S]*resets[\s\S]*types "continue"[\s\S]*the next Task of the Plan[\s\S]*asks that at once/);
 	assert.deepEqual(jobs.map((job) => job.trigger), ['task']);
 	assert.equal(taskClose(event(transcript(RESET_FROM - 1)), context(boosterEnv('b9')), deps), undefined, 'small: nothing');
@@ -192,7 +192,7 @@ function fakeClock(during: (elapsed: number) => void = () => {}) {
 /** The marker and the claim that a Reset may leave in its folder. */
 const leftOvers = (dir: string) => readdirSync(dir).filter((name) => /\.(handoff|pending)$/.test(name));
 
-test('the waiter waits for the turn, leaves the Handoff mark, clears at the first try, proves the new session id, carries Auto mode, and types the continue word after the new session took the mark', () => {
+test('the waiter waits for the turn, leaves the brief mark, clears at the first try, proves the new session id, carries Auto mode, and types the continue word after the new session took the mark', () => {
 	const dir = tempDir();
 	writeState(dir, 'old', { level: 2, auto: true, compactAt: 150_000 });
 	let mark: ReturnType<typeof takeHandoff>;
@@ -209,7 +209,7 @@ test('the waiter waits for the turn, leaves the Handoff mark, clears at the firs
 
 	const untaken = fakeHost(['old', 'next']);
 	const late = runReset(claimedJob(dir), { driver: untaken.driver, dir, ...fakeClock() });
-	assert.match(late.reason ?? '', /did not take the Handoff marker; nothing typed/);
+	assert.match(late.reason ?? '', /did not take the brief marker; nothing typed/);
 	assert.equal(late.to, 'next');
 	assert.deepEqual(untaken.typed(), ['now /clear'], 'only /clear was typed');
 	assert.deepEqual(leftOvers(dir), []);
@@ -250,16 +250,17 @@ test('a /clear that meets unsent text types nothing and leaves nothing, and the 
 /** The meter's hooks in the host session b1, for the conversation `old` at 160k tokens. */
 function meterHooks() {
 	const env = boosterEnv('b1');
-	const context = { ...handlerContext(['meter']), env, usage: claudeAdapter.usage };
+	const context = { ...handlerContext(['meter']), env, usage: claudeAdapter.usage, settings: defaultsOf<MeterSettings>('meter') };
+	const hooks = meterHandlers({ spawn: () => {}, now: () => Date.now() });
 	const common = { harness: 'claude', cwd: '/repo', transcript: transcript(160_000) };
 	return {
 		dir: stateDir(env),
-		prompt: (prompt: string, sessionId = 'old') => void meterModule.handlers['prompt.submit']({ ...common, name: 'prompt.submit', prompt, sessionId }, context),
-		start: (source: 'compact' | 'resume', sessionId = 'old') => void meterModule.handlers['session.start']({ ...common, name: 'session.start', source, sessionId }, context),
+		prompt: (prompt: string, sessionId = 'old') => void hooks['prompt.submit']!({ ...common, name: 'prompt.submit', prompt, sessionId }, context),
+		start: (source: 'compact' | 'resume', sessionId = 'old') => void hooks['session.start']!({ ...common, name: 'session.start', source, sessionId }, context),
 	};
 }
 
-test('once the Operator sent a prompt the Reset is dropped: nothing typed, nothing left, no fault, and the next point resets at once', () => {
+test('once the user sent a prompt the Reset is dropped: nothing typed, nothing left, no fault, and the next point resets at once', () => {
 	const { dir, prompt } = meterHooks();
 	let next: ResetJob | undefined;
 	const clock = fakeClock((elapsed) => {
@@ -303,7 +304,7 @@ test('what ends the claim: a prompt that begins a turn in its conversation, or a
 		return ended;
 	};
 	assert.ok(ends(() => prompt('go on')));
-	assert.ok(ends(() => prompt('kalfa worker result: Task x closed (Done when: met).')), "another session's prompt: its turn is not in the Handoff");
+	assert.ok(ends(() => prompt('kalfa worker result: Task x closed (Done when: met).')), "another session's prompt: its turn is not in the brief");
 	assert.ok(ends(() => start('compact')));
 	assert.ok(!ends(() => prompt('<task-notification>\n<event>build done</event>\n</task-notification>')), 'the Reset waits for background work');
 	assert.ok(!ends(() => prompt('/meter 300k')), 'the hook answers it; no turn begins');
@@ -362,14 +363,15 @@ test('with a booster that does not know -if-ready the Reset works as before', ()
 	assert.deepEqual(calls, ['wait -timeout 7200s b1', 'list -json', 'prompt -if-ready b1 /clear', 'prompt b1 /clear', 'list -json', 'prompt b1 continue: Task t (repo)']);
 });
 
-test('after a Reset the new session start asks for a wake and names the point, and a first prompt that is no continue word brings the Handoff', async () => {
+test('after a Reset the new session start asks for a wake and names the point, and a first prompt that is no continue word brings the brief', async () => {
 	const env = boosterEnv();
 	const dir = stateDir(env);
 	const repo = gitRepo({ '.gitignore': '.kalfa/\n' });
-	putRecord(repo, { id: 't', header: { schema: 1, goal: 'the goal', status: 'open', started: '2026-12-04' }, sections: [{ title: 'one', parts: new Map([['Next', 'Ask the Operator: push, PR and merge?']]) }] }, env);
+	putRecord(repo, { id: 't', header: { schema: 1, goal: 'the goal', status: 'open', started: '2026-12-04' }, sections: [{ title: 'one', parts: new Map([['Next', 'Ask the user: push, PR and merge?']]) }] }, env);
 	// The new session's start runs inside the /clear, as in booster: the waiter then types its continue word.
-	const context = { ...handlerContext(['meter']), env };
-	const start = () => meterModule.handlers['session.start']({ harness: 'claude', cwd: repo, name: 'session.start', source: 'clear', sessionId: 'new' }, context);
+	const context = { ...handlerContext(['meter']), env, settings: defaultsOf<MeterSettings>('meter') };
+	const hooks = meterHandlers({ spawn: () => {}, now: () => Date.now() });
+	const start = () => hooks['session.start']!({ harness: 'claude', cwd: repo, name: 'session.start', source: 'clear', sessionId: 'new' }, context);
 	let started: Awaited<ReturnType<typeof start>>;
 	let pending: Promise<void> | undefined;
 	const host = fakeHost(['old', 'new'], { started: () => void (pending = Promise.resolve(start()).then((result) => void (started = result))) });
@@ -378,9 +380,9 @@ test('after a Reset the new session start asks for a wake and names the point, a
 	await pending;
 	assert.deepEqual(started?.wake, { event: 'prompt.submit', data: { task: 't', repo } });
 	assert.equal(started?.notice, 'kalfa: Auto mode reset this session after Task t closed; it goes on by itself.');
-	const prompt = (text: string) => meterModule.handlers['prompt.submit']({ harness: 'claude', cwd: repo, name: 'prompt.submit', prompt: text, sessionId: 'new' }, { ...context, wake: started!.wake!.data });
+	const prompt = (text: string) => hooks['prompt.submit']!({ harness: 'claude', cwd: repo, name: 'prompt.submit', prompt: text, sessionId: 'new' }, { ...context, wake: started!.wake!.data });
 	assert.match((await prompt('yes for 1'))?.context ?? '', /Auto mode reset this session at a logical point of Task t \(open\)[\s\S]*push, PR and merge/);
-	assert.equal(await prompt('continue'), undefined, 'a continue word: the Core brings the Handoff');
+	assert.equal(await prompt('continue'), undefined, 'a continue word: the Core brings the brief');
 	assert.equal(await prompt('continue: Task t (repo)'), undefined, 'the long form too');
 
 	// A Section switch is named as one, not as a Task close.

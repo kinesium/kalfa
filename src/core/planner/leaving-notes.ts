@@ -1,7 +1,7 @@
 // What a preview says of the Notes and topics that would leave this machine with
 // a project (`kalfa sync add`, `kalfa sync init`). booster sorts the Notes of all
 // Local projects in one run, so a word of another Local project can be in one of
-// these, and kalfa cannot judge the words: the Operator has to look.
+// these, and kalfa cannot judge the words: the user has to look.
 import { join } from 'node:path';
 import { isNote, NOTES_FOLDER } from '../memory/home.ts';
 import type { TwoHomes } from '../memory/homes.ts';

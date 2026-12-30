@@ -52,7 +52,7 @@ export function withKeyBlock(text: string): string {
 	return rest ? `${rest}\n\n${BLOCK}\n` : `${BLOCK}\n`;
 }
 
-/** The Operator binds kalfa's key outside kalfa's block. */
+/** The user binds kalfa's key outside kalfa's block. */
 export const keyTakenOutside = (text: string): boolean => new RegExp(`^\\s*key\\s*=\\s*"${KEY.replace(/\+/g, '\\+')}"`, 'm').test(withoutKeyBlock(text));
 
 /** Throws with Herdr's diagnostics when the config text is not valid. */

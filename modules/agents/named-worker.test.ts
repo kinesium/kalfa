@@ -9,7 +9,7 @@ import type { AgentHost } from '../../src/core/agent-host.ts';
 import { isAgentPrompt } from '../../src/core/agent-host.ts';
 import { continuePrompt } from '../../src/core/continue-word.ts';
 import { dispatch } from '../../src/core/dispatcher.ts';
-import type { CoreEvent } from '../../src/core/events.ts';
+import { type CoreEvent, noticesOf } from '../../src/core/events.ts';
 import { readLine, writeLine } from '../../src/core/line-of-work.ts';
 import { memoryHome } from '../../src/core/memory/homes.ts';
 import { readRecord } from '../../src/core/task-store.ts';
@@ -51,7 +51,7 @@ test('it starts in the main checkout with no branch and no worktree; its Task na
 	const before = stateOf(repo.main);
 	const { out, error } = await worker(infra, main, args(), host);
 	assert.equal(error, undefined);
-	assert.match(out, /^Task why-slow started: .*why-slow\.md\nStarted worker session new3 of Agent infra in .*\/proj on Task why-slow\.\nIts short id is \w{4}: name the session to the Operator by its name and this id\.\nIts Task close tells this session the result, as a later prompt: do not wait in this turn\.$/);
+	assert.match(out, /^Task why-slow started: .*why-slow\.md\nStarted worker session new3 of Agent infra in .*\/proj on Task why-slow\.\nIts short id is \w{4}: name the session to the user by its name and this id\.\nIts Task close tells this session the result, as a later prompt: do not wait in this turn\.$/);
 	assert.deepEqual(calls, [['start', repo.main, 'infra', 'worker', namedWorkerPrompt('infra', { starter: named('i1') }, 'why-slow')]]);
 	const [prompt] = promptsOf(calls);
 	assert.ok(isAgentPrompt(prompt!) && !prompt!.includes('\n'), 'the host types it, and the idle guard lets it pass');
@@ -122,16 +122,16 @@ test('two of them, an orchestrator and the main session in one checkout each kee
 		const context = handlerContext(root, env);
 		const event = (more: object) => ({ harness: 'fake', cwd: root, sessionId: `s-${task}`, ...more }) as CoreEvent;
 		const startup = await dispatch(event({ name: 'session.start', source: 'resume' }), modules, context);
-		assert.match(startup.notice.join('\n'), new RegExp(`Task ${task} open in this session`));
+		assert.match(noticesOf(startup).join('\n'), new RegExp(`Task ${task} open in this session`));
 		assert.ok(startup.context.join('\n').includes(NAMED_WORKER_LINE));
 		const cleared = await dispatch(event({ name: 'session.start', source: 'clear' }), modules, context);
-		assert.match(cleared.notice.join('\n'), new RegExp(`^kalfa: .*\nkalfa: Task ${task}: Find what is slow\n`));
-		assert.match(cleared.context.join('\n'), new RegExp(`Any other first prompt is about this Task too \\(the Operator's word\\): read the Handoff first \\(kalfa planner task show --handoff --task ${task}\\)`), 'their answer can come first');
+		assert.match(noticesOf(cleared).join('\n'), new RegExp(`^kalfa: .*\nkalfa: Task ${task}: Find what is slow\n`));
+		assert.match(cleared.context.join('\n'), new RegExp(`Any other first prompt is about this Task too \\(the user's word\\): read the brief first \\(kalfa planner task show --brief --task ${task}\\)`), 'their answer can come first');
 		assert.ok(cleared.context.join('\n').includes(NAMED_WORKER_LINE), 'it still knows that the checkout is not its own');
 		const goesOn = await dispatch(event({ name: 'prompt.submit', prompt: continuePrompt(task, root) }), modules, context);
-		assert.match(goesOn.context.join('\n'), new RegExp(`^The Operator continues Task ${task}\\.[\\s\\S]*\nNext: The next of it\\.$`));
+		assert.match(goesOn.context.join('\n'), new RegExp(`^The user continues Task ${task}\\.[\\s\\S]*\nNext: The next of it\\.$`));
 		const compacted = await dispatch(event({ name: 'session.start', source: 'compact' }), modules, context);
-		assert.match(compacted.context.join('\n'), new RegExp(`Continue the Task from its record \\(kalfa planner task show --handoff --task ${task}\\)`));
+		assert.match(compacted.context.join('\n'), new RegExp(`Continue the Task from its record \\(kalfa planner task show --brief --task ${task}\\)`));
 	}
 	const [one, two] = workers as [typeof workers[0], typeof workers[0]];
 	for (const task of ['two', 'both', 'feat-here']) assert.equal((await cli(host, root, one.env, ['section', 'close', 'a note', '--task', task], '**Done:** x\n')).error, undefined);
@@ -155,7 +155,7 @@ test('a worker on a branch that writes to the Task of one with a name keeps its 
 	assert.match((await cli(host, infra, own.env, ['task', 'show'])).error ?? '', none, 'and in another repository it has none');
 	// A line whose record is gone names no Task.
 	writeLine(lost, named(own.id), { task: 'gone', repo: root });
-	assert.match((await cli(host, root, lost, ['task', 'show'])).error ?? '', /no Task Record '(main|master)'/);
+	assert.match((await cli(host, root, lost, ['task', 'show'])).error ?? '', /this worker session has no Task in this repository/);
 });
 
 test('its close brings the answer to the session that started it and ends its session; one whose Done when does not hold stays open', async () => {
@@ -164,7 +164,7 @@ test('its close brings the answer to the session that started it and ends its se
 	assert.equal(closed.error, undefined);
 	assert.match(closed.out, /^the result of Task why-slow waits for session i1: booster types it there .*\nThis worker session closes once your turn has ended: do the Cleanup of the Task in this turn, and start no new work\.$/m);
 	assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['prompt', 'i1'], ['finish', own.id]]);
-	assert.match(calls[0]![2]!, /^kalfa worker result [0-9a-f]{8}: Task why-slow closed, Done when holds: Find what is slow\. Read its record \([^)]*\), see that it answers the goal, without doing the work again, and tell the Operator in a few lines\. /);
+	assert.match(calls[0]![2]!, /^kalfa worker result [0-9a-f]{8}: Task why-slow closed, Done when holds: Find what is slow\. Read its record \([^)]*\), see that it answers the goal, without doing the work again, and tell the user in a few lines\. /);
 	assert.deepEqual(calls[1]!.slice(2), [own.task, 'the build runs twice']);
 	assert.match(waitingResults(base)[0]!.text, /^Task why-slow closed by its worker: Find what is slow\n/);
 	assert.match((await cli(host, root, own.env, ['task', 'reconciled'])).out, /^Task why-slow reconciled/, 'the Cleanup runs in the same turn, still with no --task');

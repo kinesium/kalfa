@@ -2,7 +2,7 @@
 // registry of the home that holds the repository's layer (ADR 0004, 0005), and
 // the way back, which takes the entry out and leaves the records and the ended
 // threads. `kalfa agents change` opens the repository to autonomous work or
-// closes it. All are the Operator's: an agent's shell is refused them
+// closes it. All are the user's: an agent's shell is refused them
 // (src/modules/operators-commands.ts). They run with the Module off too, since
 // the memory layers and the session start read the registry there. A refusal
 // names no repository but the one that was asked for: the two registries of a
@@ -17,7 +17,8 @@ import { repoRootOf } from '../../src/core/project.ts';
 import { CONVERSATION } from '../../src/core/session-env.ts';
 import { choiceOf, type Command, parseCommandArgs, UsageError } from '../../src/cli/command.ts';
 import type { Io } from '../../src/cli/io.ts';
-import { type AgentChangeJson, agentJson, jsonOption, printJson } from '../../src/cli/json.ts';
+import { type AgentChangeJson, agentJson } from './json.ts';
+import { jsonOption, printJson } from '../../src/cli/json.ts';
 import { say } from '../../src/cli/output.ts';
 import { orRefusal, Refusal } from '../../src/cli/refusal.ts';
 import { isLive, scanThreads } from './threads.ts';
@@ -39,7 +40,7 @@ function isFolder(path: string): boolean {
 /** Whether `key` names a repository as git's remote does, or as a folder without one: more than the form, since `src/web` has that too. */
 const namesRepository = (key: string): boolean => isProjectKey(key) && key.split('/').length >= shortestKey(key.split('/')[0]) && /^(local$|[^/]*\.)/.test(key.split('/')[0]!);
 
-/** The project key of what the Operator named: a folder in a repository, or the key itself. */
+/** The project key of what the user named: a folder in a repository, or the key itself. */
 function keyOf(named: string, cwd: string): { key: string; notes: string[] } {
 	const folder = resolve(cwd, named);
 	if (!isFolder(folder)) {

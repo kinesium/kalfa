@@ -12,7 +12,7 @@ import { build } from 'esbuild';
 const SYNC = 'modules/sync/';
 const ROOTS = [`${SYNC}**/*.ts`, '{test,modules}/**/*.slow.test.ts', 'test/built/*.ts'];
 /** Where every command and every Module comes together: what lies behind them is all of kalfa. */
-const JOINTS = ['src/cli/main.ts', 'src/cli/bin.ts', 'src/modules/index.ts'];
+const JOINTS = ['src/cli/main.ts', 'src/cli/bin.ts', 'src/core/registry.ts'];
 
 /** The files of this repository that the sync and its slow tests import, themselves and the joints included. */
 export async function syncReach(): Promise<Set<string>> {

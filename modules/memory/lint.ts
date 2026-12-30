@@ -1,4 +1,4 @@
-// The lint: what in the layers needs the Operator's eye (ADR 0002). It only
+// The lint: what in the layers needs the user's eye (ADR 0002). It only
 // reports. A stale or doubtful record still loads, because old here often
 // means rare but critical.
 import type { Layer, LayerScan } from '../../src/core/memory/home.ts';

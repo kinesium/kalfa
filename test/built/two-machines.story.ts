@@ -1,5 +1,5 @@
 // The test of the whole memory sync (ADR 0004; docs/plan-memory-sync.md): the
-// Operator's work stops on one machine and goes on on the other and back, with
+// user's work stops on one machine and goes on on the other and back, with
 // its memory, its requests and the code that nobody committed. Each step is
 // what a person, an agent or booster does, in processes of the built kalfa and
 // through the hooks that `kalfa setup install` wrote; the parts have tests of their
@@ -184,7 +184,7 @@ test('a Task stops on one machine and goes on on the other and back, with its me
 		assert.equal(went.git('diff', '--cached', '--name-only'), '', 'the edits are no part of a commit yet');
 		assert.deepEqual(['sketch.txt', 'own.env'].map((file) => existsSync(join(went.dir, file))), [false, false]);
 		assert.match(went.starts().context, /- feat-nest: Make the nest bigger \(2 Section\(s\)\)/);
-		const checkpoint = /Last Checkpoint: .*: (\S+\.md)$/m.exec(went.kalfa(['planner', 'recap']))?.[1];
+		const checkpoint = /Last handoff: .*: (\S+\.md)$/m.exec(went.kalfa(['planner', 'recap']))?.[1];
 		assert.match(readFileSync(checkpoint!, 'utf8'), /The lining is half done/);
 
 		ibis.kalfa(['agents', 'request', 'nudge', THREAD, '--here']);

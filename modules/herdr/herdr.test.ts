@@ -5,12 +5,12 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import type { Adapter } from '../../src/adapters/adapter.ts';
 import { claudeAdapter } from '../../src/adapters/claude/adapter.ts';
-import { sectionCommand, taskCommand } from '../../src/cli/commands/task.ts';
+import { sectionCommand, taskCommand } from '../planner/commands/task.ts';
 import { coreModule } from '../../src/modules/core.ts';
-import { fakeAdapter, handlerContext, registry } from '../../test/fakes.ts';
+import { branchOf, fakeAdapter, handlerContext, registry } from '../../test/fakes.ts';
 import { captureIo, gitRepo, tempDir } from '../../test/helpers.ts';
-import { herdrCommand, LIMIT_EXIT } from './command.ts';
-import { herdrModuleWith, integrationState } from './handlers.ts';
+import { herdrBranch, LIMIT_EXIT } from './command.ts';
+import { herdrHandlers, integrationState } from './handlers.ts';
 import { agentName, type HerdrExec, HerdrSetupError, herdrTab, START_TIMEOUT_MS } from './launcher.ts';
 import { continueTask, defaultLauncher, type Launch, type Launcher } from './successor.ts';
 
@@ -144,7 +144,7 @@ test('continue starts the successor on the Task, unless a usage limit is near an
 	assert.equal(launches.length, 0);
 	assert.deepEqual(continueTask({ task: 't1', cwd: '/r', launcher, limits: () => ({ ok: true, note: 'five_hour 10%' }) }), { launched: true, output: 'started', note: 'five_hour 10%' });
 	assert.deepEqual(launches[0], { cwd: '/r', name: 't1', model: undefined, prompt: launches[0]!.prompt });
-	assert.match(launches[0]!.prompt, /kalfa planner task show --handoff --task t1/);
+	assert.match(launches[0]!.prompt, /kalfa planner task show --brief --task t1/);
 	assert.match(continueTask({ task: 't1', cwd: '/r', launcher, force: true, limits: near }).launched ? 'ok' : '', /ok/);
 });
 
@@ -155,7 +155,7 @@ test('kalfa herdr continue: the Task must be open; exit 3 at a near limit', asyn
 	const env = { HOME: tempDir(), KALFA_FAKE_HARNESS: '1' };
 	const launches: Launch[] = [];
 	let verdict = { ok: true as boolean, note: 'five_hour 3%', reason: 'five_hour at 90%' };
-	const command = herdrCommand(adapters, { launcher: () => (l) => (launches.push(l), 'Started agent x'), limits: () => (verdict.ok ? { ok: true, note: verdict.note } : { ok: false, reason: verdict.reason }) });
+	const command = branchOf(herdrBranch(adapters, { launcher: () => (l) => (launches.push(l), 'Started agent x'), limits: () => (verdict.ok ? { ok: true, note: verdict.note } : { ok: false, reason: verdict.reason }) }));
 
 	await assert.rejects(command.run(['continue'], captureIo(root, env)), /no Task Record 'feat-x'/);
 	await taskCommand(adapters, registry(coreModule)).run(['start', '--done-when', 'it works', 'Build herdr'], captureIo(root, env));
@@ -181,14 +181,14 @@ test('at session start inside Herdr, a missing or old integration for the harnes
 	assert.equal(integrationState(status, 'kimi'), undefined);
 
 	const empty = answer({ workspaces: [], tabs: [], panes: [], agents: [] });
-	const module = herdrModuleWith((args) => (args[0] === 'integration' ? status : empty));
+	const handlers = herdrHandlers((args) => (args[0] === 'integration' ? status : empty));
 	const start = (harness: string) => ({ harness, cwd: '/', name: 'session.start' as const, source: 'startup' as const });
 	const inside = { ...handlerContext(['herdr']), env: { HERDR_ENV: '1', PATH: fakeBinDir() } };
-	assert.match((await module.handlers['session.start']!(start('claude'), inside))!.notice!, /integration is outdated.*herdr integration install claude/);
-	assert.equal(await module.handlers['session.start']!(start('pi'), inside), undefined);
-	assert.equal(await module.handlers['session.start']!(start('claude'), handlerContext(['herdr'])), undefined, 'outside Herdr it says nothing');
-	const broken = herdrModuleWith(() => {
+	assert.match((await handlers['session.start']!(start('claude'), inside))!.notice!, /integration is outdated.*herdr integration install claude/);
+	assert.equal(await handlers['session.start']!(start('pi'), inside), undefined);
+	assert.equal(await handlers['session.start']!(start('claude'), handlerContext(['herdr'])), undefined, 'outside Herdr it says nothing');
+	const broken = herdrHandlers(() => {
 		throw Object.assign(new Error('x'), { stderr: 'no server' });
 	});
-	assert.match((await broken.handlers['session.start']!(start('claude'), inside))!.notice!, /integration status failed: no server\nkalfa herdr: the Task labels failed: no server/);
+	assert.match((await broken['session.start']!(start('claude'), inside))!.notice!, /integration status failed: no server\nkalfa herdr: the Task labels failed: no server/);
 });

@@ -55,7 +55,7 @@ const isOf = ({ branch, task }: CodeBundle, name: string): boolean => [branch, t
 /**
  * The one bundle that `name` means: of the project of the command's folder when
  * it has one, and never one that another machine went on from. More than one
- * left is the Operator's choice. `untaken`: what is known of code that cannot come.
+ * left is the user's choice. `untaken`: what is known of code that cannot come.
  */
 function choose(offers: readonly Offer[], name: string, project: string | undefined, untaken: readonly string[], now: Date): Offer {
 	const meant = offers.filter(({ bundle }) => isOf(bundle, name));
@@ -111,7 +111,7 @@ function nextLine(env: NodeJS.ProcessEnv, path: string, { task, branch }: CodeBu
 		const command = header.thread ? `kalfa agents worker --for ${header.thread} --branch ${branch} --here` : `kalfa agents worker --branch ${branch} --here`;
 		return `Task ${task} is of a worker session. To go on with it here: ${command}`;
 	}
-	return `Go on in ${path}${header?.status === 'open' ? ` (kalfa planner task show --handoff --task ${task})` : ''}`;
+	return `Go on in ${path}${header?.status === 'open' ? ` (kalfa planner task show --brief --task ${task})` : ''}`;
 }
 
 /** A session that was at work on the Task when the other machine last sent: what it writes after that is not here. */

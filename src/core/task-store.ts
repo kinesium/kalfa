@@ -1,4 +1,4 @@
-// Where the Task Records and the Checkpoints of a repository live, and every
+// Where the Task Records and the handoffs of a repository live, and every
 // read and write of a record there. They live in the project's layer in the
 // Memory home (ADR 0004), open and closed ones in `tasks/` and `checkpoints/`,
 // and the ones that left the Short-term window in the same two folders under
@@ -64,7 +64,7 @@ export function writePlace(env: NodeJS.ProcessEnv, place: TaskPlace): void {
 
 export const removePlace = (env: NodeJS.ProcessEnv, main: string): void => rmSync(placePath(env, main), { force: true });
 
-/** The folders that hold the Task Records and the Checkpoints of one repository. */
+/** The folders that hold the Task Records and the handoffs of one repository. */
 export interface TaskStore {
 	/** Its main checkout. */
 	main: string;
@@ -105,7 +105,7 @@ export function checkTaskHome(place: Place, root: string, env: NodeJS.ProcessEnv
 }
 
 /**
- * Runs a change of the repository's Task Records or Checkpoints under the lock
+ * Runs a change of the repository's Task Records or handoffs under the lock
  * of their home, with the place as it is under that lock: a migration that ran
  * while the change waited has moved them, and a project that was shared
  * meanwhile has another home.
@@ -178,7 +178,7 @@ export function copiesIn(layer: Layer): string[] {
 /** A change of a layer's Task Records, by its files. */
 export type RecordsChange = Required<Pick<HomeChange, 'write' | 'copy' | 'remove'>>;
 
-/** The change that takes the records `ids` of the layer, with their Checkpoints, to its archive. A copy from before gets the time of its file, since a file's time does not go to another machine. */
+/** The change that takes the records `ids` of the layer, with their handoffs, to its archive. A copy from before gets the time of its file, since a file's time does not go to another machine. */
 export function archiveChange(layer: Layer, ids: readonly string[]): RecordsChange {
 	const to = archiveOf(layer);
 	const change: RecordsChange = { write: [], copy: [], remove: [] };
@@ -262,6 +262,27 @@ export function changeRecord(root: string, id: string, env: NodeJS.ProcessEnv, w
 
 /** A record as it is written; where, the store knows. */
 type NewText = Omit<TaskRecord, 'path'>;
+
+/** The ids that the repository at `root` has used, with those in the archive. */
+export function taskIdsOf(root: string, env: NodeJS.ProcessEnv): string[] {
+	const { layer, tasks } = taskStore(root, env);
+	return layer ? liveAndArchivedIdsOf(layer) : markdownIn(tasks).map(idOf);
+}
+
+/** Adds whole records that another program kept, each with the times of its own, in one change. */
+export function addRecords(root: string, records: readonly NewText[], env: NodeJS.ProcessEnv, what: string): void {
+	changeStore(root, env, ({ main, layer, tasks }) => {
+		if (layer) return addRecordsOf(layer, records, what);
+		stateDir(main);
+		// In a checkout the file's own time says when it was written.
+		for (const { header: { updated: _, ...header }, ...record } of records) writeWholeLocked(join(tasks, `${record.id}.md`), renderRecord({ ...record, header }));
+	});
+}
+
+/** The same in a layer that is known by its project alone. */
+export function addRecordsOf(layer: Layer, records: readonly NewText[], what: string): void {
+	commitHome(layer.home, { write: records.map((record) => ({ path: join(layerTasksDir(layer), `${record.id}.md`), text: renderRecord(record) })) }, `${what} (${layer.label})`);
+}
 
 function write({ main, layer, tasks }: TaskStore, record: NewText, what: string): TaskRecord {
 	const path = join(tasks, `${record.id}.md`);

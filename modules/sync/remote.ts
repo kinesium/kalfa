@@ -1,6 +1,6 @@
 // The remote of the Shared home: a private repository over ssh with a key of
 // its own, or a repository on this machine. ssh runs with nothing of the
-// Operator's own settings, agent or known hosts, so a sync never waits for a
+// user's own settings, agent or known hosts, so a sync never waits for a
 // person and reaches this one host with this one key.
 import { homedir } from 'node:os';
 import { quote } from 'shell-quote';
@@ -70,7 +70,7 @@ function kindOfAnswer(stderr: string, said: string): Trouble['kind'] {
 	return REJECTED.test(stderr) ? 'remote' : 'other';
 }
 
-/** What went wrong at the remote, in the words of the Operator where git's are not clear, with its kind: git answers a network that is gone and a key that is refused in the same way. */
+/** What went wrong at the remote, in the words of the user where git's are not clear, with its kind: git answers a network that is gone and a key that is refused in the same way. */
 export function remoteFault(stderr: string): SyncFault {
 	const said = stderr
 		.split('\n')

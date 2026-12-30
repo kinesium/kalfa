@@ -8,7 +8,7 @@
 import { rmSync } from 'node:fs';
 import { z } from 'zod';
 import type { Adapter } from '../../src/adapters/adapter.ts';
-import type { ContinuedJson } from '../../src/cli/json.ts';
+import type { ContinuedJson } from './json.ts';
 import { plural } from '../../src/cli/output.ts';
 import { Refusal } from '../../src/cli/refusal.ts';
 import type { HostAgentSession, HostOf } from '../../src/core/agent-host.ts';
@@ -18,17 +18,9 @@ import { type HostSession, isElsewhere, sessionHere, sessionWords } from '../../
 import { readLine, writeLine } from '../../src/core/line-of-work.ts';
 import { tryFileLock } from '../../src/core/memory/home-lock.ts';
 import { twoHomes } from '../../src/core/memory/homes.ts';
-import { notPushed } from '../../src/core/task-record.ts';
+import { notPushed, taskBranches } from '../../src/core/task-record.ts';
 import { changeRecord } from '../../src/core/task-store.ts';
-import { stopBlock } from '../sync/block-here.ts';
-import { askOrigin, bringCode, type Brought, commitsAhead, plainWorktree } from '../sync/bring-code.ts';
-import { CodeStop } from '../sync/code-stop.ts';
-import { KEPT_DAYS } from '../sync/kept-code.ts';
-import { machinesOf, thereWords } from '../sync/machines.ts';
-import { clearUnfinished } from '../sync/new-worktree.ts';
-import { goingOnPath, pickupLockPath, readJson, writeJson } from '../sync/sync-folder.ts';
-import { OTHER_SYNC_MS } from '../sync/sync.ts';
-import { receiveHome } from '../sync/view.ts';
+import { askOrigin, bringCode, type Brought, clearUnfinished, CodeStop, commitsAhead, goingOnPath, KEPT_DAYS, machinesOf, OTHER_SYNC_MS, pickupLockPath, plainWorktree, readJson, receiveHome, stopBlock, thereWords, writeJson } from '../sync/api.ts';
 import { agentSessions, awayOf, type AwayWork, checkOthers, checkOwn, type Ground, groundOf, readyFor, refusalOf, sessionsIn, syncRefusal, type View, viewOf, type Work } from './continue-look.ts';
 import { type CodeHere, continuePrompt } from './continue-prompts.ts';
 import { moveSide, sideHeldBy } from './elsewhere.ts';
@@ -174,7 +166,7 @@ async function bring(work: AwayWork, ground: Ground, view: View, { adapters }: C
 		const brought = await bringCode(offer, { ...options, ...(ground.path && { path: ground.path }), asksOrigin: true, beforeChange });
 		return { path: brought.path, branch: brought.bundle.branch, brought, ahead: brought.ahead, notes: [...codeNotes(brought, offer.machine), ...buildNotes(brought.built)] };
 	}
-	const branch = work.record.header.branch!;
+	const branch = taskBranches(work.record.header)[0]!;
 	const fault = await askOrigin(main, options.deadline);
 	// What came with this look at origin can be the commit that was missing before it.
 	const missing = note && checkLastSection(work, main, view);
@@ -192,7 +184,7 @@ async function bring(work: AwayWork, ground: Ground, view: View, { adapters }: C
 function starterOf({ partOf, role }: Work, { agent, host, own, sessions }: Ground, env: NodeJS.ProcessEnv): HostSession {
 	const whole = partOf?.record.header.session;
 	if (whole && !isElsewhere(whole, env)) return whole;
-	// A Task that the Operator's own session works on has no other one to tell.
+	// A Task that the user's own session works on has no other one to tell.
 	const teller = role === 'worker' && own && own.role !== 'worker' ? own : sessions.find((session) => session.role === 'main' && session.agent === agent.name);
 	return sessionHere(host.name, teller?.id ?? 'main', env);
 }
@@ -254,7 +246,7 @@ function moveHere(work: Work, session: HostSession, dir: string, starter: HostSe
 	rmSync(goingOnPath(view.home), { force: true });
 }
 
-/** What the Operator should know of the other machine. */
+/** What the user should know of the other machine. */
 function thereNotes({ record, project, from }: AwayWork, { news }: View, offline: string | undefined): string[] {
 	const session = from.said?.state?.sessions?.find((each) => each.task === record.id && each.project === project);
 	const loose = news.find(({ machine, held }) => machine === from.machine && held?.project === project && !held.branch && !held.task);

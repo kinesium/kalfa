@@ -7,10 +7,10 @@ import { test } from 'node:test';
 import type { Adapter } from '../src/adapters/adapter.ts';
 import { claudeAdapter } from '../src/adapters/claude/adapter.ts';
 import { claudeRules } from '../src/adapters/claude/rules.ts';
-import { listAgents } from '../src/cli/commands/agent.ts';
+import { listAgents } from '../modules/agents/list.ts';
 import { buildCommand } from '../src/cli/commands/build.ts';
 import { doctorCommand } from '../src/cli/commands/doctor.ts';
-import { ruleCommand } from '../src/cli/commands/rule.ts';
+import { rulesBranch } from '../modules/rules/commands.ts';
 import { layerFor, layerName } from '../src/cli/layers.ts';
 import { ownersOf, readRegistry, registryPath, registryProblems, sessionAgent, unowned } from '../src/core/agents.ts';
 import type { BoosterProject } from '../src/core/booster.ts';
@@ -23,6 +23,8 @@ import { sessionRules } from '../src/core/rules/session.ts';
 import { DEFAULT_SETTINGS } from '../src/core/settings.ts';
 import { coreModule } from '../src/modules/core.ts';
 import { captureIo, factLines, gitRepo, tempRepo } from './helpers.ts';
+import { branchOf, machineWith, sessionStart, withModules } from './fakes.ts';
+import { moduleDirsOrOwn } from '../src/core/module-dirs.ts';
 
 const adapters = new Map<string, Adapter>([['claude', claudeAdapter]]);
 const pkg = tempRepo({ 'package.json': '{}\n', 'dist/kalfa-hook': '', 'dist/adapters/claude/status-tap': '' });
@@ -192,7 +194,7 @@ test("kalfa setup doctor names each project of booster's list that no Agent owns
 	const free = repo('free');
 	const doctor = async (projects: () => BoosterProject[] | undefined) => {
 		const io = captureIo(work, env);
-		await doctorCommand(adapters, () => [], () => pkg, new Map(), projects).run([], io);
+		await doctorCommand(adapters, () => [], () => pkg, undefined, projects).run([], io);
 		return factLines(io.stdout.join('\n'));
 	};
 	const out = await doctor(() => [
@@ -211,7 +213,7 @@ test("an Agent's rule goes to its Store's pack; kalfa setup build writes it once
 	const hosted = { ...env, KALFA_AGENT: 'work' };
 	const [store, free] = [repo('work'), repo('free')];
 	const io = captureIo(free, hosted, 'Why: the apps stay alike.');
-	await ruleCommand(adapters, () => []).run(['add', '--layer', 'agent', '--summary', 'Use pnpm in every app.'], io);
+	await branchOf(rulesBranch({ adapters, moduleDirs: moduleDirsOrOwn })).run(['add', '--layer', 'agent', '--summary', 'Use pnpm in every app.'], io);
 	assert.deepEqual(
 		readPack(projectLayerOfKey(memoryHome(env), 'github.com/o/work')).map((r) => r.id),
 		['use-pnpm-in-every-app'],
@@ -219,12 +221,12 @@ test("an Agent's rule goes to its Store's pack; kalfa setup build writes it once
 	assert.match(io.stdout.join('\n'), /The repository of Agent work, github\.com\/o\/work, gets the rule as files at its own kalfa setup build; until then it loads from the session report there/);
 
 	const caps = claudeAdapter.capabilities;
-	await buildCommand(adapters, () => []).run([], captureIo(store, env));
+	await buildCommand(adapters, moduleDirsOrOwn).run([], captureIo(store, env));
 	assert.match(readFileSync(join(store, '.claude/rules/kalfa-project/always.md'), 'utf8'), /^- Use pnpm in every app\.$/m);
 	assert.ok(!existsSync(join(store, '.claude/rules/kalfa-agent')), 'the Store writes its pack once');
 	assert.equal(sessionRules(project(store), env, 'claude', { project: claudeRules }, caps).inReport, 0, 'the files are current');
 
-	await buildCommand(adapters, () => []).run([], captureIo(free, hosted));
+	await buildCommand(adapters, moduleDirsOrOwn).run([], captureIo(free, hosted));
 	assert.ok(!existsSync(join(free, '.claude/rules/kalfa-agent')), 'no files in a folder the Agent does not own');
 	const report = sessionRules(project(free), hosted, 'claude', { project: claudeRules }, caps);
 	assert.match(report.context ?? '', /^Rules of the layer of Agent work \(github.com\/o\/work\) \(its Rule pack; no Agent of this folder, so no build writes them here\):\n- Use pnpm/m);
@@ -236,7 +238,7 @@ test("kalfa setup build removes the rules an earlier build wrote for an Agent be
 	for (const [name, session] of [['app', env], ['free', { ...env, KALFA_AGENT: 'work' }]] as const) {
 		const root = repo(name);
 		const layer = projectLayerOfKey(memoryHome(env), `github.com/o/${name}`);
-		await ruleCommand(adapters, () => []).run(['add', '--layer', 'project', '--summary', `A rule of ${name}.`], captureIo(root, session));
+		await branchOf(rulesBranch({ adapters, moduleDirs: moduleDirsOrOwn })).run(['add', '--layer', 'project', '--summary', `A rule of ${name}.`], captureIo(root, session));
 		assert.equal(readPack(layer).length, 1);
 		// What the build of an Agent with several repositories left: files of its own, recorded with their hashes.
 		const earlier = { '.claude/rules/kalfa-agent/always.md': '# Rules of the layer of Agent work\n\n- Use pnpm in every app.\n', '.claude/rules/kalfa-agent/paths/sql.md': 'A rule by path.\n', '.claude/skills/deploy/SKILL.md': 'A rule as a skill.\n' };
@@ -251,7 +253,7 @@ test("kalfa setup build removes the rules an earlier build wrote for an Agent be
 		writeFileSync(join(root, changed), 'Changed by hand.\n');
 
 		const io = captureIo(root, session);
-		await buildCommand(adapters, () => []).run([], io);
+		await buildCommand(adapters, moduleDirsOrOwn).run([], io);
 		const lines = io.stdout.join('\n').split('\n');
 		for (const path of Object.keys(earlier)) {
 			assert.ok(!existsSync(join(root, path)), `${path} stayed in ${name}`);
@@ -267,9 +269,9 @@ test("kalfa setup doctor says that a hosted Agent's rules load from the report, 
 	const env = machine();
 	const free = repo('free');
 	const hosted = { ...env, KALFA_AGENT: 'work' };
-	await ruleCommand(adapters, () => []).run(['add', '--layer', 'agent', '--summary', 'Use pnpm in every app.'], captureIo(free, hosted));
+	await branchOf(rulesBranch({ adapters, moduleDirs: moduleDirsOrOwn })).run(['add', '--layer', 'agent', '--summary', 'Use pnpm in every app.'], captureIo(free, hosted));
 	const io = captureIo(free, hosted);
-	await doctorCommand(adapters, () => [], () => pkg, new Map(), () => undefined).run([], io);
+	await doctorCommand(adapters, () => [], () => pkg, undefined, () => undefined).run([], io);
 	assert.match(io.stdout.join('\n'), /github\.com\/o\/work: 1 rule\(s\): 1 always, 0 by path, 0 skill\(s\)\n\s+claude: no rule files; the rules load from the session report/);
 	assert.doesNotMatch(io.stdout.join('\n'), /run kalfa setup build/);
 });
@@ -277,10 +279,7 @@ test("kalfa setup doctor says that a hosted Agent's rules load from the report, 
 test('the session start names the Agent and its role in one line, first', async () => {
 	const env = { ...machine(), KALFA_AGENT_ROLE: 'main' };
 	const work = repo('work');
-	const result = await coreModule.handlers['session.start']!(
-		{ name: 'session.start', source: 'startup', harness: 'claude', cwd: work },
-		{ project: project(work), settings: DEFAULT_SETTINGS, env, capabilities: new Set() } as never,
-	);
+	const result = await sessionStart({ source: 'startup', cwd: work }, { project: project(work), machine: machineWith({ modules: ['agents'] }), env, capabilities: new Set() }, withModules('planner', 'agents'));
 	assert.match(result?.context ?? '', /^This session: Agent work \(it owns this repository; store github.com\/o\/work\), main session\.$/m);
 	assert.ok(result?.context?.startsWith('This session: Agent work'), result?.context);
 	assert.match(result?.notice ?? '', /^kalfa: Agent work \(main\)/);
