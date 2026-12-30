@@ -15,7 +15,7 @@
 // session gets no list, since its Task is its work; one with no branch is told
 // again after each start how it works in a checkout that is not its own. A
 // conversation is told what it is and gets the live threads that it asked.
-import { type AgentHost, agentHostOf, type HostOf } from '../../src/core/agent-host.ts';
+import type { AgentHost, HostOf } from '../../src/core/agent-host.ts';
 import { readRegistries, type Role, type TaskRole } from '../../src/core/agents.ts';
 import { delegatesWork } from '../../src/core/delegation.ts';
 import { KalfaError } from '../../src/core/errors.ts';

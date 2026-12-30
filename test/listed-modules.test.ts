@@ -6,13 +6,15 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { parseDocument } from 'yaml';
+import { dispatch } from '../src/core/dispatcher.ts';
+import { eventTable } from '../src/core/fast-path.ts';
 import { activeModules, isModuleOn, listNotice, moduleSwitches } from '../src/core/listed-modules.ts';
 import { currentNames, standIn } from '../src/core/module-names.ts';
 import { turnOff, turnOn } from '../src/core/module-switch.ts';
 import type { Project } from '../src/core/project.ts';
 import { FolderModules } from '../src/core/registry.ts';
 import { DEFAULT_SETTINGS, loadSettings } from '../src/core/settings.ts';
-import { kalfaModules, machineWith } from './fakes.ts';
+import { handlerContext, kalfaModules, machineWith } from './fakes.ts';
 import { machineNamed, tempDir, tempRepo } from './helpers.ts';
 
 const env = { HOME: tempDir(), PATH: '' };
@@ -86,4 +88,43 @@ test('the notice names the list and the new name, and is not there for a list of
 	const machine = { where: 'modules: of the machine settings', names: ['memory', 'requests'] };
 	assert.equal(listNotice([machine, { where: 'modules: of kalfa.yaml', names: ['agents'] }]), 'modules: of the machine settings names requests, which is now agents; write agents in its place');
 	assert.equal(listNotice([{ where: 'x', names: ['agents', 'planner'] }]), undefined);
+});
+
+const GUARD = "schema: 2\nsummary: g\nrecommended: true\nevents:\n  command.before: { matches: 'push', on-failure: block }\n";
+const UNREADABLE_GUARDS: Readonly<Record<string, Record<string, string>>> = {
+	'no YAML': { 'guard/module.yaml': `${GUARD}  bad: [\n` },
+	'a key that kalfa does not know': { 'guard/module.yaml': `${GUARD}wrong: yes\n` },
+	'a slip in the condition itself': { 'guard/module.yaml': GUARD.replace('on-failure', 'on-failur') },
+	'a slip in the name of the event': { 'guard/module.yaml': GUARD.replace('command.before', 'comand.before') },
+	'the form of a newer kalfa': { 'guard/module.yaml': GUARD.replace('schema: 2', 'schema: 3') },
+	'a setting that is no schema': { 'guard/module.yaml': `${GUARD}settings:\n  one: { description: d, type: nothing }\n` },
+	'a skill without its text': { 'guard/module.yaml': GUARD, 'guard/skills/one/other.md': 'x' },
+};
+
+for (const [fault, files] of Object.entries(UNREADABLE_GUARDS)) {
+	test(`a guard that cannot be read stops the command, whether it was chosen or is recommended: ${fault}`, async () => {
+		const modules = new FolderModules([tempRepo(files)]);
+		for (const machine of [machineWith({ modules: ['guard'] }), DEFAULT_SETTINGS]) {
+			const context = { ...handlerContext([]), machine };
+			const { block, notice } = await dispatch({ harness: 'fake', cwd: '/repo', name: 'command.before', command: 'git push' }, modules, context);
+			assert.match(block.join(), /^kalfa: Module guard failed on command\.before: .*\(the action is stopped because this guard could not run\)$/s);
+			assert.match(notice.join(), /the Module guard is left out/);
+			const active = activeModules(modules, context);
+			assert.deepEqual([active.modules, eventTable(active.guards, context)], [[], ['command.before']], 'the shim starts kalfa for every command');
+			assert.deepEqual((await dispatch({ harness: 'fake', cwd: '/repo', name: 'prompt.submit', prompt: 'hi' }, modules, context)).block, [], 'the user can still ask for the repair');
+		}
+	});
+}
+
+test('a condition with a slip holds up a command, and never the prompt of the user', async () => {
+	const modules = new FolderModules([tempRepo({ 'guard/module.yaml': "schema: 2\nsummary: g\nevents:\n  prompt.submit: { on-failur: block }\n  command.before: { on-failur: block }\n" })]);
+	const { guards } = activeModules(modules, { project: undefined, machine: machineWith({ modules: ['guard'] }), env });
+	assert.deepEqual(guards.map(({ failClosed }) => failClosed), [['command.before']]);
+});
+
+test('a Module that cannot be read and guards nothing is left out, and the command passes', async () => {
+	const modules = new FolderModules([tempRepo({ 'watch/module.yaml': "schema: 2\nevents:\n  command.before: { matches: 'push' }\n  session.start:\n" })]);
+	const { block, notice } = await dispatch({ harness: 'fake', cwd: '/repo', name: 'command.before', command: 'git push' }, modules, { ...handlerContext([]), machine: machineWith({ modules: ['watch'] }) });
+	assert.deepEqual(block, []);
+	assert.match(notice.join(), /the Module watch is left out/);
 });

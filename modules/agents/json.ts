@@ -2,7 +2,6 @@
 // their number).
 import type { HostSessionJson, RefusalJson } from '../../src/cli/json.ts';
 import type { Agent } from '../../src/core/agents.ts';
-import type { ReplyKind } from '../../src/core/planner/reply.ts';
 import type { WorkKind } from '../../src/core/work-kind.ts';
 
 /** `kalfa agents list --json`: `{ schema, registry, agents: AgentJson[], replies: ReplyKind[], problems: string[] }`; `registry` is the file's absolute path, and `replies` are the ones that the user can give to a Task that has ended: a kalfa from before them has no such key. */

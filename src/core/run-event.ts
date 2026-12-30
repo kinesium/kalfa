@@ -14,8 +14,7 @@ import type { HomeSyncOf } from './home-sync.ts';
 import { rememberFolder } from './known-folders.ts';
 import { carryLine } from './line-of-work.ts';
 import { activeModules } from './listed-modules.ts';
-import { projectKey } from './memory/home.ts';
-import { followOrigin } from './memory/moved-origin.ts';
+import { followMovedTasks, originQuestions } from './memory/moved-origin.ts';
 import { CORE_MODULE, type DispatchContext } from './modules.ts';
 import { PRIVATE_DIR } from './private-dir.ts';
 import { loadProject, PROJECT_FILE, type Project, repoRootOf } from './project.ts';
@@ -65,7 +64,10 @@ function orNotice<T>(load: () => T, fallback: T, notices: string[]): T {
  */
 function refreshEventTables(force: boolean, context: DispatchContext, registry: Registry, notices: string[]): void {
 	const config = settingsPath(context.env);
-	const modulesOf = (here: DispatchContext) => [...(registry.has(CORE_MODULE) ? [registry.get(CORE_MODULE)!] : []), ...activeModules(registry, here).modules];
+	const modulesOf = (here: DispatchContext) => {
+		const { modules, guards } = activeModules(registry, here);
+		return [...(registry.has(CORE_MODULE) ? [registry.get(CORE_MODULE)!] : []), ...modules, ...guards];
+	};
 	if (force || !isTableFresh(machineEventTablePath(context.env), [config])) {
 		const machineOnly = { ...context, project: undefined };
 		orNotice(() => writeMachineEventTable(context.env, modulesOf(machineOnly), machineOnly), '', notices);
@@ -87,11 +89,11 @@ function checkContextSize(event: CoreEventName, { name, contextCap: cap }: Event
 	if (event === 'session.start') recordContextSize(env, root, name, { chars, cap, at: new Date().toISOString() });
 }
 
-/** Remembers where the project is, and takes its memory along when its origin moved. */
+/** Remembers where the project is, and asks about its memory when its origin changed. */
 function settle({ root }: Project, env: NodeJS.ProcessEnv): string[] {
-	const before = rememberFolder(env, root);
-	const said = before && followOrigin(env, before, projectKey(root));
-	return said ? [said] : [];
+	rememberFolder(env, root);
+	followMovedTasks(env, root);
+	return originQuestions(env, root);
 }
 
 /** Runs the event; what was wrong on the way is in the notices. */
@@ -104,7 +106,7 @@ export async function runEvent(event: CoreEvent, source: EventSource, { env, reg
 	const context: DispatchContext = { project, machine, env, capabilities, duties, usage, contextCap, rules, ...(homeSyncOf && { homeSync: () => homeSyncOf(env, machine) }) };
 
 	if (event.name === 'session.start') {
-		if (project) notices.push(...orNotice(() => settle(project, env), [], notices));
+		if (project && !event.subagent) notices.push(...orNotice(() => settle(project, env), [], notices));
 		if (event.continues) carryLine(env, event.harness, event.continues);
 	}
 	const result = await dispatch(event, registry, context);

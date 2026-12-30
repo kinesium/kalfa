@@ -16,6 +16,7 @@ import { loadSettings } from '../../src/core/settings.ts';
 import { findingLine } from './lint.ts';
 import { migrate, migrationLines, migrationPlan } from './migrate.ts';
 import { lintHere, sourceScope } from './handlers.ts';
+import { moveCommand } from './move-command.ts';
 import { promoteCommand } from './promote.ts';
 import { recentCommands } from './recent-commands.ts';
 import { recordCommands } from './records.ts';
@@ -99,6 +100,7 @@ export const memoryBranch: ModuleBranch = {
 		...recordCommands,
 		...recentCommands,
 		promoteCommand,
+		moveCommand,
 		{ name: 'lint', audience: 'agent', summary: 'Find stale, broken and duplicate records', usage: '', run: lintCommand },
 		{ name: 'migrate', audience: 'agent', summary: 'Archive the Task Records from before the Cleanup', usage: '[--dry-run]', about: 'Once per repository: the closed Task Records from before the Cleanup are marked reconciled, then those outside the Short-term window move to the archive.', run: migrateCommand },
 	],

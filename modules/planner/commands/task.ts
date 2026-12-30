@@ -315,7 +315,7 @@ export function sectionCommand(adapters: ReadonlyMap<string, Adapter>, registry:
 			const { values, positionals } = parseCommandArgs(args, { ...taskOption, switch: { type: 'boolean' }, 'go-on': { type: 'boolean' }, wait: { type: 'boolean' }, keep: { type: 'boolean' } }, true);
 			const moves = values.switch || values['go-on'];
 			if (values.keep && moves) throw new UsageError('--keep cannot go with --switch or --go-on');
-			const title = positionals.join(' ').trim();
+			const title = positionals.join(' ').replace(/\s+/g, ' ').trim();
 			if (!title) throw new UsageError('give the Section title');
 			const project = requireProject(io);
 			const found = await openRecord(project, taskId(project, values.task, io.env), io.env, homeSyncOf);

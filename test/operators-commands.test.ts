@@ -26,6 +26,10 @@ const REFUSED = [
 	'kalfa agents add -- --dry-run',
 	'kalfa agents add . --dry-run-not',
 	'kalfa agents add . --dry-run && kalfa agents add .',
+	'kalfa setup import < tasks.json',
+	'cat tasks.json | kalfa setup import --json',
+	'kalfa memory move',
+	'kalfa memory  move github.com/old/app --leave',
 ];
 const FREE = [
 	'kalfa agents list --json',
@@ -38,6 +42,9 @@ const FREE = [
 	'kalfa agents change one --autonomous open --dry-run',
 	'git commit -m "Two agents changed it"',
 	'kalfa setup enable meter --dry-run | head -5',
+	'kalfa setup import --dry-run < tasks.json',
+	'kalfa memory move --dry-run',
+	'kalfa memory add --type fact --summary "The tide moves"',
 	'git remote add origin x',
 	'git worktree remove x',
 ];
@@ -72,5 +79,5 @@ test('the shim starts Node for each refused command and for no other of kalfa', 
 		return stdout !== '';
 	};
 	for (const command of REFUSED) assert.equal(starts(command), true, command);
-	for (const command of ['kalfa agents list', 'kalfa setup install', 'kalfa setup modules', 'git remote add origin x', 'npm test']) assert.equal(starts(command), false, command);
+	for (const command of ['kalfa agents list', 'kalfa setup install', 'kalfa setup modules', 'kalfa memory add --type fact', 'git remote add origin x', 'npm test']) assert.equal(starts(command), false, command);
 });

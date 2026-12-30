@@ -2,21 +2,16 @@
 // and the first prompt get from it, how the Note is tied to the Task, what is
 // refused with nothing started, and what an autonomous session is told.
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { UsageError } from '../../src/cli/command.ts';
-import type { NoteJson } from '../planner/json.ts';
 import type { AgentHost } from '../../src/core/agent-host.ts';
 import { KalfaError } from '../../src/core/errors.ts';
 import type { CoreEvent } from '../../src/core/events.ts';
-import { commitHome } from '../../src/core/memory/home.ts';
-import { memoryHome } from '../../src/core/memory/homes.ts';
-import { registryPath } from '../../src/core/agents.ts';
 import { settingsPath } from '../../src/core/settings.ts';
 import { readRecord } from '../../src/core/task-store.ts';
-import { KEY, marked, starter, WORK } from '../../test/card-fixtures.ts';
-import { agentEnv, cli, handlerContext, HERE, named, orchestrator, ownArgs, ownMachine, promptsOf, worker } from '../../test/request-fixtures.ts';
+import { marked, starter, WORK } from '../../test/card-fixtures.ts';
+import { agentEnv, cli, handlerContext, HERE, orchestrator, ownArgs, promptsOf, worker } from '../../test/request-fixtures.ts';
 import { autonomousLines } from './autonomous.ts';
 import { sessionStartHandler } from './handlers.ts';
 import { orchestratorPrompt } from './orchestrator.ts';

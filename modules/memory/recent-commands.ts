@@ -42,7 +42,7 @@ export const recentCommands: readonly Command[] = [
 		audience: 'person',
 		summary: 'Take back one write of rules or records',
 		usage: '<commit> [--json]',
-		about: 'The files are again as they were before it. It is refused when one of them was changed since.',
+		about: 'The files are again as they were before it. It is refused when one of them was changed since, and for a write of anything else.',
 		runsOff: true,
 		async run(args, io) {
 			const { values, positionals } = parseCommandArgs(args, jsonOption, true);

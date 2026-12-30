@@ -167,7 +167,7 @@ function baseOf({ task, branch }: After, { main, env, base, git }: Reader): { co
 
 /** The work of the Note `id` for a session of `agent`; refused, with nothing started, when the Note may not start one. */
 export function workOfNote(id: string, reader: Reader): NoteWork {
-	const { env, place, main, task } = reader;
+	const { env, place, task } = reader;
 	const refuse = (why: string): never => {
 		throw new KalfaError(`${id}: ${why}`);
 	};

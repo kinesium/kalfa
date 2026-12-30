@@ -207,6 +207,12 @@ export const registryWithAutonomous = (home: string, name: string, isOpen: boole
 		else registry.deleteIn(key);
 	});
 
+/** The registry of `home` with the Agents of the repository `from` as those of `to`. */
+export const registryWithStore = (home: string, from: string, to: string): string =>
+	registryAfter(home, (registry) => {
+		for (const { name } of ownersOf(readRegistry(home), from)) registry.setIn(['agents', name, 'store'], to);
+	});
+
 /** The registry of `home` without the Agent `name`. */
 export const registryWithout = (home: string, name: string): string => registryAfter(home, (registry) => registry.deleteIn(['agents', name]));
 

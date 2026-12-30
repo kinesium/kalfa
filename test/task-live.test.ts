@@ -1,17 +1,14 @@
 // One Task (ADR 0008): its live part above the Sections, any number of branches,
-// the session that holds it without one, a folder outside git, and a repository
-// whose origin moves.
+// the session that holds it without one, and a folder outside git.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { main } from '../src/cli/main.ts';
-import { registryPath } from '../src/core/agents.ts';
-import { projectKey, projectLayerOfKey } from '../src/core/memory/home.ts';
-import { memoryHome } from '../src/core/memory/homes.ts';
+import { projectKey } from '../src/core/memory/home.ts';
 import { LIVE_MAX } from '../src/core/task-live.ts';
-import { captureIo, gitRepo, seedRecord, tempDir } from './helpers.ts';
+import { captureIo, gitRepo, tempDir } from './helpers.ts';
 
 function machine() {
 	const env = { HOME: tempDir(), PATH: process.env.PATH, KALFA_HARNESS: 'reef' };
@@ -58,6 +55,23 @@ test('the live part is replaced part by part, ticked step by step, and loads int
 	assert.match((await run(repo, 'planner task update', { stdin: '**Mood:** good\n' })).err, /unknown part \*\*Mood:\*\*/);
 	assert.match((await run(repo, 'planner task update', { stdin: `**Notes:** ${'x'.repeat(LIVE_MAX)}\n` })).err, /at most 8000 characters, and this one has \d+; shorten Notes/);
 	assert.equal((await run(repo, 'planner task update')).code, 2, 'nothing to change is a wrong call');
+});
+
+test('a text with a line that reads as a heading or a part comes back as it was, from the live part, a Section and the close', async () => {
+	const { ok, start, shown } = machine();
+	const repo = repository();
+	await start(repo, 'Build the wall');
+	const lines = '## What it said\n## Section: No\n\\## Close\n### Deeper';
+	await ok(repo, 'planner task update', { stdin: `**Notes:** Seen:\n${lines}\n` });
+	assert.equal((await shown(repo)).live.notes, `Seen:\n${lines}`);
+	await ok(repo, ['planner', 'section', 'close', 'Dig\n## Close'], { stdin: `**Done:** Dug:\n${lines}\n**Next:** Lay it\n` });
+	await ok(repo, 'planner task update', { stdin: '**Questions:** Which gate?\n' });
+	await ok(repo, 'planner task close', { stdin: `**Done:** All:\n${lines}\n**Done when:** holds — it stands\n` });
+	const { live, sections, close } = JSON.parse(await ok(repo, 'planner task show --task build-the-wall --json')).task;
+	const textIn = (parts: { name: string; text: string }[], wanted: string) => parts.find(({ name }) => name === wanted)?.text;
+	assert.deepEqual([live.notes, live.questions], [`Seen:\n${lines}`, 'Which gate?']);
+	assert.deepEqual([sections.length, sections[0].title, textIn(sections[0].parts, 'Done')], [1, 'Dig ## Close', `Dug:\n${lines}`]);
+	assert.equal(textIn(close, 'Done'), `All:\n${lines}`);
 });
 
 test('a Task on the default branch has none and is held by its session; a branch of an open Task comes first, and the lines go on with the next session', async () => {
@@ -125,23 +139,6 @@ test('a folder outside git is a project from its first Task on, and the folders 
 	assert.equal((await shown(join(folder, 'photos'))).goal, 'Sort the photos');
 	assert.match((await event(folder, { event: 'session.start', source: 'startup' })).context.join(), /Sort the photos/);
 	assert.notEqual(projectKey(folder), projectKey(tempDir()));
-});
-
-test('the memory of a repository moves along when its origin does, with its Agent', async () => {
-	const { env, event } = machine();
-	const repo = repository();
-	git(repo, 'remote', 'add', 'origin', 'git@github.com:old/app.git');
-	const home = memoryHome(env);
-	seedRecord(projectLayerOfKey(home, 'github.com/old/app'), 'tide', { type: 'fact', summary: 'The tide is high.' });
-	execFileSync('sh', ['-c', `printf 'schema: 1\\nagents:\\n  app:\\n    store: github.com/old/app\\n  other:\\n    store: github.com/old/app-two\\n' > '${registryPath(home)}'`]);
-	const start = async () => (await event(repo, { event: 'session.start', source: 'startup' })).notice.join('\n');
-	assert.doesNotMatch(await start(), /moved/);
-	git(repo, 'remote', 'set-url', 'origin', 'https://github.com/New/App.git');
-	assert.match(await start(), /the origin of this repository moved from github\.com\/old\/app to github\.com\/new\/app; its memory moved along/);
-	assert.ok(existsSync(join(projectLayerOfKey(home, 'github.com/new/app').dir, 'tide.md')) || existsSync(join(projectLayerOfKey(home, 'github.com/new/app').dir, 'records', 'tide.md')));
-	assert.equal(existsSync(projectLayerOfKey(home, 'github.com/old/app').dir), false);
-	assert.match(readFileSync(registryPath(home), 'utf8'), /store: github\.com\/new\/app\n {2}other:\n {4}store: github\.com\/old\/app-two/);
-	assert.doesNotMatch(await start(), /moved/, 'once');
 });
 
 test('the Tasks of every project are one list for a screen, and one that nobody meant goes away', async () => {
