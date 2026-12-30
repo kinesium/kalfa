@@ -650,7 +650,7 @@ export function workerCommand(adapters: ReadonlyMap<string, Adapter>, hostOf: Ho
 			'--for <request> …',
 			'--branch <name> | --name <name> --here',
 		],
-		about: "The worker runs in this Agent's repository. Its result waits in this session until the user's next prompt brings it (an orchestrator gets it as a prompt), and a worker whose Done when holds closes its session.",
+		about: "The worker runs in this Agent's repository. Its result waits in this session until the user's next prompt brings it (an orchestrator gets it as a prompt). With the close of its Task the worker's work is over: its session ends by itself, at the latest once the user has seen the result.",
 		options: [
 			['--branch', "a worktree of its own on that branch, from origin's default branch or --base"],
 			['--name', 'work with no file of the repository as its result, such as research, a diagnosis or an install: no branch and no worktree; the session runs in the main checkout, changes no file there, and its result is the answer in the Task Record'],

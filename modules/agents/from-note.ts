@@ -271,7 +271,7 @@ export function workOfNote(id: string, reader: Reader): NoteWork {
 	return { ...work, mode: card.ready ? undefined : AUTONOMOUS, card, after, earlier, ...(base.commit !== undefined && { base: base.commit }) };
 }
 
-/** Ends the session of the Task that this work goes on from, once its turn has ended: one that did not reach its finish line stays open to be looked at, and the user has answered it. Its worktree stays. Gives the line that says so. */
+/** Ends the session of the Task that this work goes on from, once its turn has ended: the user has answered its report, so nothing of it is left to see, and a plain close does. Where the start of the next card tells the host that itself, a session that sleeps is not among those listed here. Its worktree stays. Gives the line that says so. */
 export function endEarlierSession({ after }: Work, { dir }: Pick<Started, 'dir'>, { host, env }: Pick<StartDeps, 'host' | 'env'>): string | undefined {
 	if (!after || after.end.is === 'done') return undefined;
 	const main = mainCheckout(dir);

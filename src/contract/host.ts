@@ -1,5 +1,5 @@
 // A session host through the contract (docs/contract.md): its program answers
-// five verbs, each with one JSON document. booster came before it and is asked in
+// six verbs, each with one JSON document. booster came before it and is asked in
 // its own way (agent-host.ts), so whoever works with a host sees one interface.
 import { execFileSync } from 'node:child_process';
 import { basename } from 'node:path';
@@ -11,7 +11,7 @@ import { folderOfProject } from '../core/known-folders.ts';
 import { AGENT_ENV, HARNESS_ENV, ROLE_ENV } from '../core/session-env.ts';
 import { PROTOCOL } from './documents.ts';
 
-export const HOST_VERBS = ['sessions', 'start', 'prompt', 'close', 'notify'] as const;
+export const HOST_VERBS = ['sessions', 'start', 'prompt', 'close', 'retire', 'notify'] as const;
 export type HostVerb = (typeof HOST_VERBS)[number];
 
 /** Runs the verb with a document; returns the text of the answer, also of one with an error. */
@@ -48,6 +48,7 @@ const ANSWERS = {
 	start: z.looseObject({ id: z.string().min(1) }),
 	prompt: z.looseObject({ taken: z.boolean(), why: z.string().optional() }),
 	close: z.looseObject({}),
+	retire: z.looseObject({}),
 	notify: z.looseObject({}),
 } as const;
 
@@ -92,6 +93,16 @@ export function contractHost(name: string, exec: HostExec, env: NodeJS.ProcessEn
 		},
 		closeWhenIdle: (id) => void ask('close', { id }),
 		closeFinished: (id, task, result) => void ask('close', { id, task, result }),
+		retire(id, work) {
+			try {
+				ask('retire', { id, ...('task' in work ? { task: work.task, result: work.text } : work) });
+				return true;
+			} catch (error) {
+				// A host that does not know the verb answers it with an error, as one that failed does.
+				if (error instanceof KalfaError) return false;
+				throw error;
+			}
+		},
 		resultWaits: (agent, session, text) => void ask('notify', { text, ...(agent && { agent }), ...(session && { session }) }),
 	};
 }

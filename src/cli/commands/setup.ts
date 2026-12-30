@@ -15,6 +15,7 @@ import { modulesCommand } from './module.ts';
 import { checkModuleCommand, newModuleCommand } from './module-author.ts';
 import { addModulesCommand, removeModulesCommand } from './module-sources.ts';
 import { disableCommand, enableCommand } from './module-switch.ts';
+import { updateCommands } from './update.ts';
 
 const root = () => stableRoot();
 
@@ -32,6 +33,7 @@ export function setupCommands({ adapters, registry, moduleDirs, homeSyncOf }: Ka
 			doctorCommand(adapters, moduleDirs, root, homeSyncOf),
 			installCommand(adapters, moduleDirs, root),
 			uninstallCommand(adapters, moduleDirs),
+			updateCommands(adapters),
 			linkCommand(root),
 			unlinkCommand(root),
 			hookCommand(adapters, registry, homeSyncOf),

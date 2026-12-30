@@ -50,7 +50,8 @@ Castro renews its context and counts its use, so the Module `meter` never runs t
 Claude Code has an Adapter.
 Castro and the extension for plain pi speak the contract, so kalfa does not follow pi's interface, which changes between its minor versions.
 
-**A session host is a program that answers five verbs**, and names itself to its sessions in `KALFA_HOST` and `KALFA_SESSION`.
+**A session host is a program that answers six verbs**, and names itself to its sessions in `KALFA_HOST` and `KALFA_SESSION`.
+The sixth, `retire`, came on 2026-12-30 ([ADR 0005](0005-agents.md)); a host from before it answers the verb with an error, and kalfa does what it did.
 booster and Herdr, which came before this, keep the names they have, and kalfa translates.
 So a new host needs no change in kalfa.
 

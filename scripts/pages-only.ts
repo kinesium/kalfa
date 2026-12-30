@@ -5,12 +5,7 @@
 //
 //   node scripts/pages-only.ts <base>     e.g. HEAD^1 in the merge that the CI checks out
 import { execFileSync } from 'node:child_process';
-
-/** The setup of the CI's test jobs (.github/actions/setup) takes these away, so a test that reads one fails. */
-const PAGE = /^(?:docs\/(?:[\w.-]+\/)*[\w.-]+\.md|CONTEXT\.md)$/;
-
-/** Whether all of these changed files are pages; no file at all is no answer, so it is not. */
-export const onlyPages = (paths: readonly string[]): boolean => paths.length > 0 && paths.every((path) => PAGE.test(path));
+import { onlyPages } from '../src/core/pages.ts';
 
 if (import.meta.main) {
 	const [base] = process.argv.slice(2);

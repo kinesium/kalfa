@@ -171,10 +171,13 @@ An orchestrator session goes on by itself, so it gets a worker's result as the
 prompt "kalfa worker result: Task <task> closed (Done when …)"; the orchestrator
 skill says how it goes on.
 
-A worker whose Done when holds closes its session once its turn has ended, and
-the session host tells the user the first 300 characters of its proof: in booster
-its row in the Agents tree stays with them until the user has seen the result.
-One whose Done when does not hold stays open, so the user can look at it.
+With the close of its Task the work of a worker or an orchestrator is over,
+whether the Done when holds or not. The session host tells the user the first 300
+characters of the proof, or of what is missing, and keeps the session until they
+have seen the result. Until then they can still talk to it; then it ends by
+itself. A result or an answer that comes later goes where that of an ended
+session goes. A session stays open when its result reached no one, and, with a
+session host from before 2026-12-30, when its Done when does not hold.
 
 ## In a worker session
 
@@ -184,8 +187,10 @@ Ready, which the session host started itself. Work only on that Task, under the
 repository's rules; a step that needs the user's yes still waits for it
 here. Record each logical Section with `kalfa planner section close`, and close the Task
 with `kalfa planner task close` when its Done when holds or cannot hold. The close
-reports the result; do the Cleanup in the same turn, then end it. A worker
-starts no workers.
+reports the result; do the Cleanup in the same turn, start no new work, then end
+it. The session ends by itself, at the latest once the user has seen the result.
+When the Done when does not hold, say in your last text what is left: the user can
+still talk to this session until then. A worker starts no workers.
 
 The close also says what is left, so that nobody has to ask this session again:
 

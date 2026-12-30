@@ -4,9 +4,9 @@
 // conversation. It starts no turn there: each is left for the session
 // (src/core/waiting-results.ts), and the user's next prompt brings it once, as
 // background. A result is for the session that started the work; when that one
-// does not live, it is for the Agent's main session, the one that lives or the
-// next one that starts. booster keeps a session's id when its core starts
-// again, and a /clear does not change it. One on another machine (ADR 0004) has
+// does not live, or its own work is over (work-over.ts), it is for the Agent's
+// main session, the one that lives or the next one that starts. booster keeps a
+// session's id when its core starts again, and a /clear does not change it. One on another machine (ADR 0004) has
 // not ended: nothing is left for it, since nobody here would bring it, and the
 // Task Record or the thread, which travels, holds the result for it.
 //
@@ -37,6 +37,7 @@ import type { HandlerContext } from '../../src/core/modules.ts';
 import { isNotification } from '../../src/core/notification.ts';
 import { AGENT_ENV, CONVERSATION, isConversation, ROLE_ENV } from '../../src/core/session-env.ts';
 import { leaveResult, removeResults, resultOfPrompt, type WaitingResult, waitingResults } from '../../src/core/waiting-results.ts';
+import { isWorkOver } from './work-over.ts';
 
 const plural = (n: number) => (n === 1 ? '1 result' : `${n} results`);
 
@@ -50,14 +51,18 @@ const NO_HOST = 'no session host with Agents, such as booster or Casterm, on thi
 export interface Receiver {
 	session?: HostAgentSession;
 	failed?: string;
+	/** The session it was for lives, and its own work is over. */
+	isOver?: boolean;
 }
 
-/** The one a result for `asked`, a session of this machine, goes to: that session, else the main session of `agent`; none when neither lives. */
+/** The one a result for `asked`, a session of this machine, goes to: that session while it has work, else the main session of `agent`; none when neither lives. */
 export function receiverOf(asked: HostSession | undefined, agent: string, host: AgentHost | undefined, env: NodeJS.ProcessEnv): Receiver {
 	if (!host) return { failed: NO_HOST };
 	try {
 		const sessions = host.sessions();
-		return { session: liveSession(sessions, host, asked, env) ?? sessions.find((s) => !s.shell && s.agent === agent && s.role === 'main') };
+		const own = liveSession(sessions, host, asked, env);
+		if (own && !isWorkOver(own, host, env)) return { session: own };
+		return { session: sessions.find((s) => !s.shell && s.agent === agent && s.role === 'main'), ...(own && { isOver: true }) };
 	} catch (error) {
 		return { failed: (error as Error).message };
 	}
@@ -66,11 +71,11 @@ export function receiverOf(asked: HostSession | undefined, agent: string, host: 
 const NEXT_PROMPT = 'its next prompt brings it';
 
 /** For whom a result for `asked` waits, in words. */
-function waitsFor(asked: HostSession | undefined, agent: string, { session, failed }: Receiver): string {
+function waitsFor(asked: HostSession | undefined, agent: string, { session, failed, isOver }: Receiver): string {
 	const main = `the main session of Agent ${agent}`;
 	if (failed) return `${asked ? `session ${asked.id}, or ${main} once that one has ended` : main}: ${NEXT_PROMPT} (${failed})`;
 	if (session && session.id === asked?.id) return `session ${session.id}: ${NEXT_PROMPT}`;
-	const why = asked ? ` (no agent lives in session ${asked.id})` : '';
+	const why = asked ? (isOver ? ` (the work of session ${asked.id} is over)` : ` (no agent lives in session ${asked.id})`) : '';
 	return session ? `session ${session.id}, ${main}${why}: ${NEXT_PROMPT}` : `the next main session of Agent ${agent}, since none lives now${why}: its first prompt brings it`;
 }
 
@@ -98,12 +103,14 @@ export function noticeFailure({ asked, agent, line }: Left, host: AgentHost | un
 /**
  * Leaves a result, then tells the host that it waits; returns for whom. A host
  * that could not be asked or told is no failure: the result is kept by then,
- * and who gets it is decided when a prompt comes.
+ * and who gets it is decided when a prompt comes. A session whose work is over is
+ * not named, since the host still lists it and would tell the user there.
  */
 export function leaveFor(left: Left, receiver: Receiver, host: AgentHost | undefined, env: NodeJS.ProcessEnv): string {
 	const { asked, agent, text } = left;
-	leaveResult(env, { agent, session: asked, text });
-	const failure = noticeFailure(left, host);
+	const session = receiver.isOver ? undefined : asked;
+	leaveResult(env, { agent, session, text });
+	const failure = noticeFailure({ ...left, asked: session }, host);
 	const whom = waitsFor(asked, agent, receiver);
 	if (!failure) return whom;
 	// A host that could not be asked has its reason in `whom` already.
@@ -116,12 +123,15 @@ export const isActor = ({ session }: Receiver, actor: HostSession | undefined, h
 /** Whether `session` gets nudges and results as prompts, with nothing left for it: it goes on by itself, since the user does not talk to it, and an agent listens there. */
 export const takesPrompts = (session: HostAgentSession, env: NodeJS.ProcessEnv): boolean => !session.shell && !isOperatorHostSession(session, env);
 
-/** Whether each result's session lives; when the host cannot say, each counts as live, so its results stay for it. Results lie in this machine's cache, and each waits for a session of this machine. */
+/** Whether each result's session lives and has work; when the host cannot say, each counts as live, so its results stay for it. Results lie in this machine's cache, and each waits for a session of this machine. */
 function liveCheck(host: AgentHost | undefined, env: NodeJS.ProcessEnv): (result: WaitingResult) => boolean {
 	if (!host) return () => true;
 	try {
 		const sessions = host.sessions();
-		return ({ session }) => !!liveSession(sessions, host, session, env);
+		return ({ session }) => {
+			const own = liveSession(sessions, host, session, env);
+			return !!own && !isWorkOver(own, host, env);
+		};
 	} catch {
 		return () => true;
 	}

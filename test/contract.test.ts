@@ -184,7 +184,7 @@ console.log(JSON.stringify(answers[verb](document)));
 	return { program, asked: () => readFileSync(join(dir, 'asked'), 'utf8').trim().split('\n').map((line) => JSON.parse(line)) };
 }
 
-test('a host that answers the five verbs is the host of its sessions, and booster stays that of its own', async () => {
+test('a host that answers the verbs is the host of its sessions, and booster stays that of its own', async () => {
 	const { kalfa, cwd } = machine();
 	const { program, asked } = hostProgram();
 	const inHost = { KALFA_HOST: program, KALFA_SESSION: 's 7', PATH: tempDir(), KALFA_HARNESS: 'reef' };
