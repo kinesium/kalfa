@@ -13,19 +13,26 @@ import { readRecord } from '../src/core/task-store.ts';
 import { coreModule } from '../src/modules/core.ts';
 import { fakeAdapter, registry } from './fakes.ts';
 import { captureIo, gitRepo, tempDir } from './helpers.ts';
+import { markedNote } from './note-fixtures.ts';
+import { git } from './space-fixtures.ts';
 import { putRecord } from './task-fixtures.ts';
 
-const env = { HOME: tempDir() };
 const task = taskCommand(new Map([['fake', fakeAdapter]]), registry(coreModule));
 const ID = 'feat-dark';
 
 /** A repository with the open Task feat-dark, autonomous or guided, on its branch. */
 async function open(mode?: typeof AUTONOMOUS) {
+	const env = { HOME: tempDir() };
 	const root = gitRepo({ 'kalfa.yaml': 'schema: 1\nmodules: []\n', '.gitignore': '.kalfa/\n', 'docs/design.md': '# A design\n' });
 	execFileSync('git', ['-C', root, 'checkout', '-q', '-b', 'feat/dark']);
+	git(root, 'add', 'kalfa.yaml', '.gitignore', 'docs/design.md');
+	git(root, 'commit', '-q', '-m', 'the work');
 	await task.run(['start', '--done-when', 'it is dark', 'Make it dark'], captureIo(root, env));
 	const record = readRecord(root, ID, env)!;
-	if (mode) putRecord(root, { ...record, header: { ...record.header, mode } }, env);
+	if (mode) {
+		putRecord(root, { ...record, header: { ...record.header, mode } }, env);
+		await markedNote(root, env, ID);
+	}
 	const close = (text: string, ...args: string[]) => task.run(['close', ...args], captureIo(root, env, text));
 	const show = async (): Promise<TaskDetailJson> => {
 		const io = captureIo(root, env);
@@ -33,7 +40,7 @@ async function open(mode?: typeof AUTONOMOUS) {
 		return JSON.parse(io.stdout.join('\n')).task;
 	};
 	const status = () => readRecord(root, ID, env)!.header.status;
-	return { root, close, show, status };
+	return { env, root, close, show, status };
 }
 
 const parts = (more: Record<string, string> = {}): string =>
@@ -78,7 +85,7 @@ test('design: nothing is built, and the page is a file of the repository', async
 
 test('stopped: one of the seven reasons, with what is needed', async () => {
 	assert.deepEqual(STOP_REASONS, ['payment', 'infrastructure', 'install', 'secret', 'data-loss', 'unclear-goal', 'failed']);
-	const { root, close, show } = await open(AUTONOMOUS);
+	const { env, root, close, show } = await open(AUTONOMOUS);
 	const text = parts({ 'Done when': 'not met — it needs a key. Which one?', Undo: 'Delete the branch.' });
 	for (const args of [['--end', 'stopped'], ['--end', 'stopped', '--reason', 'tired'], ['--reason', 'secret'], ['--end', 'design', '--reason', 'secret'], ['--end', 'stopped', '--reason', 'secret', '--page', 'docs/design.md'], ['--end', 'done']]) await assert.rejects(close(text, ...args), UsageError, args.join(' '));
 	assert.equal(await close(text, '--end', 'stopped', '--reason', 'secret'), 0);
@@ -108,13 +115,13 @@ test('a close that is none of the three ends, or has no whole brief, is refused 
 		[parts({ ...notMet, Decisions: 'It is blue. Alternative: red.' }), design, /neither: "It is blue/],
 	];
 	for (const [text, args, why] of cases) {
-		await assert.rejects(close(text, ...args), (error: Error) => why.test(error.message) && /ask nobody/.test(error.message) && !/ask the Operator whether/.test(error.message), why.source);
+		await assert.rejects(close(text, ...args), (error: Error) => why.test(error.message) && /the question to the Operator, in one or two sentences, then the recommendation with its reason, which begins with "I recommend"/.test(error.message) && /ask nobody/.test(error.message) && !/ask the Operator whether/.test(error.message), why.source);
 		assert.equal(status(), 'open', why.source);
 	}
 });
 
 test('a guided Task refuses an end, See and Undo, and closes as before with no brief', async () => {
-	const { root, close, show, status } = await open();
+	const { env, root, close, show, status } = await open();
 	await assert.rejects(close(parts({ 'Done when': 'not met — later' }), '--end', 'design'), /this Task is guided/);
 	for (const part of ['See', 'Undo']) await assert.rejects(close(parts({ 'Done when': 'holds — it ran', [part]: 'So.' })), new RegExp(`${part}`));
 	await assert.rejects(close(parts()), /ask the Operator whether it holds/);

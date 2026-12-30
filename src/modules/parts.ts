@@ -13,7 +13,9 @@ import { thisMachine } from '../core/machine-name.ts';
 import { projectKey, projectLayerOfKey } from '../core/memory/home.ts';
 import { homeOfKey, placeOf } from '../core/memory/homes.ts';
 import { oneLine } from '../core/one-line.ts';
+import { asInWork } from '../core/mode-in-work.ts';
 import { heldElsewhere } from '../core/own-task.ts';
+import { afterOf } from '../core/task-after.ts';
 import { handoffView, nextLine, notPushed, type TaskRecord, type Verdict, verdictOf, type WorkPart } from '../core/task-record.ts';
 import { taskShortId } from '../core/short-id.ts';
 import { readRecord, readRecordOf, taskProject } from '../core/task-store.ts';
@@ -137,8 +139,24 @@ function awayLines(record: TaskRecord, root: string, env: NodeJS.ProcessEnv): st
 
 const shortIdLine = ({ id }: TaskRecord, root: string, env: NodeJS.ProcessEnv): string => `Short id: ${taskShortId(taskProject(root, env), id)}`;
 
-/** The Handoff of the Task `record` of the repository at `root`: its short id, who has it and where its last Section was made when on another machine, and for an orchestrator's Task the state of each part. */
-export const handoffOf = (record: TaskRecord, root: string, env: NodeJS.ProcessEnv): string => handoffView(record, [shortIdLine(record, root, env), ...awayLines(record, root, env), ...partLines(partsOf(record, root, env))]);
+/** What a Task goes on from, with the Operator's words, each text of at most `max` characters. */
+function afterWords(record: TaskRecord, max = Number.POSITIVE_INFINITY): string[] {
+	const after = afterOf(record);
+	if (!after) return [];
+	const { task, end, closedAt, reply: { is, text }, undoes } = after;
+	const ended = end.is === 'stopped' ? `stopped: ${end.for}` : end.is;
+	const said = text && (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
+	return [
+		`Goes on from Task ${task} (${ended}, ${closedAt}) after the Operator's reply ${is}: kalfa planner task show --task ${task}`,
+		...(undoes ? [`Takes back the work of: ${undoes.join(', ')}`] : []),
+		...(said ? [`The Operator's words: ${said}`] : []),
+	];
+}
+
+const inWork = (record: TaskRecord, root: string, env: NodeJS.ProcessEnv): TaskRecord => asInWork(record, taskProject(root, env), env);
+
+/** The Handoff of the Task `record` of the repository at `root`: its short id, what it goes on from, who has it and where its last Section was made when on another machine, and for an orchestrator's Task the state of each part. */
+export const handoffOf = (record: TaskRecord, root: string, env: NodeJS.ProcessEnv): string => handoffView(inWork(record, root, env), [shortIdLine(record, root, env), ...afterWords(record), ...awayLines(record, root, env), ...partLines(partsOf(record, root, env))]);
 
 /** The least that each text of a Handoff keeps when it gives way to the harness's cap. */
 const HANDOFF_TEXT_LEAST = 300;
@@ -156,17 +174,18 @@ function largest(least: number, most: number, fits: (n: number) => boolean): num
 
 /** The Handoff as a part of a hook's context: a goal and a Next of some thousand characters can pass the harness's cap, so then each text is cut and the first line sends the agent to the command that has them whole. */
 export function handoffPart(record: TaskRecord, root: string, env: NodeJS.ProcessEnv): ContextPart {
-	const away = [shortIdLine(record, root, env), ...awayLines(record, root, env)];
+	const linesOf = (max?: number) => [shortIdLine(record, root, env), ...afterWords(record, max), ...awayLines(record, root, env)];
+	const now = inWork(record, root, env);
 	const parts = partsOf(record, root, env);
 	const show = `kalfa planner task show --handoff --task ${record.id}`;
 	const lead = `This Handoff is too long for this place, so a text that ends in … is cut. Read it whole before you go on: ${show}`;
 	return {
 		kind: 'handoff',
-		text: handoffView(record, [...away, ...partLines(parts)]),
+		text: handoffView(now, [...linesOf(), ...partLines(parts)]),
 		what: `the Handoff of Task ${record.id}`,
 		show,
 		shorten(room) {
-			const within = (max: number) => `${lead}\n${handoffView(record, [...away, ...partLines(parts, true)], max)}`;
+			const within = (max: number) => `${lead}\n${handoffView(now, [...linesOf(max), ...partLines(parts, true)], max)}`;
 			return within(largest(HANDOFF_TEXT_LEAST, Math.max(HANDOFF_TEXT_LEAST, room), (max) => within(max).length <= room));
 		},
 	};

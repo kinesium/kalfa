@@ -211,8 +211,8 @@ const HOW_TO_END = [
 	'This Task is autonomous: check the line yourself, ask nobody, and close again with one of the three ends:',
 	`  done:    **${DONE_WHEN_PART}:** holds — <proof>, with **${SEE_PART}:** <how the Operator sees it, and in which version> and **${UNDO_PART}:** <how it is undone>`,
 	`  design:  --end design [--page <path>] and **${DONE_WHEN_PART}:** not met — <what the yes is needed for>`,
-	`  stopped: --end stopped --reason ${STOP_REASONS.join('|')} and **${DONE_WHEN_PART}:** not met — <what is needed, and the question to the Operator>`,
-	`Each has **Done:** <what changed> and **Decisions:** with one item per decision, "- <decision> Alternative: <other>", or the word none.`,
+	`  stopped: --end stopped --reason ${STOP_REASONS.join('|')} and **${DONE_WHEN_PART}:** not met — <what is needed and the question to the Operator, in one or two sentences, then the recommendation with its reason, which begins with "I recommend">`,
+	`On a branch, commit all of the work first. Each has **Done:** <what changed> and **Decisions:** with one item per decision, "- <decision> Alternative: <other>", or the word none.`,
 ].join('\n');
 
 /**

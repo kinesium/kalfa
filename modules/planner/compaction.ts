@@ -2,15 +2,17 @@
 // limit or after idle time) the summary is told what the session's own Task
 // needs; after it, the summary is kept as the Task's Checkpoint.
 import { writeCheckpoint } from '../../src/core/checkpoint.ts';
+import { asInWork } from '../../src/core/mode-in-work.ts';
 import type { Handler } from '../../src/core/modules.ts';
 import { ownOpenTask } from '../../src/core/own-task.ts';
 import { compactFocus } from '../../src/core/task-record.ts';
+import { taskProject } from '../../src/core/task-store.ts';
 
 /** What the summary must keep for the session's own Task. A subagent's compaction is its own. */
 export const compactBefore: Handler = (event, { project, env }) => {
 	if (event.name !== 'compact.before' || event.subagent || !project) return undefined;
 	const own = ownOpenTask(project.root, env);
-	return own ? { context: compactFocus(own) } : undefined;
+	return own ? { context: compactFocus(asInWork(own, taskProject(project.root, env), env)) } : undefined;
 };
 
 /** The summary becomes the Task's newest Checkpoint. */
