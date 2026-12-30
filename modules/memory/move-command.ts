@@ -10,7 +10,7 @@ import { leaveMemory, moveMemory } from '../../src/core/memory/moved-origin.ts';
 export const moveCommand: Command = {
 	name: 'move',
 	audience: 'person',
-	summary: 'Take the memory along when the origin of this repository changed',
+	summary: 'Take the memory along when the origin changed',
 	usage: '[<earlier key>] [--leave] [--dry-run] [--json]',
 	about: 'kalfa cannot tell a new address from a fork, so it asks at each session start and moves nothing by itself. The records, the rules, the Notes, the Tasks and the Agent of the repository go to its new key. A clone that keeps the old origin does not see them any more.',
 	options: [

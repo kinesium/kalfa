@@ -120,6 +120,7 @@ const LINES: Record<string, readonly string[]> = {
 	'memory list': [],
 	'memory recent': [],
 	'memory undo': ['0123456'],
+	'memory move': ['--dry-run'],
 	'memory show': ['record-1'],
 	'herdr board': ['--yes'],
 	'herdr space new': ['--bogus'],
