@@ -41,8 +41,11 @@ export const NOT_CHECKED_PART = 'Not checked';
  */
 const NOT_CHECKED_KEPT = 'planner.not-checked';
 const NEXT_CARDS_KEPT = 'planner.next-cards';
-const GUIDED_CLOSE_PARTS: readonly string[] = [...CORE_PARTS, DONE_WHEN_PART, NOT_CHECKED_PART];
-export const CLOSE_PARTS: readonly string[] = [...GUIDED_CLOSE_PARTS, SEE_PART, UNDO_PART];
+/** The names in the close of a record's file, beside those of Modules: a new one there needs a new number of the home. */
+export const CLOSE_PARTS: readonly string[] = [...CORE_PARTS, DONE_WHEN_PART, SEE_PART, UNDO_PART];
+/** The names that a close is given with. */
+const GUIDED_SPOKEN_PARTS: readonly string[] = [...CORE_PARTS, DONE_WHEN_PART, NOT_CHECKED_PART];
+const SPOKEN_PARTS: readonly string[] = [...CLOSE_PARTS, NOT_CHECKED_PART];
 /** The name of a part as a person writes and reads it. */
 export const partName = (name: string): string => (name === NOT_CHECKED_KEPT ? NOT_CHECKED_PART : name);
 const DONE_WHEN_ANSWER = /^(holds|not met)\s*[—–:-]\s*\S/i;
@@ -230,7 +233,7 @@ export function liveParts(text: string): Parts {
 
 /** The closing parts of the Task with this header, which may answer its finish line. */
 export function closeParts(text: string, modules: readonly string[], { mode }: Pick<TaskHeader, 'mode'>): Parts {
-	const parts = parseParts(text, (module) => modules.includes(module), 'the Task close', mode ? CLOSE_PARTS : GUIDED_CLOSE_PARTS);
+	const parts = parseParts(text, (module) => modules.includes(module), 'the Task close', mode ? SPOKEN_PARTS : GUIDED_SPOKEN_PARTS);
 	if (parts.has(NEXT_CARDS_KEPT)) throw new KalfaError('the Task close: the next cards are given with --next-card <note id>, not as a part');
 	if (parts.has(NOT_CHECKED_KEPT) && parts.has(NOT_CHECKED_PART)) throw new KalfaError(`the Task close: the part **${NOT_CHECKED_PART}:** is given twice`);
 	return new Map([...parts].map(([name, body]) => [name === NOT_CHECKED_PART ? NOT_CHECKED_KEPT : name, body]));
