@@ -148,3 +148,7 @@ test('the Claude probe prints the session id for the wake marker, nothing withou
 	assert.equal(probe({ session_id: '0f3e-9a', prompt: 'hi' }), '0f3e-9a');
 	assert.equal(probe({ prompt: 'hi' }), '');
 });
+
+test('the end of a turn is never held, so an owner that waits for another card ends its turn with its Task open', () => {
+	assert.deepEqual(claudeAdapter.render({ ...common, name: 'turn.end' }, result({ context: ['go on'], block: ['a reason'], stop: ['a reason'], notice: ['n'] })), { exitCode: 0 });
+});

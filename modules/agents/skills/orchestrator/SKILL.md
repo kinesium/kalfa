@@ -11,6 +11,12 @@ changes no file itself: work of this Agent goes to a worker, a change in any
 other repository or live system is a request to the Agent that owns it, and
 lookups stay here.
 
+The work comes from the session that the user talked to, or from a card that the
+user moved to Ready or marked, which the session host started itself. When the first
+prompt says that the card lacks its goal, Done when or kind, write these first, from
+the user's words: on the Task (`kalfa planner task update`) and on the Note (`kalfa
+planner note change <id>`). Without a Done when the Task does not close.
+
 ## Plan the parts
 
 1. Read the Task: `kalfa planner task show --brief`. It names the goal, the Done when
@@ -55,7 +61,10 @@ Both commands list the part in this Task. The worker sees its own Task and the
 receiver its thread, not this session, so each text says what the part gives to
 the others: the name of the field, the form of the output, the commit it builds
 on. Then end the turn. Nothing is gained by waiting in it, since each result
-comes as a prompt of its own. CI is waited for in the same way, with no turn
+comes as a prompt of its own. The same holds when the whole has to wait for
+another card: say so on the card, in the way that the first prompt names where the
+session host has one, and end the turn with the Task open; a prompt wakes this
+session when that card has its result. CI is waited for in the same way, with no turn
 open: by the worker that pushed, or here with a background command whose end
 wakes the session (the skill `wait-for-ci`, where there is one).
 
@@ -95,8 +104,11 @@ host's id of the session.
    one by one, from the merged commits. When the test changes files or needs a
    build, a worker runs it in its worktree. A fault goes back to the part that
    holds it.
-3. Close the Task: `kalfa planner task close`, with the proof of the whole and the commit
-   of each part under **Done when**. The result waits in the session that
+3. Write each next step that waits for the user's yes as a Note with a goal, a Done
+   when and a kind (`kalfa planner note add`).
+4. Close the Task: `kalfa planner task close`, with the proof of the whole and the commit
+   of each part under **Done when**, what nobody checked (or `none`) under **Not
+   checked**, and `--next-card <id>` for each of these Notes. The result waits in the session that
    started this one until the user's next prompt there brings it. That session
    checks the proof once at most and tells the user, so
    name there what it can check with read-only commands. Do the Cleanup in the

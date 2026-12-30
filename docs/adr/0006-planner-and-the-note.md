@@ -634,3 +634,25 @@ The user wants one list of work, whatever shows it and also where nothing does.
 
 To close the Note as its Task starts, as Castro did, was rejected: a Task that ended without its result left nothing to do on any list.
 To end the Note with the close of an agent was built and taken out on the same day: the user would not have seen the result of a guided Task where a screen shows what waits for them.
+
+## Amendment (2026-12-30): a close names its next steps and what nobody checked
+
+A Task often ends with something that waits for the user's yes.
+It stood in the text of the close, under Next, and was lost there: a closed Task is on no list of open work, and a sentence cannot be started.
+
+- **A next step is a Note, and the close names it** with `kalfa planner task close --next-card <id>`, once for each.
+  Such a Note has a goal, a Done when and a kind, is open and has no Task yet, so that one move of the user starts it as it is.
+  When one of them falls short the close is refused and the Task stays open, since the session that knows what is missing is still there.
+  The Note can be of any project that the session reads, because the next step can be the work of another Agent.
+- **The part Not checked says what nobody checked**, or the word none.
+  A proof names what was tried, and its gaps were seen only by a reader who looked for them.
+  A close without the part is accepted with one line on stderr: a refusal would have stopped the sessions that began before it.
+- **Both are absent in the JSON where the close did not give them**, so a reader tells "nothing is left" from "nobody said".
+
+In the file they are the parts `planner.next-cards` and `planner.not-checked` of the close.
+A kalfa from before them refuses a record with a part or a header key that it does not know, but reads the parts of any Module.
+So the Memory home keeps its number, and machines with different versions go on reading each other's records.
+A list in the header was rejected for this reason.
+
+**A Task of a starter can begin without a Done when and cannot end without one.**
+The user can move a card with a title alone to Ready ([ADR 0005](0005-agents.md)), and its owner then writes the finish line with `kalfa planner task update`, which takes the kind as well.

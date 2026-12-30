@@ -694,3 +694,51 @@ A prompt that an older kalfa gave to the session host's queue is still typed aft
 an upgrade, since kalfa cannot take it back. It brings its result once, and one that
 comes after a prompt of the Operator's is stopped, so the code that reads such a
 prompt stays.
+
+## Amendment 2026-12-30: the session host starts the work of a card
+
+A card that the Operator moved to Ready had their yes, but no session. It waited for
+the Agent's main session, which got a prompt to start a worker. That turn moved no
+work and came between two sentences of a talk about something else, as the reports
+did before the amendment above. So the session host now starts the owner itself.
+
+**The start is the command that sessions use, run from no session.** `kalfa agents
+worker --note <id>` and `kalfa agents orchestrator --note <id>` find the Agent from the
+project of the Note when neither a session host nor a harness names a session in the
+environment. A command of its own was rejected: every rule for a Note would have
+stood in two places. Without `--note` a call from no session is refused as before,
+since the yes has to come from somewhere, and here the Note alone has it.
+
+**A Note in Ready becomes a guided Task.** It stays in Ready and gets its Task in the
+step that makes it, as a marked one does. The first prompt says that the move was the
+Operator's yes to this work, and that it is none to a payment, a change of
+infrastructure, an install or a secret. A card with a title alone starts too: the
+Operator should not have to write a goal for work that they can say in five words.
+Its owner writes the goal, the Done when and the kind before any other work.
+
+**The report goes where the talk was.** The session host names that session with
+`--starter`. Without it the starter is the Agent's main session, whichever lives when
+the Task closes, as for a Task that came from another machine.
+
+**A move to Ready after the end of the Task is a new yes.** The next Task names the
+earlier one in its first Section, which older versions read. For a marked Note the
+comparison of these two times was rejected above, because an edit of the text moves
+the time of a mark. Only the Operator moves the time of `ready`, and no edit does.
+
+**The host is a program, so it gets reasons and may call again.** With `--json` a
+refusal has a reason. Some of them last until the Operator does something, and the
+others pass, so the same call can run later. A start can be cut off at any point, by
+a time limit or a restart, and the same call then goes on: it finds the worktree, the
+Task or the live session of the first run and makes none of them twice. What none of
+these says, that a session was asked for and which Task the card had before, stands
+in a mark in the cache of the machine until the start is complete. Starts from Notes on
+one machine run one after the other. The claim reads the Note again after the worktree
+is made, and a card that was moved or rewritten meanwhile starts nothing.
+
+`kalfa agents list --json` says with `starts` which kinds of Note the host can start in
+this way, so an application asks an older kalfa for nothing that it cannot do.
+
+The price is that nobody looks at the work before its owner has it. The main session
+could have seen that two cards belong together, or that one is done already. This is
+left to the Operator, who sees the cards side by side, and to the owner, who reads the
+repository first.
