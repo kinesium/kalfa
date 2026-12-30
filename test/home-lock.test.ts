@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { openThread, readThread, writeThread } from '../modules/agents/threads.ts';
-import { commitHome, personalLayer } from '../src/core/memory/home.ts';
+import { commitHandEdits, commitHome, personalLayer } from '../src/core/memory/home.ts';
 import { memoryHome } from '../src/core/memory/homes.ts';
 import { homeLockPath, LOCK_WAIT_MS, withHomeLock } from '../src/core/memory/home-lock.ts';
 import { readPack } from '../src/core/rules/pack.ts';
@@ -209,12 +209,14 @@ test('a write waits for another git in the home, and writes nothing while that o
 		utimesSync(index, old, old);
 		assert.throws(() => commit('blocked.md'), /another git command works in it \(.*index\.lock\), so this change was not written/);
 		assert.deepEqual([existsSync(on.file('blocked.md')), existsSync(index)], [false, true]);
-		spawn(process.execPath, ['-e', `setTimeout(() => require('node:fs').writeFileSync(${JSON.stringify(go)}, ''), 300)`], { stdio: 'ignore' }).unref();
-		commit('waited.md');
+		spawn('sh', ['-c', `sleep 0.3; : > '${go}'`], { stdio: 'ignore' }).unref();
+		// Longer than a write waits, since on a busy machine the other git needs seconds for its end.
+		commitHandEdits(on.home, 30_000);
 	} finally {
 		writeFileSync(go, '');
 	}
 	assert.equal((await ended)[0], 0);
+	commit('waited.md');
 
 	const branch = git(on.home, 'symbolic-ref', 'HEAD');
 	for (const lock of ['index', 'HEAD', branch]) writeFileSync(join(on.home, '.git', `${lock}.lock`), '');

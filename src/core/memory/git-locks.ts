@@ -167,7 +167,9 @@ export function freeLocks(home: string, { all = false, waitMs = WAIT_MS }: Freei
 	waitUntilFree(waitMs, first.path, () => {
 		// The files are read before the processes: whoever made one of them is seen then, or is dead.
 		const held = locksIn(home, all);
-		if (held.some(({ at }) => Math.abs(Date.now() - at) < SETTLED_MS) || (held.length && works())) return false;
+		if (held.some(({ at }) => Math.abs(Date.now() - at) < SETTLED_MS)) return false;
+		// The look takes seconds on a slow machine, and the other git can have ended meanwhile.
+		if (held.length && works()) return !locksIn(home, all).length;
 		for (const { path, mark } of held) if (lockAt(path)[0]?.mark === mark) rmSync(path, { force: true });
 		return !locksIn(home, all).length;
 	});
