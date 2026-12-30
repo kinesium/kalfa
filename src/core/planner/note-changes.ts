@@ -1,7 +1,8 @@
 // What a change makes of one Note or one topic (ADR 0006), and who may make it.
 // An agent adds a Note, shapes it and ties it to a Task. The Operator's words,
 // what they gave it themselves, and their yes, the one to autonomous work too,
-// are theirs: a change of those needs the Operator's rights. Nothing here reads
+// are theirs: a change of those needs the Operator's rights. Their reply to a Task
+// that has ended is written here whole, from its one field. Nothing here reads
 // or writes a file (note-store.ts).
 import { z } from 'zod';
 import { KalfaError } from '../errors.ts';
@@ -9,6 +10,7 @@ import { workKind } from '../work-kind.ts';
 import { AUTONOMOUS } from '../work-mode.ts';
 import { boosterBlock, faultsOf, isClosed, line, longText, NOTE_STATES, type Note, noteId, type NotePart, noteParts, type NoteState, noteTime, projectKeyField, taskField, timeText, type Topic, TOPIC_PREFIX, topicId, topicParts, type Words } from './note.ts';
 import { NOTE_LAYERS } from './note-places.ts';
+import { REPLIES, replyIn, replyWords, waitingReply } from './reply.ts';
 
 const wordsField = z.array(z.strictObject({ text: longText, written: noteTime.optional() })).min(1);
 
@@ -35,7 +37,15 @@ const noteFields = {
 	booster: boosterBlock.nullable().optional(),
 };
 
-const noteSet = z.strictObject(noteFields);
+const replyField = z.strictObject({ is: z.enum(REPLIES), text: longText.optional() }).refine(({ is, text }) => is === 'undo' || text !== undefined, { path: ['text'], message: 'a go-on says what the Operator wants' });
+
+const noteSet = z
+	.strictObject({
+		...noteFields,
+		/** The Operator's reply to the Task that the Note has, which gives the mark anew and is the newest of the words. */
+		reply: replyField.optional(),
+	})
+	.refine(({ reply, mode, words }) => reply === undefined || (mode === undefined && words === undefined), { path: ['reply'], message: 'a reply writes the mode and the words itself, so give neither beside it' });
 /** What a change sets: only what it names, and null takes a field away. */
 export type NoteSet = z.infer<typeof noteSet>;
 
@@ -133,6 +143,22 @@ function timed(words: NonNullable<NoteSet['words']>, now: Date): Words {
 
 const isSame = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
+/** The words after a change. Those that would be read as a reply are refused where the Note does not have them already: a text that the Operator pasted starts no work. */
+function wordsOf(was: Note, set: NoteSet, task: Note['task'], writer: Writer): Note['words'] {
+	const { id } = was;
+	const { reply } = set;
+	if (reply) {
+		onlyOperator(writer, id, 'a reply');
+		if (!task) throw new KalfaError(`${id}: it has no Task to reply to`);
+		return timed([{ text: replyWords(reply.is, task.id, reply.text) }, ...(was.words ?? [])], writer.now);
+	}
+	if (set.words === undefined) return was.words;
+	const words = set.words ? timed(set.words, writer.now) : undefined;
+	if (!isSame(words, was.words)) onlyOperator(writer, id, 'a change of its words');
+	if (words?.some((one) => replyIn(one) && !was.words?.some((had) => isSame(had, one)))) throw new KalfaError(`${id}: words that begin with a mark such as [go-on <task>] are a reply, and only the field reply gives one`);
+	return words;
+}
+
 /** Whether a set of ready gives the yes anew: the one that it has names another machine, and only the one it names starts the work. One that names none can be of this machine, where a new time would start the work twice. */
 const isTakenOver = ({ state, ready }: Note, set: NoteSet, { machine }: Writer): boolean => set.state === 'ready' && state === 'ready' && ready?.machine !== undefined && ready.machine !== machine;
 
@@ -160,16 +186,20 @@ const TEXT_PARTS = ['title', 'words', 'body', 'goal', 'doneWhen', 'kind'] as con
  * The mark autonomous after a change. It holds in the inbox, and a close keeps
  * it; it does not come back with a Note that was closed or deferred, go along to
  * another project (`moves`) or outlive the Task that it started, since that
- * would start work on an old yes. As with `ready`, one that names another
- * machine is given anew.
+ * would start work on an old yes. For the same reason it goes when a change that
+ * is no reply has an older reply wait again: one to a Task that the Note had
+ * before, or that the words had below another. As with `ready`, one that names
+ * another machine is given anew, and a reply always gives it anew.
  */
 function modeOf(was: Note, next: Note, set: NoteSet, moves: boolean, writer: Writer): Note['mode'] {
 	const { now, machine } = writer;
 	const at = timeText(now);
 	const stays = isClosed(next.state) || (next.state === 'inbox' && was.state === 'inbox');
 	const losesTask = was.task !== undefined && next.task === undefined;
-	const kept = set.mode !== null && stays && !moves && !losesTask ? was.mode : undefined;
-	if (set.mode === AUTONOMOUS && !(kept && kept.machine === machine)) {
+	const waits = set.reply ? undefined : waitingReply({ ...next, mode: was.mode });
+	const bringsBack = waits !== undefined && waits.written !== waitingReply(was)?.written;
+	const kept = set.mode !== null && !set.reply && stays && !moves && !losesTask && !bringsBack ? was.mode : undefined;
+	if (set.reply || (set.mode === AUTONOMOUS && !(kept && kept.machine === machine))) {
 		onlyOperator(writer, was.id, 'the mode autonomous');
 		if (next.state !== 'inbox') throw new KalfaError(`${was.id}: only a Note in the inbox can be autonomous, and this one is ${next.state}`);
 		return without({ is: AUTONOMOUS as typeof AUTONOMOUS, at, machine, changed: at });
@@ -203,8 +233,8 @@ const blank = (id: string, { now, machine }: Writer): Note => ({ schema: 2, id, 
 export function changedNote(was: Note, set: NoteSet, writer: Writer, moves = false): Note {
 	const { id } = was;
 	if (set.state === 'ready' && (was.state !== 'ready' || isTakenOver(was, set, writer))) onlyOperator(writer, id, 'ready');
-	const words = set.words === undefined ? was.words : set.words ? timed(set.words, writer.now) : undefined;
-	if (!isSame(words, was.words)) onlyOperator(writer, id, 'a change of its words');
+	const task = setTo(set.task, was.task);
+	const words = wordsOf(was, set, task, writer);
 	if (set.yours !== undefined && !isSame(set.yours ?? undefined, was.yours)) onlyOperator(writer, id, 'what is listed in yours');
 	const fields: Note = {
 		...was,
@@ -215,7 +245,7 @@ export function changedNote(was: Note, set: NoteSet, writer: Writer, moves = fal
 		doneWhen: setTo(set.doneWhen, was.doneWhen),
 		kind: setTo(set.kind, was.kind),
 		topic: setTo(set.topic, was.topic),
-		task: setTo(set.task, was.task),
+		task,
 		booster: setTo(set.booster, was.booster),
 		...stateFields(was, set, writer),
 	};

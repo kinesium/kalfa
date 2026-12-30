@@ -29,6 +29,15 @@ export function headCommit(root: string): { commit: string; unpushed: number } |
 	return count.status === 0 ? { commit, unpushed: Number(count.stdout.trim()) } : undefined;
 }
 
+/** The commit of the branch `branch` here; none where there is no such branch. */
+export function branchCommit(root: string, branch: string): string | undefined {
+	const out = git(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}^{commit}`]);
+	return out.status === 0 ? out.stdout.trim() : undefined;
+}
+
+/** Whether what is checked out at `root` has the commit `commit` in its history. */
+export const holdsCommit = (root: string, commit: string): boolean => git(root, ['merge-base', '--is-ancestor', commit, 'HEAD']).status === 0;
+
 /** Whether the repository at `root` has the commit `commit`. */
 export const hasCommit = (root: string, commit: string): boolean => git(root, ['cat-file', '-e', `${commit}^{commit}`]).status === 0;
 

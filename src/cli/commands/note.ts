@@ -6,11 +6,13 @@ import { resolve } from 'node:path';
 import { KalfaError } from '../../core/errors.ts';
 import { thisMachine } from '../../core/machine-name.ts';
 import { isShared, type Place, placeOfProject } from '../../core/memory/homes.ts';
+import { type Tell, tellsOf } from '../../core/mode-in-work.ts';
 import { isClosed, nameOfNote, newNoteId, type Note, NOTE_STATES, type NoteState } from '../../core/planner/note.ts';
 import { checkChange, type NoteChange, type NoteSet, parseChanges } from '../../core/planner/note-changes.ts';
 import { formOf, type Kept, type NoteScan, scanNotes } from '../../core/planner/note-files.ts';
 import { everyPlace, folderPlace, NOTE_LAYERS, type NotePlace, sessionPlaces } from '../../core/planner/note-places.ts';
 import { applyChanges, type ChangeRun, type Conflict, type Outcome } from '../../core/planner/note-store.ts';
+import { REPLIES, waitingReply } from '../../core/planner/reply.ts';
 import { loadProject } from '../../core/project.ts';
 import { isConversation } from '../../core/session-env.ts';
 import { WORK_KINDS } from '../../core/work-kind.ts';
@@ -114,6 +116,7 @@ function noteLine({ value, place }: Kept<Note>, withLayer = false): string {
 function noteText(kept: Kept<Note>): string {
 	const { value, version, place } = kept;
 	const { mode, words = [], title, body, goal, doneWhen, kind, topic, condition, yours, task, ready, closed, made, booster } = value;
+	const reply = waitingReply(value);
 	const facts: [string, string | undefined][] = [
 		['State', value.state],
 		['Kind of work', kind],
@@ -121,6 +124,7 @@ function noteText(kept: Kept<Note>): string {
 		['When', condition],
 		['Topic', topic],
 		['Task', task && `${task.id}${task.key ? ` (${task.key})` : ''}`],
+		['Reply', reply && `${reply.is}, which waits for its start since ${reply.written}`],
 		['Ready', ready && `${ready.at}${ready.machine ? ` on ${ready.machine}` : ''}`],
 		['Closed', closed && `${closed.at}${closed.result ? `: ${closed.result}` : ''}`],
 		['Made', `${made.at}${made.machine ? ` on ${made.machine}` : ''}`],
@@ -150,12 +154,23 @@ function printConflicts(io: Io, conflicts: readonly Conflict[], json: boolean | 
 	return CONFLICT;
 }
 
+type Made = Exclude<Outcome, { conflicts: unknown }>;
+
+/** What the sessions have to hear whose work the change made guided; no key where there is nothing. */
+function tellIn(io: Io, { unmarked }: Made): { tell?: Tell[] } {
+	const tell = unmarked.flatMap((task) => tellsOf(task, io.env));
+	return tell.length ? { tell } : {};
+}
+
+const tellLines = ({ tell = [] }: { tell?: Tell[] }): string[] => tell.map(({ task }) => `Task ${task} is guided from now on; its session learns it when you tell it, or at its next start, section close or Task close`);
+
 /** Prints the one Note that `add` or `change` made. */
 function printNote(io: Io, outcome: Outcome, json: boolean | undefined): number {
 	if ('conflicts' in outcome) return printConflicts(io, outcome.conflicts, json);
 	const [kept] = outcome.notes;
-	if (json) printJson(io, { note: noteJson(kept!) });
-	else io.out(`${kept!.value.id} is ${kept!.value.state} (${kept!.place.label}): ${kept!.path}`);
+	const tell = tellIn(io, outcome);
+	if (json) printJson(io, { note: noteJson(kept!), ...tell });
+	else io.out([`${kept!.value.id} is ${kept!.value.state} (${kept!.place.label}): ${kept!.path}`, ...tellLines(tell)].join('\n'));
 	return 0;
 }
 
@@ -219,17 +234,26 @@ const addCommand: Command = {
 	},
 };
 
+/** The Operator's reply to the Task of the Note, by the options. */
+function replySet(values: { reply?: string; words?: string }): Pick<NoteSet, 'reply'> {
+	const is = choiceOf('reply', values.reply, REPLIES);
+	const text = textOrNone(values.words) ?? undefined;
+	if (!is && values.words !== undefined) throw new UsageError('--words is the text of a reply here: give --reply go-on or --reply undo with it');
+	if (is === 'go-on' && !text) throw new UsageError('a go-on says what the Operator wants: --words "<their words>"');
+	return is ? { reply: { is, text } } : {};
+}
+
 const changeCommand: Command = {
 	name: 'change',
 	audience: 'agent',
 	summary: 'Set fields of a Note, close it, or move it',
-	usage: '<id> [the fields of add; "" takes one away] [--mode guided] [--body (on stdin)] [--state done|dropped --result "<what came of it, or why not>"] [--to <layer>|<project key>] [--base <version>] [--layer …] [--json]   (for the Operator alone: --operator, for --state ready, --mode autonomous, what they gave it, and a move between this machine and the Shared home)',
+	usage: '<id> [the fields of add; "" takes one away] [--mode guided] [--body (on stdin)] [--state done|dropped --result "<what came of it, or why not>"] [--to <layer>|<project key>] [--base <version>] [--layer …] [--json]   (for the Operator alone: --operator, for --state ready, --mode autonomous, --reply go-on|undo [--words "<their words>"] to its Task that has ended, what they gave it, and a move between this machine and the Shared home)',
 	async run(args, io) {
-		const { values, positionals } = parseCommandArgs(args, { ...layerOption, ...operatorOption, ...jsonOption, ...fieldOptions, to: { type: 'string' }, body: { type: 'boolean' }, result: { type: 'string' }, base: { type: 'string' } }, true);
+		const { values, positionals } = parseCommandArgs(args, { ...layerOption, ...operatorOption, ...jsonOption, ...fieldOptions, to: { type: 'string' }, body: { type: 'boolean' }, result: { type: 'string' }, base: { type: 'string' }, reply: { type: 'string' }, words: { type: 'string' } }, true);
 		const id = oneId(positionals);
 		const seen = seenFrom(io);
 		const layer = choiceOf('layer', values.layer, LAYER_CHOICES);
-		const set: NoteSet = { ...fieldsOf(values), result: textOrNone(values.result), ...(values.to !== undefined && moveSet(io, values.to)), ...(values.body && { body: textOrNone(await io.stdin()) }) };
+		const set: NoteSet = { ...fieldsOf(values), result: textOrNone(values.result), ...(values.to !== undefined && moveSet(io, values.to)), ...(values.body && { body: textOrNone(await io.stdin()) }), ...replySet(values) };
 		if (set.state && isClosed(set.state) && !set.result) throw new UsageError(`give --result "<${set.state === 'done' ? 'what came of it, such as the Plan or the Task that it became' : 'why it will not be done'}>"`);
 		if (!Object.values(set).some((value) => value !== undefined)) throw new UsageError('name a field to change');
 		const note = noteNamed(io, seen, id, layer);
@@ -312,8 +336,9 @@ const applyCommand: Command = {
 		const outcome = applyChanges({ ...runOf(io, seen, values.operator), everyHome: seen.everyHome, first: undefined }, changes);
 		if ('conflicts' in outcome) return printConflicts(io, outcome.conflicts, values.json);
 		const { notes, topics } = outcome;
-		if (values.json) printJson(io, { notes: notes.map(noteJson), topics: topics.map(topicJson) });
-		else io.out([...notes.map((note) => noteLine(note, true)), ...topics.map(({ value, place }) => `- topic ${value.id} (${place.label}): ${value.name}`)].join('\n') || 'done');
+		const tell = tellIn(io, outcome);
+		if (values.json) printJson(io, { notes: notes.map(noteJson), topics: topics.map(topicJson), ...tell });
+		else io.out([...notes.map((note) => noteLine(note, true)), ...topics.map(({ value, place }) => `- topic ${value.id} (${place.label}): ${value.name}`), ...tellLines(tell)].join('\n') || 'done');
 		return 0;
 	},
 };

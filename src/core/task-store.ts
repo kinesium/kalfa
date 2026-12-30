@@ -216,6 +216,26 @@ export function liveOrArchivedRecordOf(layer: Layer, id: string): TaskRecord | u
 	return readRecordOf(layer, id) ?? (existsSync(join(tasks, `${id}.md`)) ? readFile(tasks, id) : undefined);
 }
 
+/** The record `id` of the repository at `root`, also one that left for the archive. */
+export function liveOrArchivedRecord(root: string, id: string, env: NodeJS.ProcessEnv): TaskRecord | undefined {
+	const { layer } = taskStore(root, env);
+	return layer ? liveOrArchivedRecordOf(layer, id) : readRecord(root, id, env);
+}
+
+/** Every record of the repository at `root` that can be read, the archived ones too. */
+export function liveAndArchivedRecords(root: string, env: NodeJS.ProcessEnv): TaskRecord[] {
+	const { layer } = taskStore(root, env);
+	if (!layer) return listRecords(root, env);
+	return liveAndArchivedIdsOf(layer).flatMap((id) => {
+		try {
+			return liveOrArchivedRecordOf(layer, id) ?? [];
+		} catch (error) {
+			if (error instanceof KalfaError) return [];
+			throw error;
+		}
+	});
+}
+
 export interface RecordScan {
 	records: TaskRecord[];
 	/** One message per file of the home that is not a Task Record this kalfa can read, such as one a newer kalfa wrote on another machine; it is left out. */

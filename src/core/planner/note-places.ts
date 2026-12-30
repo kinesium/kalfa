@@ -76,6 +76,9 @@ export function everyPlace(env: NodeJS.ProcessEnv, here: Place): NotePlace[] {
 	return [...personalLayers(here).map((layer) => placeInLayer(env, layer)), ...projects, ...(readsMachine(here) ? [machinePlace(env)] : [])];
 }
 
+/** Every place where a session at `here` finds a Note of the project `key`: its layer, and what is of no project's layer. */
+export const placesOfProject = (env: NodeJS.ProcessEnv, here: Place, key: string): NotePlace[] => [projectPlace(env, here, key), ...personalLayers(here).map((layer) => placeInLayer(env, layer)), ...(readsMachine(here) ? [machinePlace(env)] : [])];
+
 /** The place of the project `key`, in the home of that project; refused where the session may not name it. */
 export function projectPlace(env: NodeJS.ProcessEnv, here: Place, key: string): NotePlace {
 	const home = homeOfKey(env, key);

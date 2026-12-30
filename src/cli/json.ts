@@ -15,12 +15,14 @@ import type { Agent } from '../core/agents.ts';
 import type { NotesPlace } from '../core/memory/notes.ts';
 import type { Kept } from '../core/planner/note-files.ts';
 import { type BoosterBlock, type Note, type NotePart, type NoteState, type Topic, type TopicPart } from '../core/planner/note.ts';
+import { type Reply, type ReplyKind, waitingReply } from '../core/planner/reply.ts';
 import type { NoteLayer, NotePlace } from '../core/planner/note-places.ts';
 import type { Conflict } from '../core/planner/note-store.ts';
 import type { ModuleEntry } from '../core/module-catalog.ts';
 import type { ModuleSwitch } from '../core/modules.ts';
 import { openAnywhere, type Plan, type PlanPart, type PlanStatus, type PlanStep, type Progress, progressOf, type StepState } from '../core/plans.ts';
 import { taskShortId } from '../core/short-id.ts';
+import { afterOf } from '../core/task-after.ts';
 import { type Brief, briefOf, nextLine, type Parts, type TaskEnd, type TaskRecord } from '../core/task-record.ts';
 import { lastWrite } from '../core/task-store.ts';
 import type { WorkKind } from '../core/work-kind.ts';
@@ -59,6 +61,8 @@ export interface TaskJson {
 	mode?: WorkMode;
 	/** How an autonomous Task ended that is not done; absent on one that is, and on an open one. */
 	end?: TaskEnd;
+	/** The Task of the same card that this one goes on from, and the Operator's reply that started it; absent on one that began anew. */
+	after?: { task: string; reply: ReplyKind };
 	/** The request thread a worker session's Task does the work of. */
 	thread?: string;
 	/** The session that started the Task's worker or orchestrator for the Operator's own work. For a Task that went on on another machine (`kalfa agents continue`), a session there: the main one of its Agent, whose `id` is `main` when none lived, or its orchestrator's; one with a `thread` has it only then. */
@@ -120,7 +124,16 @@ export interface SectionJson {
 	unpushed?: number;
 }
 
-/** `kalfa planner task show --json`: `{ schema, task: TaskDetailJson }`. */
+/** An earlier Task of a card. One whose record is not on this machine has its `id` alone. */
+export interface EarlierTaskJson {
+	id: string;
+	closedAt?: string;
+	/** As in TaskJson: absent on one that is done. */
+	end?: TaskEnd;
+	brief?: Brief;
+}
+
+/** `kalfa planner task show --json`: `{ schema, task: TaskDetailJson }`; it reads an archived Task too. */
 export interface TaskDetailJson extends TaskJson {
 	/** The parts of an orchestrator's Task, in the order they started; absent for any other Task. */
 	parts?: WorkPartJson[];
@@ -129,6 +142,8 @@ export interface TaskDetailJson extends TaskJson {
 	close?: PartJson[];
 	/** Only of an autonomous Task that is closed: the same close as the Operator reads it. One that is not done has `why` in place of `proof`, and can be without `see` and `undo`. `decisions` is empty when the session took none. */
 	brief?: Brief;
+	/** Of a Task with `after`: every earlier one of its card, the newest first, so that a brief can cover all that the card merged. */
+	before?: EarlierTaskJson[];
 }
 
 export interface StepJson {
@@ -191,7 +206,7 @@ export interface DeferredDetailJson extends DeferredJson {
 	body: string;
 }
 
-/** `kalfa agents list --json`: `{ schema, registry, agents: AgentJson[], problems: string[] }`; `registry` is the file's absolute path. */
+/** `kalfa agents list --json`: `{ schema, registry, agents: AgentJson[], replies: ReplyKind[], problems: string[] }`; `registry` is the file's absolute path, and `replies` are the ones that the Operator can give to a Task that has ended: a kalfa from before them has no such key. */
 export interface AgentJson {
 	name: string;
 	/** The project key of its Store, the one repository it owns; absent until the Agent has one. */
@@ -227,7 +242,10 @@ export const notesPlaceJson = ({ folder, key, dir, shared }: NotesPlace & { fold
  * NoteJson[], topics: TopicJson[], places: NoteFolderJson[], problems: string[] }`;
  * `show`, `add` and `change`: `{ schema, note: NoteJson }`; `apply`: `{ schema,
  * notes, topics }` with what it added or changed. `machine` is the name that this
- * machine has in `ready` and `made` of what is written here.
+ * machine has in `ready` and `made` of what is written here. `change` and `apply`
+ * give `tell` too where the change made the work of an open Task guided: `{ task,
+ * text }[]`, a line to type into the session of each Task; no key where there is
+ * nothing to tell.
  */
 export interface NoteJson {
 	id: string;
@@ -245,7 +263,9 @@ export interface NoteJson {
 	 * time of the mark, and then of the last change of its title, words, body, goal, doneWhen or kind.
 	 */
 	mode?: { is: WorkMode; at: string; machine?: string; changed: string };
-	/** The Operator's own words, the newest first. Each time is as it was written, also one with nine digits behind the second. */
+	/** The Operator's reply to the Task in `task`, which has ended, while it waits for its start; an undo can have no `text`. */
+	reply?: Reply;
+	/** The Operator's own words, the newest first. Each time is as it was written, also one with nine digits behind the second. A reply begins with a line `[go-on <task>]` or `[undo <task>]`. */
 	words: { text: string; written: string }[];
 	title?: string;
 	/** Markdown. */
@@ -312,7 +332,7 @@ const keptJson = ({ value, version, place }: Kept<Note | Topic>) => ({ id: value
 
 export function noteJson(kept: Kept<Note>): NoteJson {
 	const { state, mode, words = [], title, body, goal, doneWhen, kind, topic, condition, yours = [], task, ready, closed, made, booster } = kept.value;
-	return { ...keptJson(kept), state, mode, words, title, body, goal, doneWhen, kind, topic, condition, yours, task, ready, closed, made, booster };
+	return { ...keptJson(kept), state, mode, reply: waitingReply(kept.value), words, title, body, goal, doneWhen, kind, topic, condition, yours, task, ready, closed, made, booster };
 }
 
 export function topicJson(kept: Kept<Topic>): TopicJson {
@@ -741,6 +761,7 @@ const partsJson = (parts: Parts): PartJson[] => [...parts].map(([name, text]) =>
 
 export function taskJson(record: TaskRecord, project: string, moved?: TaskJson['moved']): TaskJson {
 	const { id, path, header, sections } = record;
+	const after = afterOf(record);
 	return {
 		id,
 		shortId: taskShortId(project, id),
@@ -752,6 +773,7 @@ export function taskJson(record: TaskRecord, project: string, moved?: TaskJson['
 		kind: header.kind,
 		mode: header.mode,
 		end: header.end,
+		after: after && { task: after.task, reply: after.reply.is },
 		thread: header.thread,
 		starter: header.starter,
 		session: header.session,
@@ -771,13 +793,16 @@ export function taskJson(record: TaskRecord, project: string, moved?: TaskJson['
 
 const workPartJson = ({ kind, id, status, title, verdict, next, to, waits, problem }: PartState): WorkPartJson => ({ kind, id, status, title, verdict, next, to, waits, problem });
 
-export function taskDetailJson(record: TaskRecord, project: string, parts?: readonly PartState[], moved?: TaskJson['moved']): TaskDetailJson {
+const earlierTaskJson = ({ id, record }: { id: string; record?: TaskRecord }): EarlierTaskJson => ({ id, closedAt: record?.header['closed-at'], end: record?.header.end, brief: record && briefOf(record) });
+
+export function taskDetailJson(record: TaskRecord, project: string, parts?: readonly PartState[], moved?: TaskJson['moved'], before: readonly { id: string; record?: TaskRecord }[] = []): TaskDetailJson {
 	return {
 		...taskJson(record, project, moved),
 		parts: parts?.map(workPartJson),
 		sections: record.sections.map(({ title, parts, machine, commit, unpushed }) => ({ title, parts: partsJson(parts), machine, commit, unpushed })),
 		close: record.close && partsJson(record.close),
 		brief: briefOf(record),
+		before: before.length ? before.map(earlierTaskJson) : undefined,
 	};
 }
 
