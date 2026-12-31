@@ -20,6 +20,7 @@ const SETTLED_MS = 1_000;
 /** How often the processes of the machine are looked at while a lock stays, and how long one look may take. */
 const LOOK_EVERY_MS = 250;
 const LOOK_MS = 5_000;
+const LOCALE_THAT_KEEPS_LETTERS = process.platform === 'darwin' ? 'en_US.UTF-8' : 'C.UTF-8';
 
 interface LockFile {
 	path: string;
@@ -53,7 +54,7 @@ function locksIn(dir: string, all: boolean): LockFile[] {
 /** The output of a program that looks at processes; none when it is not there. Some of them end with 1 when one process of many is gone. */
 function ask(program: string, args: readonly string[]): string | undefined {
 	const timeout = Math.min(LOOK_MS, msLeft());
-	const { error, stdout } = spawnSync(program, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, LC_ALL: 'C' } });
+	const { error, stdout } = spawnSync(program, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, LC_ALL: LOCALE_THAT_KEEPS_LETTERS } });
 	if ((error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT') throw new GitCutOff(`the look at the processes of this machine (${basename(program)}) did not end in time: this machine is slow now`);
 	return error ? undefined : stdout;
 }

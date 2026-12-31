@@ -257,7 +257,9 @@ holds that lock for as long as the editor of a commit is open. The next write no
 looks at the processes of the machine, and removes the files only when no living
 git is in the home, in the folder of the sync beside it, or was sent there by its
 command line or by `GIT_DIR` in its environment (`src/core/memory/git-locks.ts`).
-A git whose folder cannot be seen counts as at work there. A git that lives keeps
+A git whose folder cannot be seen counts as at work there. `ps` and `lsof` run in
+a UTF-8 locale for this, since in the locale `C` they escape each letter outside
+ASCII, and the path of such a home then matches nothing. A git that lives keeps
 its locks, and the write fails with the reason.
 
 ## Amendment 2026-12-13: parts of the context give way at the cap
