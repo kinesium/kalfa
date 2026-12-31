@@ -97,7 +97,7 @@ test('module-dirs follows the package folder; ~/ is the home; bad settings fall 
 
 test('every Module folder this kalfa ships loads', () => {
 	const names = moduleFolders([modulesRoot({})]);
-	assert.deepEqual(names, ['agents', 'docs', 'guardrails', 'herdr', 'infra', 'memory', 'meter', 'planner', 'rules', 'sync']);
+	assert.deepEqual(names, ['agents', 'docs', 'guardrails', 'herdr', 'infra', 'memory', 'meter', 'planner', 'rules', 'sync', 'team']);
 	for (const name of names) assert.equal(loadModuleSource([modulesRoot({})], name).name, name);
 });
 

@@ -79,7 +79,6 @@ settings:
         default: true
 approvals:
   allow:
-    - kalfa team
     - kalfa team list*
     - kalfa team show *
     - kalfa team wait *

@@ -7,6 +7,7 @@ import { basename, dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { Adapter } from '../../src/adapters/adapter.ts';
 import { type Command, parseCommandArgs } from '../../src/cli/command.ts';
+import { printText } from '../../src/cli/output.ts';
 import { contractHost, hostExec } from '../../src/contract/host.ts';
 import { type AgentHost, boosterAgentHost } from '../../src/core/agent-host.ts';
 import { KalfaError } from '../../src/core/errors.ts';
@@ -72,7 +73,7 @@ export function watchCommand(adapters: ReadonlyMap<string, Adapter>, gitHubOf: G
 			const { repository, folder } = requireTeam(env);
 			const github = gitHubOf(folder ?? io.cwd, env);
 			const machine = machineName(env).name;
-			const log = (line: string) => io.out(`${new Date().toISOString().slice(0, 19).replace('T', ' ')} ${line}`);
+			const log = (line: string) => printText(io, `${new Date().toISOString().slice(0, 19).replace('T', ' ')} ${line}`);
 			const done = alone(env);
 			const seen = nothingSeen();
 			let [shown, awake, trouble]: [Shown | undefined, ChildProcess | undefined, string | undefined] = [undefined, undefined, undefined];

@@ -297,8 +297,9 @@ function speaking(gitHubOf: GitHubOf, name: 'question' | 'answer', summary: stri
 const progress = (gitHubOf: GitHubOf): Command => ({
 	name: 'tell',
 	audience: 'agent',
-	summary: 'Say how far the errand is; it takes the place of the last word on it',
+	summary: 'Say how far the errand is, in one line',
 	usage: '<number> "<one line>"',
+	about: 'It takes the place of what was told before.',
 	async run(args, io) {
 		const { positionals } = parseCommandArgs(args, {}, true);
 		const [given, ...text] = positionals;

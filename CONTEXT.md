@@ -243,6 +243,28 @@ _Avoid_: notification (the host's notice only tells of it), message, wake (a han
 One request in a chain of requests: a request that a session makes while it works on a taken thread is one hop further than that thread. The fourth request of a chain waits for the user's release; questions and answers inside one thread are no hops, and each request of an orchestrator is the first of its chain.
 _Avoid_: round, bounce, a message that crosses to the other Agent
 
+### Team
+
+**Team**:
+People who let their machines work for each other, joined by one private repository on GitHub (ADR 0009).
+_Avoid_: organization, group, workspace
+
+**Errand**:
+A piece of work that a person gives to the machine of another one, or to their own from elsewhere: an issue of the team's repository, with what both sides write as its comments. A machine that takes it does it in a session, a worktree and a Task of its own.
+_Avoid_: request (between two Agents of one user), job, ticket
+
+**Terms**:
+Whom a machine works for, for which projects, how many errands at once, in which harness and on which login, and which folders are shut. Its owner says them once, and they stay while the machine is closed.
+_Avoid_: permissions, policy, share settings
+
+**Walls**:
+What the system keeps the session of an errand out of, whatever its agent does: the shut folders, the checkouts of other projects and the socket of the session host.
+_Avoid_: sandbox (the name of what macOS has for it), jail
+
+**Watcher**:
+The service of a machine that looks for errands, starts their sessions and passes on what people write.
+_Avoid_: daemon, agent (an Agent owns a repository), runner
+
 ### Memory
 
 **Short-term memory**:
