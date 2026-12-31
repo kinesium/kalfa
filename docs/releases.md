@@ -7,6 +7,8 @@ title: How kalfa is released
 
 kalfa follows the [release specification of kinesium](https://github.com/kinesium/.github/blob/main/RELEASES.md).
 Daily work is on `develop`, and `main` holds only what was released.
+A machine gets the releases until its user says otherwise, and a maintainer's machine follows `develop` with dev builds that it makes itself ([ADR 0009](adr/0009-dev-builds.md)).
+A dev build has no number of its own, needs neither of the two results below, and nobody publishes it.
 This page has what the specification leaves to each project.
 
 ## What kalfa declares
