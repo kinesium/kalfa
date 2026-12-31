@@ -63,16 +63,31 @@ It does not stop an agent that sets out to get around it: one can make a pseudo 
 ## The way back to a release
 
 A machine that runs a kalfa from `develop` can go back to the newest release at any time, and shares its memory with machines that run a release ([the plan](plan-dev-and-release-builds.md)).
-So kalfa writes only what the newest release can read, and a new form of the memory comes in two changes with a release between them.
+So kalfa writes only what the newest release can read, and a new form of the memory or of a settings file comes in two changes with a release between them.
+
+For the memory:
 
 1. The first change raises `HOME_FORMAT` in `src/core/memory/home-format.ts` and brings all that reads the new form, with its snapshot.
    `WRITTEN_FORMAT` beside it stays, and kalfa refuses a write that would give a home a higher number.
 2. Once a release has that snapshot, the second change raises `WRITTEN_FORMAT`, and what is new goes into use.
 
+For a key of `config.yaml`, `kalfa.yaml` or `module.yaml`, which a release refuses when it does not know it, and with it every command and hook in that place:
+
+1. The first change brings the key and all that reads it, and names it in `ONLY_READ` in `src/core/only-read-keys.ts`.
+   `node scripts/settings-keys.ts` writes the snapshot of the keys, `test/fixtures/settings-keys.json`, which a test holds to the schemas.
+   While a key is in the list, no command of kalfa puts it into the machine settings.
+2. Once a release has the key in its snapshot, the second change takes it out of the list, and kalfa can write it.
+
+A key that a person writes by hand is read at once, also one in the list.
+On a machine that may go back to the release it has to wait for step 2 as well, and nothing checks that.
+
 The CI holds every change to this with `node scripts/release-reads.ts`.
 It asks GitHub for the newest published release and for the snapshots in `test/fixtures/home-format` at its tag, and compares them with those of each number that kalfa writes.
 A release reads a number whose snapshot it has, because its own tests read a home of each one.
 A number that the release does not have is refused, and so is a snapshot that differs from the released one.
+Of the settings files it compares the keys, those of the settings of kalfa's own Modules among them, and the values where only listed ones count, such as the number in `schema` or the name of an event.
+A key or a value that the release does not have is refused unless `ONLY_READ` names it.
+A release from before the snapshot of the keys counts as v0.4.0, whose keys are in `test/fixtures/settings-keys-before.json`.
 The check needs no tag and no history in the clone.
 When GitHub does not answer it fails and says that nobody knows, and the job is run again.
 An urgent repair from `main` and the pull request of a release raise nothing that the newest release does not have, so they pass.
@@ -82,7 +97,7 @@ Other forms are shared as well, and the check does not see them:
 
 - **What kalfa and a session host or a harness say to each other**: the answers with `--json`, the changes to Notes that booster sends (`kalfa planner note apply`), and the `protocol` of [the contract](contract.md). The other side is another program, such as booster, so only a check there can say what its newest release reads. The tests here pin the documents, and a field that goes away raises `JSON_SCHEMA`, a number that booster refuses until it knows it.
 - **The small files beside a machine's state in the sync** (`about.yaml`, `same.yaml`, `doing.yaml`). An older kalfa passes over one that it cannot read, and nothing depends on them.
-- **The settings of the machine and of a repository** (`config.yaml`, `kalfa.yaml`, `module.yaml`). They have numbers of their own, and a release refuses a key that it does not know. Here a new key needs the same two steps, and nothing but the review looks for it.
+- **What a value of a settings file can be** beyond a list of values: its type, its pattern, its smallest and largest number. A release refuses a value outside of its own limits, and nothing but the review looks for one that kalfa takes and the release does not.
 - **The state of one machine** (`install.yaml`, `.kalfa/`, the backups of a move, the state of a Module). Nothing compares it with a release, so a way back is proved by a trial.
 
 ## The publication

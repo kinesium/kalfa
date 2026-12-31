@@ -1,0 +1,69 @@
+// The keys of the settings files: the snapshot of them that a release takes
+// along, and the ones that kalfa reads and does not write yet.
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { parse } from 'yaml';
+import { KEYS_FILE, keysIn, settingsKeys } from '../scripts/settings-keys.ts';
+import { initCommand } from '../src/cli/commands/init.ts';
+import { newModule } from '../src/core/new-module.ts';
+import { keysHeld, ONLY_READ, type SettingsFile } from '../src/core/only-read-keys.ts';
+import { modulesRoot } from '../src/core/package-root.ts';
+import { editSettings } from '../src/core/settings-edit.ts';
+import { settingsPath } from '../src/core/settings.ts';
+import { captureIo, gitRepo, tempDir } from './helpers.ts';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+
+test('the snapshot has the keys of the settings files as they are', () => {
+	assert.deepEqual(JSON.parse(readFileSync(join(ROOT, KEYS_FILE), 'utf8')), settingsKeys(ROOT), 'a settings file has other keys now: run node scripts/settings-keys.ts and commit the snapshot (docs/releases.md)');
+});
+
+test('each key that is only read is one of its file', () => {
+	const keys = settingsKeys(ROOT);
+	for (const [file, onlyRead] of Object.entries(ONLY_READ)) assert.deepEqual(onlyRead.filter((key) => !keys[file as SettingsFile].includes(key)), [], file);
+});
+
+test('the keys of a schema: those in lists and unions, listed values, names of any kind, and what nothing checks', () => {
+	const command = { type: 'object', additionalProperties: false, properties: { run: { type: 'string' }, when: { enum: ['now', 'later'] } } };
+	const schema = {
+		type: 'object',
+		additionalProperties: false,
+		properties: {
+			steps: { type: 'array', items: { anyOf: [{ const: true }, command] } },
+			byEvent: { type: 'object', propertyNames: { enum: ['start', 'end'] }, additionalProperties: { type: 'integer' } },
+			free: {},
+		},
+	};
+	assert.deepEqual(keysIn(schema), ['byEvent', 'byEvent/*', 'byEvent/*=end', 'byEvent/*=start', 'free', 'free/**', 'steps', 'steps/[]', 'steps/[]/run', 'steps/[]/when', 'steps/[]/when=later', 'steps/[]/when=now', 'steps/[]=true']);
+});
+
+test('a key is found in settings by its path, its listed value or its name', () => {
+	const data = { schema: 3, events: { 'file.before': { 'in-role': { main: '.' } }, 'turn.end': null }, needs: [{ capability: 'file-block' }] };
+	const held = ['schema=3', 'events/*/in-role', 'events/*=file.before', 'needs/[]/capability=file-block'];
+	assert.deepEqual(keysHeld(data, [...held, 'schema=2', 'payments', 'events/*/matches', 'events/*=tool.before', 'needs/[]/capability=usage', 'schema/below']), held);
+});
+
+test('a command writes no key that is only read, and leaves one that a person wrote', () => {
+	const env = { HOME: tempDir() };
+	const path = settingsPath(env);
+	const onlyRead = ['recap', 'settings/memory/recall-hits'];
+	assert.throws(() => editSettings(env, (settings) => settings.setIn(['recap', 'after-days'], 3), { onlyRead }), /was not changed: this needs recap, which this kalfa reads and does not write yet/);
+	mkdirSync(dirname(path), { recursive: true });
+	const byHand = 'schema: 2\nrecap:\n  after-days: 3\n';
+	writeFileSync(path, byHand);
+	assert.throws(() => editSettings(env, (settings) => settings.setIn(['settings', 'memory', 'recall-hits'], 3), { onlyRead, dryRun: true }), /this needs settings\/memory\/recall-hits/);
+	assert.equal(readFileSync(path, 'utf8'), byHand);
+	editSettings(env, (settings) => settings.set('machine', 'one'), { onlyRead });
+	assert.equal(readFileSync(path, 'utf8'), `${byHand}machine: one\n`);
+});
+
+test('the files that kalfa makes for a repository and for a new Module have no key that is only read', async () => {
+	const repo = gitRepo({ 'docs/plan.md': '---\ntype: plan\n---\n# A Plan\n' });
+	assert.equal(await initCommand(new Map(), () => [modulesRoot({})]).run(['--module', 'docs', '--plans', 'docs/*.md'], captureIo(repo)), 0);
+	const { dir } = newModule('mine', tempDir());
+	const made: [SettingsFile, string][] = [['kalfa.yaml', repo], ['module.yaml', dir]];
+	for (const [file, folder] of made) assert.deepEqual(keysHeld(parse(readFileSync(join(folder, file), 'utf8')), ONLY_READ[file]), [], file);
+});
