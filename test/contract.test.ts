@@ -203,7 +203,7 @@ test('the extension for pi refuses a step that can cause a payment, also when ka
 	const program = join(tempDir(), 'kalfa');
 	writeFileSync(program, `#!/bin/sh\nexec "${process.execPath}" "${join(import.meta.dirname, '../src/cli/bin.ts')}" "$@"\n`, { mode: 0o755 });
 	const before = { ...process.env };
-	for (const name of ['BOOSTER_SESSION_ID', 'BOOSTER_SOCKET', 'KALFA_HOST', 'KALFA_SESSION']) delete process.env[name];
+	for (const name of Object.keys(process.env)) if (/^(?:BOOSTER|KALFA|XDG)_/.test(name)) delete process.env[name];
 	Object.assign(process.env, env, { KALFA_BIN: program });
 	try {
 		pi({ on: (name, handler) => void handlers.set(name, handler as never), sendMessage: () => {} });
