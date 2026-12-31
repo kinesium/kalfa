@@ -14,7 +14,7 @@ import { KalfaError } from '../../src/core/errors.ts';
 import { workSessionOf } from '../../src/core/host-session.ts';
 import { readLine } from '../../src/core/line-of-work.ts';
 import { projectKey } from '../../src/core/memory/home.ts';
-import { type NamedTask, namedTask, ownTaskId } from '../../src/core/own-task.ts';
+import { lineRecord, type NamedTask, namedTask, ownTaskId } from '../../src/core/own-task.ts';
 import { mainCheckout } from '../../src/core/private-dir.ts';
 import { samePath } from '../../src/core/same-path.ts';
 import { taskBranches, type TaskRecord, type WorkPart } from '../../src/core/task-record.ts';
@@ -27,6 +27,8 @@ import { liveSession } from './results.ts';
 /** A Task and the main checkout of its repository, which has its record. */
 export type LedTask = NamedTask;
 
+type PartKind = 'worker' | 'request';
+
 function requireOpen(own: LedTask, role: string): LedTask {
 	if (own.record.header.status !== 'open') throw new KalfaError(`Task ${own.record.id} of this ${role} session is closed, so it starts no new part`);
 	return own;
@@ -38,18 +40,28 @@ function ofOrchestrator(env: NodeJS.ProcessEnv): LedTask {
 	return requireOpen(own, 'orchestrator');
 }
 
-/** The Task that this worker session was started for, open or closed: its named one, else the one of the branch at `root`, or where it runs elsewhere, of the checkout it wrote from last. */
+const lineOf = (env: NodeJS.ProcessEnv) => {
+	const session = workSessionOf(env);
+	return session && readLine(env, session);
+};
+
+/** The Task of this worker session, open or closed: its named one, else the one of the branch at `root`, or where it runs elsewhere, of the checkout it wrote from last. */
 function taskOfWorker(root: string | undefined, env: NodeJS.ProcessEnv): LedTask | undefined {
 	const named = namedTask(env);
 	if (named) return named;
-	const session = workSessionOf(env);
-	const line = session && readLine(env, session);
-	for (const checkout of [root, line?.repo]) {
+	for (const checkout of [root, lineOf(env)?.repo]) {
 		const id = checkout && existsSync(checkout) ? ownTaskId(checkout, env) : undefined;
 		const record = id === undefined ? undefined : readRecord(checkout!, id, env);
-		if (record && (record.header.starter || record.header.thread)) return { record, repo: mainCheckout(checkout!) };
+		if (record) return { record, repo: mainCheckout(checkout!) };
 	}
 	return undefined;
+}
+
+/** Whether this session works on a Task that it started itself, so it is a part of no other work. */
+function hasItsOwnWork(env: NodeJS.ProcessEnv): boolean {
+	const line = lineOf(env);
+	const record = line && lineRecord(line, env);
+	return !!record && !record.header.starter && !record.header.thread;
 }
 
 /** Who has the work that this Task is a part of, in words; none for a Task that a session of the user's or a card started. */
@@ -62,8 +74,9 @@ function ownerOf({ record: { id, header: { thread, starter } }, repo }: LedTask,
 	return session?.role === 'worker' || session?.role === 'orchestrator' ? `session ${session.id}` : undefined;
 }
 
-function ofWorker(root: string | undefined, host: AgentHost | undefined, env: NodeJS.ProcessEnv): LedTask {
+function ofWorker(part: PartKind, root: string | undefined, host: AgentHost | undefined, env: NodeJS.ProcessEnv): LedTask | undefined {
 	const own = taskOfWorker(root, env);
+	if (!own && part === 'request' && hasItsOwnWork(env)) return undefined;
 	if (!own) throw new KalfaError('this worker session has no Task here to list the part in; run the command in the checkout that the session works in');
 	const { id, header: { thread } } = requireOpen(own, 'worker').record;
 	const owner = ownerOf(own, host, env);
@@ -72,11 +85,11 @@ function ofWorker(root: string | undefined, host: AgentHost | undefined, env: No
 	throw new KalfaError(`Task ${id} of this session is a part of other work, and a part starts no parts. Its owner is ${owner}: tell it what else there is to do in the close of Task ${id} (**Next:**, and **Done when:** not met where this work cannot end without it)${starts}`);
 }
 
-/** The open Task that a part which this session starts goes in; none in a session that is not started for one Task, whose workers and requests are no parts. Refused, before anything is made, in a session that starts none. */
-export function partsList(root: string | undefined, host: AgentHost | undefined, env: NodeJS.ProcessEnv): LedTask | undefined {
+/** The open Task that a part which this session starts goes in; none in a session that is not started for one Task, whose workers and requests are no parts, and for the request of a worker that started its Task itself, with no branch. Refused, before anything is made, in a session that starts none. */
+export function partsList(part: PartKind, root: string | undefined, host: AgentHost | undefined, env: NodeJS.ProcessEnv): LedTask | undefined {
 	const role = taskRoleOf(env);
 	if (!role) return undefined;
-	return role === 'orchestrator' ? ofOrchestrator(env) : ofWorker(root, host, env);
+	return role === 'orchestrator' ? ofOrchestrator(env) : ofWorker(part, root, host, env);
 }
 
 /** The project a part that is a Task names, if any; a part from before 2026-12-13 names the folder. */

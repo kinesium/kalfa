@@ -162,7 +162,7 @@ async function create(args: string[], io: Io, hostOf: HostOf): Promise<number> {
 	refuseCrossing(ctx, values.to);
 	const text = await textOf(io);
 	if (!text) throw new UsageError('give the request on stdin: what, why, which commit, and the proof you need');
-	const own = partsList(ctx.root, ctx.host(), io.env);
+	const own = partsList('request', ctx.root, ctx.host(), io.env);
 	const { to, summary } = values;
 	const { home, reads } = ctx.place;
 	const thread = withHomeLock(home, () => {
@@ -362,7 +362,7 @@ function workerStarter(io: Io, machine: Machine): Starting<WorkerDeps> & { own?:
 	if (ctx.role === 'request') throw new KalfaError("a request session gives its thread's work to a worker: kalfa agents worker --for <id>");
 	const deps = workerDeps(ctx, io, machine.adapters);
 	if (!ctx.session) throw new KalfaError(`run it in a session of ${deps.host.name}: the result of the worker's Task is for the session that starts it`);
-	return { ctx, agent: agentNamed(ctx.agents, ctx.agent, ctx.agentHome)!, session: ctx.session, deps, own: partsList(ctx.root, deps.host, io.env) };
+	return { ctx, agent: agentNamed(ctx.agents, ctx.agent, ctx.agentHome)!, session: ctx.session, deps, own: partsList('worker', ctx.root, deps.host, io.env) };
 }
 
 const tellsLater = (ctx: Context): string => (ctx.withOperator() ? RESULT_WAITS : 'Its Task close tells this session the result, as a later prompt');
@@ -407,15 +407,15 @@ async function startByThis(order: NoteOrder, values: { json?: boolean; repo?: st
 	const { ctx, agent, session, deps, own } = starting;
 	if (!values.json) checkOldRepo(values.repo, agent, io);
 	const started = await noteStart(order, { session, agent, place: ctx.place }, deps.host, values.json, io, machine);
-	const listed = own && listPart(own, taskPart(own, started.task, mainCheckout(started.dir)), modeOf(own, io.env), io.env);
+	const part = own && taskPart(own, started.task, mainCheckout(started.dir));
 	if (values.json) {
-		const notes = listed ? [...started.notes, listed] : started.notes;
+		const notes = own ? [...started.notes, listPart(own, part!, modeOf(own, io.env), io.env)] : started.notes;
 		printJson(io, { ...startedJson({ ...started, notes }, order, deps.host, io.env) });
 		return 0;
 	}
 	if (order.role === 'worker') printStart(io, agent, started, '', tellsLater(ctx));
 	else printOrchestrator(io, agent, started, started.mode);
-	if (listed) io.out(listed);
+	if (own) io.out(listPart(own, part!, modeOf(own, io.env), io.env));
 	return 0;
 }
 

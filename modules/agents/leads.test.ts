@@ -187,6 +187,23 @@ test('a part starts no parts: each kind is refused before anything is made, with
 	assert.deepEqual(await setup.get(), note);
 });
 
+test('a worker that started its Task itself is no part: with a branch it leads, and with none its request is in no list', async () => {
+	const { base, host, infra, repo, sessions } = ownMachine();
+	sessions.push({ id: 'h1', dir: infra, agent: 'infra', role: 'worker' });
+	const env = agentEnv(base, 'h1', 'worker');
+	assert.match((await request(repo.main, env, asks('Too early'), 'x', host)).error ?? '', /^this worker session has no Task here to list the part in/);
+	assert.equal((await cli(host, repo.main, env, ['task', 'start', 'Look', '--done-when', 'it is seen', '--task', 'look'])).error, undefined);
+	const asked = await request(repo.main, env, asks(), 'x', host);
+	assert.equal(asked.error, undefined);
+	assert.doesNotMatch(asked.out, /lists it as a part/);
+	assert.equal(readRecord(repo.main, 'look', base)?.header.parts, undefined);
+
+	git(repo.main, 'checkout', '-q', '-b', 'feat/by-hand');
+	assert.equal((await cli(host, repo.main, env, ['task', 'start', 'By hand', '--done-when', 'it is done'])).error, undefined);
+	assert.match((await request(repo.main, env, asks('Another'), 'x', host)).out, /^Task feat-by-hand lists it as a part\.$/m);
+	assert.deepEqual(readRecord(repo.main, 'feat-by-hand', base)?.header.parts, [{ thread: 'another' }]);
+});
+
 test('a close with a part still open ends the work as an orchestrator\'s does, and the result of that part finds the main session', async () => {
 	const { base, host, sessions, calls, told, repo, own } = await leader();
 	await worker(own.dir, own.env, byName('late'), host);
