@@ -237,8 +237,6 @@ export interface Ground {
 	own?: HostAgentSession;
 	/** The sessions in that checkout with other work. */
 	others: HostAgentSession[];
-	/** All the live sessions. */
-	sessions: HostAgentSession[];
 }
 
 function mainFor({ project, role }: Work, agent: Agent, view: View): string {
@@ -295,11 +293,11 @@ export function groundOf(work: Work, view: View): Ground {
 	const { host, sessions } = view.host();
 	const main = mainFor(work, agent, view);
 	const { branch } = record.header;
-	if (!branch) return { agent, host, main, path: main, own: sessions.find((session) => session.role === role && hasWork(work, main, main, session, host, view.env)), others: [], sessions };
+	if (!branch) return { agent, host, main, path: main, own: sessions.find((session) => session.role === role && hasWork(work, main, main, session, host, view.env)), others: [] };
 	const path = checkoutsOf(main).find((checkout) => checkout.branch === branch && existsSync(checkout.path))?.path;
 	const there = path ? sessionsIn(path, sessions) : [];
 	const own = path ? there.find((session) => hasWork(work, main, path, session, host, view.env)) : undefined;
-	return { agent, host, main, path, own, others: othersAmong(there, own?.id, host, view.env), sessions };
+	return { agent, host, main, path, own, others: othersAmong(there, own?.id, host, view.env) };
 }
 
 /** Refuses a session that cannot take the work back now: its files would change under it, and its prompt would wait. */

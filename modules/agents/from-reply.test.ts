@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 import type { AgentHost } from '../../src/core/agent-host.ts';
-import { KalfaError } from '../../src/core/errors.ts';
+import { HostRefused } from '../../src/core/errors.ts';
 import type { CoreEvent } from '../../src/core/events.ts';
 import { afterLines, afterOf, workAt } from '../../src/core/task-after.ts';
 import { readRecord } from '../../src/core/task-store.ts';
@@ -124,7 +124,7 @@ test('a start that the session host refused goes on with the same prompt, and a 
 	const { base, calls, goOn, host, root, record, run, sessions, start, at } = await card();
 	await run(FIRST, DONE);
 	await goOn();
-	const down: AgentHost = { ...host, start: () => { throw new KalfaError('booster is full'); } };
+	const down: AgentHost = { ...host, start: () => { throw new HostRefused('booster is full'); } };
 	assert.match((await start(NEXT, down)).error ?? '', /booster is full/);
 	const { error, out } = await start(NEXT);
 	assert.equal(error, undefined);

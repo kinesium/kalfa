@@ -44,6 +44,7 @@ import { type NamedOrder, startNamed } from './named-start.ts';
 import { type Nudge, nudgeTo } from './nudge.ts';
 import { isActor, leaveFor, receiverOf, takesPrompts } from './results.ts';
 import { liveOf, reportingCheckout, requireWork, setStarter, type StartDeps, type Started, starterWords, withHostText, type Work, workLines, type WorkSource, type WorkWords, wordsOf } from './start.ts';
+import { startOnce } from './start-once.ts';
 import { applyVerb, type Thread } from './threads.ts';
 import { isFinished } from './work-over.ts';
 
@@ -170,8 +171,9 @@ export function checkThreadStart(thread: Thread, order: WorkerOrder, taker: Host
 }
 
 /** Starts a worker for a taken thread; returns the note of the start too, for the thread. */
-export function startThreadWorker(thread: Thread, agent: Agent, order: WorkerOrder, deps: WorkerDeps): { started: Started; note: string } {
-	const started = startWorker({ thread: thread.id }, agent, order, deps);
+export async function startThreadWorker(thread: Thread, agent: Agent, order: WorkerOrder, deps: WorkerDeps): Promise<{ started: Started; note: string }> {
+	const source = { thread: thread.id };
+	const started = await startOnce('worker', source, agent, order, deps, (host) => startWorker(source, agent, order, { ...deps, host }));
 	const { session, task, dir } = started;
 	const { goal, 'done-when': doneWhen } = readRecord(dir, task, deps.env)!.header;
 	const where = 'branch' in order ? `worktree ${worktreeWords(dir)}, branch ${order.branch}` : 'in its main checkout, with no branch: it changes no file there';

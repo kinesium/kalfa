@@ -3,16 +3,14 @@
 // first one, also when it shows only then, and a host that started none starts
 // one at the next call.
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { test } from 'node:test';
 import { contractHost } from '../../src/contract/host.ts';
-import { type AgentHost, boosterAgentHost, type HostAgentSession } from '../../src/core/agent-host.ts';
+import { type AgentHost, boosterAgentHost } from '../../src/core/agent-host.ts';
 import { HostRefused, KalfaError } from '../../src/core/errors.ts';
 import { sessionHere } from '../../src/core/host-session.ts';
 import { readLine } from '../../src/core/line-of-work.ts';
-import { machineCacheDir } from '../../src/core/machine-paths.ts';
 import { ready, WORK } from '../../test/card-fixtures.ts';
+import { lateHost, letPass, marks, starts, TOO_LATE } from '../../test/late-fixtures.ts';
 import { named, orchestrator, worker } from '../../test/request-fixtures.ts';
 
 type Setup = Awaited<ReturnType<typeof ready>>;
@@ -21,29 +19,8 @@ const KINDS: [string, string[], typeof worker][] = [
 	['a name', ['--name', 'feat-own'], worker],
 	['an orchestrator', ['--name', 'feat-own'], orchestrator],
 ];
-const TOO_LATE = new KalfaError('booster new: Post "http://core/api/sessions": context deadline exceeded (Client.Timeout exceeded while awaiting headers)');
-const marksDir = ({ base }: Setup) => join(machineCacheDir(base), 'starts');
-const marks = (setup: Setup) => readdirSync(marksDir(setup)).filter((name) => name.endsWith('.json'));
-const letPass = (setup: Setup) => {
-	for (const name of marks(setup)) {
-		const path = join(marksDir(setup), name);
-		writeFileSync(path, readFileSync(path, 'utf8').replace(/"at":\s*"[^"]*"/, '"at": "2026-01-01T00:00:00.000Z"'));
-	}
-};
-const starts = ({ calls }: Setup) => calls.filter(([what]) => what === 'start').length;
-
-/** The host, which makes the session and then fails after a long wait; the session is in its list from `show` on. */
-function late(setup: Setup): { host: AgentHost; made: HostAgentSession[]; show: () => void } {
-	const { host, sessions } = setup;
-	const made: HostAgentSession[] = [];
-	const start: AgentHost['start'] = (...order) => {
-		host.start(...order);
-		made.push(sessions.pop()!);
-		letPass(setup);
-		throw TOO_LATE;
-	};
-	return { host: { ...host, start }, made, show: () => void sessions.push(...made.splice(0, 1)) };
-}
+/** The host fails after a long wait. */
+const late = (setup: Setup) => lateHost(setup, () => letPass(setup));
 
 for (const [what, args, command] of KINDS) {
 	for (const [when, showsIn] of [['before the same call comes again', 0], ['while the same call looks for it', 700]] as const) {

@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { taskJson } from '../planner/json.ts';
 import { type AgentHost, isAgentPrompt } from '../../src/core/agent-host.ts';
-import { KalfaError } from '../../src/core/errors.ts';
+import { HostRefused, KalfaError } from '../../src/core/errors.ts';
 import { readLine } from '../../src/core/line-of-work.ts';
 import { memoryHome } from '../../src/core/memory/homes.ts';
 import { homeLockPath } from '../../src/core/memory/home-lock.ts';
@@ -16,6 +16,7 @@ import { briefView } from '../../src/core/task-record.ts';
 import { readRecord } from '../../src/core/task-store.ts';
 import { resultsDir } from '../../src/core/waiting-results.ts';
 import { gitRepo, otherNames } from '../../test/helpers.ts';
+import { lateHost, showsAfterLook, starts } from '../../test/late-fixtures.ts';
 import { end, fakeHost, handlerContext, inSession, lookingWorker, machine, named, ownArgs, ownClose, ownMachine, promptsOf, request, worker } from '../../test/request-fixtures.ts';
 import { cloned } from '../../test/space-fixtures.ts';
 import { DELEGATE_LINE, GUARDED_LINE, mainSessionLine, requestSessionLine, sessionStartHandler, shortIdLine, taskCloseHandler } from './handlers.ts';
@@ -426,7 +427,7 @@ test('a request session gives a taken thread to a worker: its own worktree, its 
 test('a worker start that the host refused runs again with the same Task and worktree', async () => {
 	const id = 'flaky-host';
 	const { base, infra, repo, main, host } = await takenByMain('Flaky host', id);
-	const refusing = { ...host, start: () => { throw new Error('the core is down'); } };
+	const refusing = { ...host, start: () => { throw new HostRefused('the core is down'); } };
 	const failed = await request(infra, main, workerArgs(id), '', refusing);
 	assert.match(failed.error ?? '', /booster could not start the worker session: the core is down\. Task feat-bigger and its worktree stay, so the same command can run again/);
 	assert.equal(readThread([memoryHome(main)], id).messages.at(-1)?.verb, 'take', 'no note before the worker started');
@@ -435,6 +436,23 @@ test('a worker start that the host refused runs again with the same Task and wor
 	assert.match(again.out, /^Worktree .* exists: using it$/m);
 	assert.match(again.out, /^Task feat-bigger exists for this thread: using it$/m);
 	assert.equal(readRecord(repo.main, 'feat-bigger', base)?.header.thread, id);
+});
+
+test('a worker of a thread that the host made too late is taken by the same command, and the thread notes that one', async () => {
+	const id = 'late-host';
+	const { base, infra, repo, main, host, sessions, calls } = await takenByMain('Late host', id);
+	calls.length = 0;
+	const late = lateHost({ host, sessions });
+	assert.match((await request(infra, main, workerArgs(id), '', late.host)).error ?? '', /deadline exceeded/);
+	const made = late.made[0]!.id;
+	const again = await request(infra, main, workerArgs(id), '', showsAfterLook(host, late.show));
+	assert.equal(again.error, undefined);
+	assert.equal(starts({ calls }), 1);
+	const { messages } = readThread([memoryHome(base)], id);
+	assert.deepEqual(messages.map(({ verb }) => verb), ['request', 'take', 'note']);
+	assert.match(messages.at(-1)?.text ?? '', new RegExp(`^Worker session ${made} on Task feat-bigger: `));
+	const { header } = readRecord(repo.main, 'feat-bigger', base)!;
+	assert.deepEqual([header.thread, header.starter], [id, undefined]);
 });
 
 test('a worker start takes an answered thread back: it is taken again, the asker is not nudged, and its done or reply is refused with the reason until the next answer', async () => {
@@ -493,7 +511,7 @@ test('a worker start in an answered thread that the host refused leaves the thre
 	const id = 'flaky-host';
 	const { base, infra, main, host } = await takenByMain('Flaky host', id);
 	await request(infra, main, ['answer', id], 'The pull request is open.', host);
-	const refusing = { ...host, start: () => { throw new Error('the core is down'); } };
+	const refusing = { ...host, start: () => { throw new HostRefused('the core is down'); } };
 	const failed = await request(infra, main, workerArgs(id), '', refusing);
 	assert.match(failed.error ?? '', /could not start the worker session: the core is down/);
 	assert.match(failed.out, /is taken again: .* also when no worker starts now\.$/m);
@@ -712,7 +730,7 @@ test("a worker's close reports nothing where it cannot: another Agent's session,
 
 test('a worker gets the kind of its work with --kind: in its Task, its JSON, its brief and its first prompt, also after a start that failed', async () => {
 	const { base, infra, repo, host, calls, main } = ownMachine();
-	const broken = { ...host, start: () => { throw new Error('no window'); } };
+	const broken = { ...host, start: () => { throw new HostRefused('no window'); } };
 	assert.match((await worker(infra, main, [...ownArgs(), '--kind', 'screen'], broken)).error ?? '', /no window/);
 	assert.equal((await worker(infra, main, ownArgs(), host)).error, undefined);
 	assert.equal(calls[0]![4], workerPrompt('infra', { starter: named('i1') }, 'feat-own', 'feat/own', { kind: 'screen' }));
