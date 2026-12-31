@@ -222,6 +222,7 @@ const addCommand: Command = {
 	audience: 'agent',
 	summary: 'Write down work that is no Task yet',
 	usage: '[--layer project|personal|agent|machine] [--title "<one line>"] [--state inbox|deferred] [--when "<what brings it back>"] [--goal …] [--done-when …] [--kind small|screen|structure|direction|research] [--topic <id>] [--task <id> [--task-project <key>]] [--id <id>] [--json]   (the body on stdin; for the user alone: --operator with --state ready, --mode autonomous or --words "<their words>")',
+	options: [['--task', 'the Task that works on the Note; what a Task finds gets no --task']],
 	async run(args, io) {
 		const { values } = parseCommandArgs(args, { ...layerOption, ...operatorOption, ...jsonOption, ...fieldOptions, id: { type: 'string' }, words: { type: 'string' } });
 		const seen = seenFrom(io);
@@ -229,7 +230,7 @@ const addCommand: Command = {
 		const fields = fieldsOf(values);
 		if (fields.state && isClosed(fields.state)) throw new UsageError('a new Note is inbox, deferred or ready; close it with change');
 		const words = textOrNone(values.words);
-		const body = textOrNone(await io.stdin()) ?? undefined;
+		const body = textOrNone(await io.stdin('optional')) ?? undefined;
 		const add = { id: values.id ?? newNoteId(), ...fields, ...placeSet(io, layer), ...(words && { words: [{ text: words }] }), body };
 		return printNote(io, applyChanges(runOf(io, seen, values.operator), [checked({ add })]), values.json);
 	},

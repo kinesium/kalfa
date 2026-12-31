@@ -2,9 +2,9 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs
 import { delimiter, dirname, join } from 'node:path';
 import { machineCacheDir } from '../machine-paths.ts';
 import { onlyPages } from '../pages.ts';
-import { onPath } from '../path-lookup.ts';
+import { missingOnPath } from '../path-lookup.ts';
 import { describeBuild, folderOnTrial } from './folder.ts';
-import { Overran, type Ran, run } from './program.ts';
+import { Overran, type Ran, run, TRIAL_PROGRAMS } from './program.ts';
 import { Fell, Paused } from './outcome.ts';
 
 const REPOSITORY = 'https://github.com/kinesium/kalfa';
@@ -47,8 +47,8 @@ function orOffline(what: string, ask: () => Ran): Ran {
 }
 
 export function needPrograms(env: NodeJS.ProcessEnv): void {
-	const missing = ['git', 'npm', 'tar'].filter((program) => !onPath(withThisNode(env), program));
-	if (missing.length) throw new Paused({ state: 'blocked', kind: 'program', reason: `a dev build needs ${missing.join(' and ')}, which ${missing.length > 1 ? 'are' : 'is'} not on PATH` });
+	const missing = missingOnPath(withThisNode(env), ['npm', 'tar', ...TRIAL_PROGRAMS]);
+	if (missing) throw new Paused({ state: 'blocked', kind: 'program', reason: `a dev build needs ${missing}` });
 	if (!process.features.typescript) throw new Paused({ state: 'blocked', kind: 'program', reason: `a dev build needs Node 24, and this is ${process.version}` });
 }
 

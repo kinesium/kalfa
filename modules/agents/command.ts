@@ -35,7 +35,7 @@ import { taskProject } from '../../src/core/task-store.ts';
 import { WORK_KINDS } from '../../src/core/work-kind.ts';
 import { choiceOf, type Command, type CommandGroup, commandGroup, parseCommandArgs, UsageError } from '../../src/cli/command.ts';
 import { listAgents } from './list.ts';
-import type { Io } from '../../src/cli/io.ts';
+import type { Io, TextNeed } from '../../src/cli/io.ts';
 import { turnOn } from '../../src/cli/help.ts';
 import { jsonOption, printJson } from '../../src/cli/json.ts';
 import { Refusal, refusedJson } from '../../src/cli/refusal.ts';
@@ -121,8 +121,8 @@ function sideOf(thread: Thread, ctx: Context, operatorMay: boolean): Side {
 	throw new KalfaError(ctx.agent ? `this session is Agent ${ctx.agent}'s; '${thread.id}' is between ${thread.from.agent} and ${thread.to}` : noAgent);
 }
 
-async function textOf(io: Io): Promise<string | undefined> {
-	return (await io.stdin()).trim() || undefined;
+async function textOf(io: Io, need: TextNeed): Promise<string | undefined> {
+	return (await io.stdin(need)).trim() || undefined;
 }
 
 /** The parent of a new request: the thread named, else the one taken thread this session works on. */
@@ -161,7 +161,7 @@ async function create(args: string[], io: Io, hostOf: HostOf): Promise<number> {
 	if (ctx.isConversation && !session) throw new KalfaError('a conversation is known by its session, and no session host names this one (KALFA_HOST and KALFA_SESSION), so no answer could come back');
 	if (ctx.isConversation && values.for) throw new KalfaError('a conversation takes no request, so its own serve none: leave out --for');
 	refuseCrossing(ctx, values.to);
-	const text = await textOf(io);
+	const text = await textOf(io, 'needed');
 	if (!text) throw new UsageError('give the request on stdin: what, why, which commit, and the proof you need');
 	const own = partsList('request', ctx.root, ctx.host(), io.env);
 	const { to, summary } = values;
@@ -193,7 +193,7 @@ function act(verb: Exclude<Verb, 'request'>, hostOf: HostOf) {
 		if (!id) throw new UsageError(`give the thread's id: kalfa agents request ${verb} <id>`);
 		if (words.length && verb !== 'drop') throw new UsageError(`${verb} takes the id only; a text goes on stdin`);
 		const ctx = contextOf(io, hostOf);
-		const text = words.join(' ').trim() || (verb === 'take' || verb === 'release' ? undefined : await textOf(io));
+		const text = words.join(' ').trim() || (verb === 'take' || verb === 'release' ? undefined : await textOf(io, verb === 'done' || verb === 'drop' ? 'optional' : 'needed'));
 		const { thread, side, next } = withHomeLock(ctx.place.home, () => {
 			const thread = readThread(ctx.place.reads, id);
 			const side = verb === 'release' && !ctx.isConversation ? 'operator' : sideOf(thread, ctx, verb === 'drop');
@@ -431,7 +431,7 @@ async function startNote(order: NoteOrder, values: { starter?: string; json?: bo
 	const byHost = isFromNoSession(io.env, machine.adapters);
 	if (!byHost && values.starter !== undefined) throw new UsageError('--starter is for a start from no session: a session is itself the starter of what it starts');
 	const starter = starterIn(values.starter);
-	const hostText = byHost ? hostTextIn(await io.stdin()) : undefined;
+	const hostText = byHost ? hostTextIn(await io.stdin('optional')) : undefined;
 	try {
 		if (!byHost) requireModule(io);
 		return byHost ? await startByHost({ ...order, hostText }, starter, values.json, io, machine) : await startByThis(order, values, io, machine);
@@ -632,8 +632,8 @@ export function requestCommand(hostOf: HostOf = agentHostOf): CommandGroup {
 			{ name: 'note', audience: 'agent', summary: 'Note a step of the work', usage: '<id>', about: 'For the receiving Agent, also after its answer; the step comes on stdin.', run: act('note', hostOf) },
 			{ name: 'answer', audience: 'agent', summary: 'Answer a request, with the proof', usage: '<id>', about: 'For the receiving Agent; the answer with its proof comes on stdin. Until the request is done it can answer again, to correct its answer or add to it.', run: act('answer', hostOf) },
 			{ name: 'reply', audience: 'agent', summary: 'Reply to a question', usage: '<id>', about: 'For the asking Agent; the reply comes on stdin.', run: act('reply', hostOf) },
-			{ name: 'done', audience: 'agent', summary: 'Close a request once its proof is checked', usage: '<id>', about: 'For the asking Agent.', run: act('done', hostOf) },
-			{ name: 'drop', audience: 'agent', summary: 'Drop a request, with the reason', usage: '<id> "<why>"', about: 'For either side.', run: act('drop', hostOf) },
+			{ name: 'done', audience: 'agent', summary: 'Close a request once its proof is checked', usage: '<id>', about: 'For the asking Agent. A last word for the thread can come on stdin.', run: act('done', hostOf) },
+			{ name: 'drop', audience: 'agent', summary: 'Drop a request, with the reason', usage: '<id> "<why>"', about: 'For either side. The reason stands behind the id, or comes on stdin.', run: act('drop', hostOf) },
 			{
 				name: 'nudge',
 				audience: 'program',

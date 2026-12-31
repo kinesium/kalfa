@@ -221,9 +221,10 @@ can move into the Shared home later.
 A repository that gets another `origin` keeps its records in the layer of the old
 key until the same command moves them to the new one, or until `kalfa memory
 move` takes the whole layer there (ADR 0008). Without a remote the key is
-the name of the folder. Such a repository no longer finds its records after its
-folder is renamed, and of two with one folder name the second is refused its
-first Task Record, because both would write into one layer.
+the folder name of the main checkout, in each of its worktrees too. Such a
+repository no longer finds its records after its folder is renamed, and of two
+with one folder name the second is refused its first Task Record, because both
+would write into one layer.
 
 **A Section says where it was made.** A Section has its closing time since
 2026-12-12, but nothing in it shows that its code is on another machine. It also

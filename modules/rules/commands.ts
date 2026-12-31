@@ -170,7 +170,7 @@ const subcommands = {
 		const form = formOf(values) ?? { form: 'always' };
 		const wanted = values.id ?? slugOf(values.summary);
 		const machine = machineFrom(values);
-		const text = compose(values.summary, await io.stdin());
+		const text = compose(values.summary, await io.stdin('optional'));
 		const rule = withHomeLock(layer.home, () => {
 			// A write must see the whole pack, so a file that is no rule stops it.
 			readPack(layer);
@@ -192,7 +192,7 @@ const subcommands = {
 		if (values.summary?.includes('\n')) throw new UsageError('the summary is the rule in one line; the reasons go on stdin');
 		const name = layerName(values.layer);
 		const newForm = formOf(values);
-		const rest = (await io.stdin()).trim();
+		const rest = (await io.stdin('optional')).trim();
 		const { layer, rule } = withHomeLock(homeFor(io), () => {
 			const { layer, rule: old } = findRule(io, id, name);
 			const form = newForm ?? { form: old.form, paths: old.paths, description: old.description };

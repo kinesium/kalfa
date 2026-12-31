@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import { taskCommand } from '../modules/planner/commands/task.ts';
 import { writeHandoff } from '../src/core/handoff.ts';
@@ -11,11 +11,12 @@ import { mainCheckout } from '../src/core/private-dir.ts';
 import { lastActivity, markSession } from '../src/core/recap.ts';
 import { projectKey, projectLayerOfKey } from '../src/core/memory/home.ts';
 import { memoryHome } from '../src/core/memory/homes.ts';
-import { listRecords, readRecord } from '../src/core/task-store.ts';
+import { listRecords, readRecord, taskProject } from '../src/core/task-store.ts';
 import { setWake, wakePath } from '../src/core/wake.ts';
 import { coreModule } from '../src/modules/core.ts';
 import { fakeAdapter, ownModule, registry } from './fakes.ts';
 import { captureIo, gitRepo, otherNames, tempDir } from './helpers.ts';
+import { runNote } from './note-fixtures.ts';
 import { putOldRecord } from './task-fixtures.ts';
 
 /** A repository with one commit and a worktree on `feat/side` next to it. */
@@ -54,6 +55,17 @@ test('a worktree and its main checkout have the same Task Records, handoffs and 
 	assert.ok(existsSync(join(main, '.kalfa/last-session')));
 	assert.ok(lastActivity(main, env), 'the main checkout sees the worktree session');
 	assert.ok(!existsSync(join(worktree, '.kalfa')));
+});
+
+test('a Note written in a worktree of a repository with no remote is of the project of the main checkout, as the Task of that worktree is', async () => {
+	const { main, worktree } = repoWithWorktree();
+	const key = `local/${basename(main).toLowerCase()}`;
+	await task.run(['start', '--done-when', 'it works', 'Side work'], captureIo(worktree, env));
+	assert.equal(taskProject(worktree, env), key);
+	const { code, out, err } = await runNote(worktree, env, ['add', '--title', 'The gate sticks', '--json']);
+	assert.equal(code, 0, err);
+	assert.equal(JSON.parse(out).note.key, key);
+	assert.match((await runNote(main, env, ['list'])).out, /The gate sticks/);
 });
 
 test('a worktree of a repository that still has its Task Records writes them to the main checkout', async () => {

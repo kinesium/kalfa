@@ -47,6 +47,7 @@ test('the first prompt says what does not hold, in one line, and a guided one is
 	const prompt = workerPrompt('infra', { starter }, 'feat-own', 'feat/own', { mode: 'autonomous', card: { id: 'aa01' } });
 	assert.ok(!prompt.includes('\n'));
 	for (const says of [/kalfa planner note show aa01/, /Ask them nothing/, /--end design/, /--end stopped --reason <reason>/, /payment, infrastructure, install, secret, data-loss, unclear-goal, failed/, /in the skill worker/, /in the skill design-by-kind/, /in the rules/, /writes no second Note/, /Alternative:/, /first what is needed and the question to the user, in one or two sentences, and then the recommendation with its reason, which begins with "I recommend"/, /commit all of the work before the close/]) assert.match(prompt, says);
+	assert.match(prompt, /becomes a Note in the inbox \(kalfa planner note add\), with no --task: that option names the Task that works on the Note/);
 	assert.match(orchestratorPrompt('infra', { starter }, 'both', { mode: 'autonomous' }), /in the skill orchestrator .* Every other rule holds/);
 	assert.deepEqual(autonomousLines(undefined, 'worker'), []);
 	assert.doesNotMatch(workerPrompt('infra', { starter }, 'feat-own', 'feat/own'), /autonomous|planner note show/);
