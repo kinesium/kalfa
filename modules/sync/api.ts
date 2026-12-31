@@ -10,6 +10,7 @@ export { KEPT_DAYS } from './kept-code.ts';
 export { didWords, heardWords, inUseWords, machineLine, type Machines, machinesOf, type OtherMachine, thereWords, type WorkSession } from './machines.ts';
 export { clearUnfinished } from './new-worktree.ts';
 export { goingOnPath, pickupLockPath, readJson, readStop, writeJson } from './sync-folder.ts';
+export { scanForSecrets } from './secret-scan.ts';
 export { OTHER_SYNC_MS } from './sync.ts';
 export type { Block, Trouble } from './trouble.ts';
 export { receiveHome } from './view.ts';

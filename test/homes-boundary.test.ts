@@ -217,6 +217,20 @@ const NO_HOME: Record<string, string> = {
 	'meter usage': "the harness's transcripts",
 	'meter auto': "the session's own state",
 	'meter reset': "the session's own state",
+	'team join': 'the machine settings, and a repository on GitHub',
+	'team open': 'the machine settings, and the service',
+	'team close': 'the machine settings, and the service',
+	'team leave': 'the machine settings, and the service',
+	'team watch': "errands on GitHub, and the Task of each in the home of its own project: modules/team/errands.test.ts",
+	'team list': 'errands on GitHub',
+	'team ask': 'errands on GitHub',
+	'team show': 'errands on GitHub',
+	'team say': 'errands on GitHub',
+	'team wait': 'errands on GitHub',
+	'team end': 'errands on GitHub',
+	'team tell': 'errands on GitHub',
+	'team question': 'errands on GitHub',
+	'team answer': 'errands on GitHub',
 };
 
 /** The commands that carry the Shared home between machines, in an order that gives each its work. They write it from anywhere, but only with what the Shared homes hold. REMOTE is a bare repository, BUNDLE a file. */

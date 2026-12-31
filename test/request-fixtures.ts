@@ -61,6 +61,13 @@ export function fakeHost(sessions: HostAgentSession[] = [], folders: Record<stri
 			sessions.push({ id, dir, agent, role });
 			return id;
 		},
+		startPlain(dir, prompt, program) {
+			calls.push(['open', dir, prompt, ...(program ? [program] : [])]);
+			const id = `new${count++}`;
+			sessions.push({ id, dir });
+			return id;
+		},
+		sockets: () => [],
 		prompt: (id, text) => void calls.push(['prompt', id, text]),
 		promptIfReady: (id, text) => void calls.push(['prompt', id, text]),
 		closeWhenIdle: (id) => void calls.push(['close', id]),

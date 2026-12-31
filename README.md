@@ -36,6 +36,7 @@ Each part is a Module, and none is on unless you want it: `kalfa setup enable <n
 | `meter` | How full a session is, what it costs, and a stop before a costly restart; stays out where the harness does this itself | yes |
 | `agents` | Sessions that give each other work, each repository with its own | with a session host |
 | `sync` | The same memory on your other machines, through a private repository of yours | no |
+| `team` | Your workstation works for the people you work with while you are away, and theirs for you ([how](docs/team.md)) | no |
 | `docs` | A log of each change, checked before a pull request | no |
 | `herdr` | Agent sessions and workspaces in Herdr | no |
 | `infra` | Commands that change infrastructure ask first, with rules for Kubernetes | no |

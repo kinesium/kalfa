@@ -141,6 +141,14 @@ const LINES: Record<string, readonly string[]> = {
 	'sync drop': [],
 	'sync export': ['--bogus'],
 	'sync import': ['no-such'],
+	'team join': ['no-name'],
+	'team open': [],
+	'team close': [],
+	'team leave': [],
+	'team list': [],
+	'team ask': ['someone', LONG],
+	'team say': ['1', LONG],
+	'team end': ['1'],
 };
 
 let env: NodeJS.ProcessEnv;

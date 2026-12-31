@@ -50,6 +50,12 @@ export function forgetKey(env: NodeJS.ProcessEnv, root: string, key: string): vo
 	if (keys.length) keep(env, folders, folder, keys);
 }
 
+/** Every repository of this machine that a session started in and that is there: its key and its folder. */
+export function allFolders(env: NodeJS.ProcessEnv): Map<string, string> {
+	const keys = new Set(Object.values(known(env)).map(([key]) => key!));
+	return new Map([...keys].flatMap((key) => (folderOfProject(env, key) === undefined ? [] : [[key, folderOfProject(env, key)!]])));
+}
+
 /** The folders of the repositories with the key `key` that are there and still have it, the one of the last session start last. */
 export const foldersOfProject = (env: NodeJS.ProcessEnv, key: string): string[] =>
 	Object.entries(known(env)).flatMap(([folder, [now]]) => (now === key && existsSync(folder) && projectKey(folder) === key ? [folder] : []));

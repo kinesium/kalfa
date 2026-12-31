@@ -123,7 +123,7 @@ The program is one word on the PATH, or an absolute path.
 
 | Verb | Asked | Answered |
 |---|---|---|
-| `sessions` | | `sessions`: each with `id`, `cwd`, and where they are known `name`, `agent`, `role`, `kind` (`agent` or `shell`), `state` (`idle`, `asking` or `working`) and `ended` |
+| `sessions` | | `sessions`: each with `id`, `cwd`, and where they are known `name`, `agent`, `role`, `kind` (`agent` or `shell`), `state` (`idle`, `asking` or `working`) and `ended`; `sockets`: the paths of those by which a program has the host do things |
 | `start` | `cwd`, `prompt`, `env`, and `name` and `harness` where kalfa knows them | `id` |
 | `prompt` | `id`, `text`, `when`: `ready` or `queued` | `taken`: whether the agent takes it; with `ready` and an agent that cannot take it now, `false` and `why` |
 | `close` | `id`, once its turn has ended; `task` and `result`: what it worked on, and a line on it that the user should still see | |
@@ -132,6 +132,8 @@ The program is one word on the PATH, or an absolute path.
 
 - `start` sets the variables of `env` in the new session: `KALFA_AGENT` and `KALFA_AGENT_ROLE` are among them.
   Without `harness` it starts the one that the host uses.
+  An absolute path there is a program of kalfa's that starts the harness of that name, such as `/…/castro`; the host runs it with the prompt as it would the harness.
+- `sockets` are what kalfa shuts to a session that works for somebody else ([ADR 0010](adr/0010-errands.md)), since whoever reaches one can type into every other terminal.
 - `sessions` gives back in `agent` and `role` what `start` was given in these two.
 - `queued` keeps the prompt until the agent can take it.
 - `retire` comes after the `notify` of the result, also for a Task whose finish line does not hold; `result` says so then.
@@ -156,6 +158,7 @@ kalfa's files change under a lock, and with a commit each, so a screen never wri
 | Notes | `kalfa planner note list --json`, `kalfa planner note show <id> --json` | `kalfa planner note apply` |
 | Plans | `kalfa planner plan list --json` | the page itself |
 | Rules | `kalfa rules list --json` | `kalfa rules add`, `change`, `remove` |
+| Errands | `kalfa team list --json`, `kalfa team show <number> --json` | `kalfa team ask`, `say`, `end` |
 | Memory | `kalfa memory recent --json`, `kalfa memory list --json` | `kalfa memory add`, `undo`, and `move`, the user's answer when an origin changed |
 | Modules | `kalfa setup modules --json` | `kalfa setup enable`, `disable` |
 | Builds | `kalfa setup update state --json` | `kalfa setup update`, `try`, `back`, `follow` |
