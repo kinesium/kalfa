@@ -91,7 +91,10 @@ It goes on only when `main` has the same files as the release commit, both resul
 Then it makes the tag `v<number>` and starts itself again at the tag, where it proves the same, builds the package, tries it, signs it and publishes it.
 A tag that someone makes starts nothing.
 
-When the publication at the tag fails on the way, the failed run is repeated on GitHub.
+When a run fails on the way, it is repeated on GitHub with "Re-run failed jobs".
+The whole run again is refused at `main` once the tag is there.
+A release that is out is never replaced, and a repeated publication of one ends with an error.
+An older number that comes out after a higher one is published without the mark of the latest release, so `install.sh` stays with the higher one.
 
 GitHub refuses the tag from the workflow when `develop` has other files in `.github/workflows` than the release.
 So a change there waits until a release that is on its way is out.

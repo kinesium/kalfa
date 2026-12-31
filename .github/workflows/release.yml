@@ -123,10 +123,19 @@ jobs:
           version="${TAG#v}"
           release="$RUNNER_TEMP/release"
           cp "$BUNDLE" "$release/kalfa-$version.tar.gz.sigstore.json"
-          # A draft that a failed run left is replaced; a published release never is.
-          if [ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)" = true ]; then
+          # The gate has asked this, but a repeated job runs without the gate.
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | "\(if .draft then "draft" else "out" end) \(.tag_name)"')
+          if grep -qxF "out $TAG" <<< "$releases"; then
+            echo "::error::$TAG is published already, and a published release is never replaced."
+            exit 1
+          fi
+          if grep -qxF "draft $TAG" <<< "$releases"; then
             gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes
           fi
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "kalfa $version" --generate-notes \
             "$release/kalfa-$version.tar.gz" "$release/kalfa-$version.tar.gz.sigstore.json" "$release/install.sh"
-          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          # install.sh takes the release that is marked as the latest, and GitHub marks each new one unless told not to.
+          newest=$(printf '%s\n' "$releases" "out $TAG" | sed -nE 's/^out v([0-9.]+)$/\1/p' | sort -V | tail -n 1)
+          latest=false
+          if [ "$newest" = "$version" ]; then latest=true; fi
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest="$latest"
