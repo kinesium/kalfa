@@ -7,7 +7,7 @@ import type { ContextPart } from './context-fit.ts';
 
 export type { CompactTrigger, EventOf, SessionStartSource } from '../module.ts';
 
-export const CORE_EVENTS = ['session.start', 'prompt.submit', 'command.before', 'tool.after', 'compact.before', 'compact.after', 'turn.end', 'section.close', 'task.close'] as const satisfies readonly EventName[];
+export const CORE_EVENTS = ['session.start', 'prompt.submit', 'command.before', 'file.before', 'tool.after', 'compact.before', 'compact.after', 'turn.end', 'section.close', 'task.close'] as const satisfies readonly EventName[];
 
 export type CoreEventName = EventName;
 
@@ -58,7 +58,7 @@ export const noticesOf = ({ summary, notice }: Pick<DispatchResult, 'summary' | 
 /** The context of all handlers as one text, the one a harness's cap counts. */
 export const contextText = (context: readonly string[]): string => context.join('\n\n');
 
-export const BLOCKING_EVENTS: ReadonlySet<CoreEventName> = new Set(['prompt.submit', 'command.before']);
+export const BLOCKING_EVENTS: ReadonlySet<CoreEventName> = new Set(['prompt.submit', 'command.before', 'file.before']);
 // A `block` of a prompt gives the text back as unsent in some harnesses (Claude
 // Code), which holds the prompts the session host has waiting; a `stop` does not.
 export const STOPPING_EVENTS: ReadonlySet<CoreEventName> = new Set(['tool.after', 'prompt.submit']);

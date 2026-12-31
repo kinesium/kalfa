@@ -12,6 +12,7 @@ import { z } from 'zod';
 import { CAPABILITIES, type Capability, DUTIES, type Duty } from './capabilities.ts';
 import { KalfaError } from './errors.ts';
 import { BLOCKING_EVENTS, CORE_EVENTS, type CoreEventName, isCoreEventName } from './events.ts';
+import { ROLES } from './session-env.ts';
 import { readVersioned, type VersionedFormat } from './versioned-file.ts';
 
 export const MODULE_FILE = 'module.yaml';
@@ -45,6 +46,11 @@ const eventConditions = z
 	.strictObject({
 		/** A POSIX extended regular expression over the raw payload of the hook: kalfa starts for this Module only where it matches. */
 		matches: z.string().min(1).optional(),
+		/**
+		 * By the role of the session (`KALFA_AGENT_ROLE`), one more `matches` for the sessions that have it. An event with
+		 * this alone reaches the Module in no other session, and kalfa does not start for it there.
+		 */
+		'in-role': z.partialRecord(z.enum(ROLES), z.string().min(1)).optional(),
 		/** The context size, in tokens, from which it starts too; with `matches`, either one is enough. */
 		'from-tokens': z.int().positive().optional(),
 		/** Only after the Module asked for the event (`Answer.wake`), or always while one of these settings of its own is on. */

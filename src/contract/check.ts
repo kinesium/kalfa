@@ -7,7 +7,7 @@ import { KalfaError } from '../core/errors.ts';
 import { hostNameOf } from '../core/host-session.ts';
 import { activeModules } from '../core/listed-modules.ts';
 import type { CoreEventName } from '../core/events.ts';
-import { handlesEvent, isWakeOnly } from '../core/modules.ts';
+import { handlesEvent, isForOtherRoles, isWakeOnly } from '../core/modules.ts';
 import type { Registry } from '../core/registry.ts';
 import { loadSettings } from '../core/settings.ts';
 import { HARNESS_EVENTS } from './documents.ts';
@@ -15,7 +15,7 @@ import { contractHost, hostExec, type HostVerb } from './host.ts';
 import { knownHarness, type KnownHarness, RESOURCES } from './known-harness.ts';
 
 export interface CheckLine {
-	/** `ok`, `never` for what has not come, `asked` where a Module asks for it in the answer to another event, or `unused` where none here waits for it. */
+	/** `ok`, `never` for what has not come, `asked` where a Module asks for it in the answer to another event, or `unused` where none here waits for it in every session. */
 	state: 'ok' | 'never' | 'asked' | 'unused';
 	what: CoreEventName | typeof RESOURCES;
 	/** The last day it came. */
@@ -44,7 +44,7 @@ export function checkHarness(name: string, env: NodeJS.ProcessEnv, registry: Reg
 	const context = { project: undefined, machine: loadSettings(env), env, duties: known.does };
 	const { modules } = activeModules(registry, context);
 	const lines = [RESOURCES, ...HARNESS_EVENTS].map((what): CheckLine => {
-		const waiting = what === RESOURCES ? [] : modules.filter((module) => handlesEvent(module, what as CoreEventName, context));
+		const waiting = what === RESOURCES ? [] : modules.filter((module) => handlesEvent(module, what as CoreEventName, context) && !isForOtherRoles(module, what as CoreEventName));
 		const isAsked = waiting.length > 0 && waiting.every((module) => isWakeOnly(module, what as CoreEventName, context));
 		const last = known.came[what];
 		const state = last ? 'ok' : isAsked ? 'asked' : waiting.length || ALWAYS.has(what) ? 'never' : 'unused';

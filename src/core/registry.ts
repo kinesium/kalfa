@@ -84,6 +84,7 @@ export function definitionOf({ name, manifest, dir }: ModuleSource): ModuleDefin
 		...(reports && { report: async (event, context) => (await load()).report?.(event, context) ?? [] }),
 		failClosed: events.filter(([, conditions]) => conditions?.['on-failure'] === 'block').map(([event]) => event),
 		filters: per((conditions) => conditions.matches),
+		roleFilters: per((conditions) => conditions['in-role']),
 		minContext: per((conditions) => conditions['from-tokens']),
 		wakeOnly: per((conditions) => {
 			const wake = conditions['on-wake'];

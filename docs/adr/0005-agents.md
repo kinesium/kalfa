@@ -102,7 +102,8 @@ code first to write a better goal, since the worker reads it anyway. Separate
 pieces start as separate workers that run side by side, and the main session
 ends its turn after the start instead of waiting for them. Since 2026-12-31 an Agent
 [can have several](#amendment-2026-12-31-an-agent-has-several-main-sessions), each of them
-in this way.
+in this way, and what they were only told before
+[is refused there](#amendment-2026-12-31-a-main-session-is-refused-work).
 
 The line moved twice. At first the main session still did a change of a few
 steps itself, and the Operator could not start a new task while it did. Since
@@ -846,3 +847,51 @@ session.
 The price is that the Operator can get a result in a talk about something else, when its
 own session was closed. They read it as background after the answer to their prompt, and
 booster shows it beside each main session of the Agent until then.
+
+## Amendment 2026-12-31: a main session is refused work
+
+Until now text alone kept a main session free: its session start and the worker skill said
+what goes to a worker, and nothing held a session to it. The Operator said yes on 2026-12-30
+to the statements for the threads of booster, as it calls the main sessions, and gave the
+work on 2026-12-31 with the words that such a session is always there for their prompts,
+never does work, and that this must be enforced.
+
+**The harness is asked before the tool runs.** Where a main session gives its work away, a
+change of a file in the checkout of a repository is refused, and so are the commands that
+commit, merge or push. The refusal names the way: a worker in the Operator's words, or a
+request where another Agent owns the repository. Commands were events of kalfa already. A
+change of a file was none, so `file.before` is new, and a harness that does not raise it
+has the half for commands alone.
+
+**It holds for the role `main` and for no other.** A session with no role gives its work away
+too, but the Operator opens one in a folder to do something there. A worker, an
+orchestrator and a request session have their own rules. A subagent has the environment
+of its session, so it is refused the same, else it would be the way round. Without a host
+that starts workers nothing is refused, since that session does the work itself.
+
+**The others pay nothing for it.** A hook runs with every tool call, and a start of Node takes
+about a tenth of a second. So the condition on the role stands in the event table, where
+the shim reads it and compares it with the environment.
+
+**What a main session keeps stays free.** Every command of kalfa and booster runs. A file is
+free in no repository, in a Memory home, in the private folder of a checkout, in the
+temporary folders with the harness's scratch folder, and in the harness's own folder with
+its plan drafts. Real paths count, so a link does not change the answer. git is free in a
+Memory home and in a scratch repository, where the line says the folder for certain. A
+worktree in a temporary folder is none, since its commits go into its repository.
+
+**A shell line is read as the shell reads it.** A main session writes goals, cards and records
+all day that name `git commit`, in quotes over several lines and in heredocs. A search for
+the words would refuse these, and the reader of the push rule takes each line for a command,
+because there a miss costs more than a false alarm. So the guard has a reader of its own,
+and what it cannot read for certain passes. A parser from npm was not taken: the one kalfa
+has already knows no heredoc, and a whole shell grammar is a large dependency for this.
+
+**It is a guard against a mistake and no wall.** A command that writes a file itself, such as
+`sed -i` or a redirect, gets through, and so do `git pull` without `--ff-only`, a script,
+and a clone in a temporary folder ([the contract](../contract.md#what-a-main-session-is-refused)
+has the list). A fault in the guard is a notice, and the action goes on: a wrong stop would
+take the cards and the records from the one session that the Operator talks to.
+
+The price is a worker for a change of one line, with its worktree and its session. That was
+the rule since 2026-12-12 already.

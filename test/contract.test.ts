@@ -3,6 +3,7 @@
 // so with a pi that this test stands in for.
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import pi from '../integrations/pi/kalfa.ts';
@@ -51,6 +52,44 @@ test('the resources are those of the Modules that are on, without one whose duti
 
 	const other = await ask('resources', { does: [] });
 	assert.ok(other.modules.some(({ name }: { name: string }) => name === 'meter') && other.events['tool.after'], 'no duty: the meter is on');
+});
+
+test('what a main session alone is refused is in the resources of a main session alone, and pi raises it for a change of a file', async () => {
+	const { kalfa, cwd, env } = machine('[planner, agents]');
+	const bin = tempDir();
+	writeFileSync(join(bin, 'booster'), '#!/bin/sh\necho "[]"\n', { mode: 0o755 });
+	const session = (role?: string): NodeJS.ProcessEnv => ({ KALFA_AGENT_ROLE: role, BOOSTER_SESSION_ID: 's1', BOOSTER_SOCKET: '/s', PATH: `${bin}:${process.env.PATH}` });
+	const events = async (role?: string) => JSON.parse((await kalfa(['setup', 'resources'], JSON.stringify({ ...SAID, cwd }), session(role))).out).events;
+	const [main, worker] = [await events('main'), await events('worker')];
+	assert.deepEqual(main['file.before'], { matches: '(?:.)' });
+	assert.equal(worker['file.before'], undefined);
+	for (const [conditions, isRaised] of [[main, true], [worker, false]] as const) assert.equal(new RegExp(conditions['command.before'].matches, 'u').test('{"command":"git push"}'), isRaised);
+	const { out } = await kalfa(['setup', 'event'], JSON.stringify({ ...SAID, cwd, event: 'file.before', path: 'a.ts', tool: 'edit' }), session('main'));
+	assert.match(JSON.parse(out).error, /path: an absolute path/);
+
+	const raised: Record<string, string>[] = [];
+	const program = join(tempDir(), 'kalfa');
+	const log = join(bin, 'asked');
+	writeFileSync(program, `#!/bin/sh\nif [ "$2" = resources ]; then cat > /dev/null; echo '{"events":{"file.before":{"matches":"(?:.)"}},"skills":[],"commands":{"ask":[],"deny":[]},"env":{},"notice":[]}'; else cat >> '${log}'; echo >> '${log}'; echo '{"context":[],"block":["give it away"],"stop":[],"notice":[],"wake":[]}'; fi\n`, { mode: 0o755 });
+	const handlers = new Map<string, (event: object, context: object) => unknown>();
+	const before = { ...process.env };
+	Object.assign(process.env, { KALFA_BIN: program, PI_CODING_AGENT_DIR: join(env.HOME, '.pi/agent') });
+	try {
+		pi({ on: (name, handler) => void handlers.set(name, handler as never), sendMessage: () => {} });
+		const context = { cwd, hasUI: false, ui: {}, sessionManager: { getSessionId: () => 'p1', getSessionFile: () => undefined } };
+		const call = (toolName: string, path: string) => handlers.get('tool_call')!({ toolName, input: { path } }, context);
+		await handlers.get('session_start')!({ reason: 'startup' }, context);
+		writeFileSync(log, '');
+		assert.deepEqual(await call('edit', 'src/a.ts'), { block: true, reason: 'give it away' });
+		assert.deepEqual(await call('write', '~/a.ts'), { block: true, reason: 'give it away' });
+		assert.equal(await call('write', join(env.HOME, '.pi/agent/plan.md')), undefined, 'the folder of pi itself');
+		assert.equal(await call('read', 'src/a.ts'), undefined);
+		raised.push(...readFileSync(log, 'utf8').trim().split('\n').map((line) => JSON.parse(line)));
+		assert.deepEqual(raised.map(({ event, path, tool }) => [event, path, tool]), [['file.before', join(cwd, 'src/a.ts'), 'edit'], ['file.before', join(homedir(), 'a.ts'), 'write']]);
+	} finally {
+		for (const name of Object.keys(process.env)) if (!(name in before)) delete process.env[name];
+		Object.assign(process.env, before);
+	}
 });
 
 test('an event is answered with what the Modules say, and a command of the agent later belongs to its session', async () => {

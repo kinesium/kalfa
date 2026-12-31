@@ -22,7 +22,7 @@ import { gitRepo, otherNames } from '../../test/helpers.ts';
 import { agentEnv, cli, end, handlerContext, inSession, modulesOf, named, orchestrator, ownArgs, ownMachine, promptsOf, request, worker } from '../../test/request-fixtures.ts';
 import { cloned, git } from '../../test/space-fixtures.ts';
 import { putRecord } from '../../test/task-fixtures.ts';
-import { DELEGATE_LINE, mainSessionLine, orchestratorSessionLine, sessionStartHandler } from './handlers.ts';
+import { DELEGATE_LINE, GUARDED_LINE, mainSessionLine, orchestratorSessionLine, sessionStartHandler } from './handlers.ts';
 import { orchestratorPrompt } from './orchestrator.ts';
 import { readThread, threadPath } from './threads.ts';
 
@@ -392,5 +392,5 @@ test('the session start gives an orchestrator its way of working and no list of 
 	for (const env of [agentEnv(base, 'i1', 'main'), inSession(base, 'i2'), agentEnv(base, 'i3', 'request'), agentEnv(base, 'i4', 'worker')]) {
 		assert.doesNotMatch(await contextFor(env), /kalfa agents orchestrator|orchestrator session/, 'the session host may not know the role yet');
 	}
-	assert.equal(await contextFor(agentEnv(base, 'i1', 'main')), `${mainSessionLine('infra')}\n${DELEGATE_LINE}`);
+	assert.equal(await contextFor(agentEnv(base, 'i1', 'main')), `${mainSessionLine('infra')}\n${DELEGATE_LINE}\n${GUARDED_LINE}`);
 });

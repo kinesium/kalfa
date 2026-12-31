@@ -14,6 +14,7 @@ import type { Project } from './project.ts';
 import type { ReportOf } from './report.ts';
 import type { RuleLayouts } from './rules/session.ts';
 import type { Settings } from './settings.ts';
+import type { Role } from './session-env.ts';
 import type { UsageSource } from './usage.ts';
 
 /** What the one who raises an event knows of the session. */
@@ -32,6 +33,8 @@ export interface DispatchContext {
 	contextCap?: number;
 	/** Where the Adapter writes the layers' rules (`UserFiles.rules`, `ProjectFiles.rules`). */
 	rules?: RuleLayouts;
+	/** The harness's own folders on this machine, such as the one of its settings and plan drafts. */
+	ownFolders?: readonly string[];
 	/** The sync of the Shared home on a machine that has one, for a session start (home-sync.ts). */
 	homeSync?: () => Promise<HomeSync | undefined>;
 }
@@ -88,6 +91,11 @@ export interface ModuleDefinition {
 	 * which starts Node anyway (waiting-results.ts); no filter means every payload.
 	 */
 	filters?: Partial<Record<CoreEventName, string>>;
+	/**
+	 * Per event, a filter of its own for the sessions of a role. The shim reads the role from the environment, so an
+	 * event with this alone starts no Node in any other session; the handler still checks the role itself.
+	 */
+	roleFilters?: Partial<Record<CoreEventName, Partial<Record<Role, string>>>>;
 	/**
 	 * Per event, the context size (tokens) from which the shim also starts Node
 	 * for this Module, as the Adapter's context probe measures it. With a
@@ -154,6 +162,12 @@ export function isWakeOnly(module: ModuleDefinition, name: CoreEventName, contex
 	} catch {
 		return false;
 	}
+}
+
+/** Whether the event reaches the Module only in sessions of some roles, and `role` is none of them. */
+export function isForOtherRoles({ filters, roleFilters, minContext }: ModuleDefinition, name: CoreEventName, role?: string): boolean {
+	const byRole = roleFilters?.[name];
+	return byRole !== undefined && filters?.[name] === undefined && minContext?.[name] === undefined && byRole[role as Role] === undefined;
 }
 
 /** The name under which the Core's own handlers run, before those of every Module. */
