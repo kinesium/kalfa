@@ -6,12 +6,14 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { type Document, isScalar, isSeq, parseDocument } from 'yaml';
+import { KalfaError } from './errors.ts';
 import { standIn } from './module-names.ts';
+import { keysHeld, ONLY_READ } from './only-read-keys.ts';
 import { type Settings, settingsFormat, settingsPath } from './settings.ts';
 import { parseVersioned, yamlText } from './versioned-file.ts';
 
 /** Makes the change, or with `dryRun` only checks it; returns the settings after it. */
-export function editSettings(env: NodeJS.ProcessEnv, change: (settings: Document) => void, { dryRun = false } = {}): Settings {
+export function editSettings(env: NodeJS.ProcessEnv, change: (settings: Document) => void, { dryRun = false, onlyRead = ONLY_READ['config.yaml'] as readonly string[] } = {}): Settings {
 	const path = settingsPath(env);
 	const known = existsSync(path);
 	const before = known ? readFileSync(path, 'utf8') : `schema: ${settingsFormat.current}\n`;
@@ -20,6 +22,9 @@ export function editSettings(env: NodeJS.ProcessEnv, change: (settings: Document
 	change(settings);
 	const text = yamlText(settings, before);
 	const after = parseVersioned(text, path, settingsFormat);
+	const heldBefore = keysHeld(parseDocument(before).toJS(), onlyRead);
+	const added = keysHeld(settings.toJS(), onlyRead).filter((key) => !heldBefore.includes(key));
+	if (added.length) throw new KalfaError(`${path} was not changed: this needs ${added.join(', ')}, which this kalfa reads and does not write yet`);
 	if (dryRun) return after;
 	// The file can be a link into the user's own repository of settings.
 	const target = known ? realpathSync(path) : path;

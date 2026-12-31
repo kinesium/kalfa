@@ -8,7 +8,8 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import type { GitHub } from '../scripts/release-github.ts';
-import { readByRelease, snapshotsHere } from '../scripts/release-reads.ts';
+import { keysBeforeSnapshots, readByRelease, settingsFaults, snapshotsHere } from '../scripts/release-reads.ts';
+import { KEYS_FILE, type SettingsKeys } from '../scripts/settings-keys.ts';
 import { tempDir } from './helpers.ts';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
@@ -39,6 +40,46 @@ test('the form of a number that is released stays as it is', () => {
 test('a release from before the snapshots reads nothing, and no release at all is no answer', () => {
 	assert.equal(readByRelease(newestHas('v0.1.0', []), [ONE, TWO]).faults.length, 2);
 	assert.throws(() => readByRelease({ ...newestHas('', []), get: () => undefined }, [ONE]), /no newest release/);
+});
+
+const NONE = { 'config.yaml': [], 'kalfa.yaml': [], 'module.yaml': [] };
+const inConfig = (...keys: string[]): SettingsKeys => ({ ...NONE, 'config.yaml': keys });
+
+const releaseWithKeys = (keys?: SettingsKeys): GitHub => ({
+	get: (path) => {
+		assert.equal(path, `repos/kinesium/kalfa/contents/${KEYS_FILE}?ref=v1.0.0`);
+		return keys && { content: Buffer.from(JSON.stringify(keys)).toString('base64').replace(/.{60}/g, '$&\n') };
+	},
+	post: () => assert.fail('the check writes nothing'),
+});
+
+const refusedIn = (release: SettingsKeys | undefined, keys: SettingsKeys, onlyRead: SettingsKeys = NONE, before: SettingsKeys = NONE): string[] =>
+	settingsFaults(releaseWithKeys(release), 'v1.0.0', { keys, onlyRead, before }).map((fault) => /^v1\.0\.0 refuses a config\.yaml with (\S+), .* ONLY_READ/.exec(fault)?.[1] ?? fault);
+
+test('a new key of a settings file passes only after a release that reads it, or while kalfa only reads it', () => {
+	const [old, now] = [inConfig('machine'), inConfig('machine', 'pay', 'pay/tools', 'pay/tools/[]')];
+	assert.deepEqual(refusedIn(old, now), ['pay'], 'the key alone, and nothing below it');
+	assert.deepEqual(refusedIn(old, now, inConfig('pay')), []);
+	assert.deepEqual(refusedIn(now, now), []);
+	assert.deepEqual(refusedIn(now, old), [], 'a release may read more');
+	assert.deepEqual(refusedIn(inConfig('machine', 'pay'), now), ['pay/tools']);
+});
+
+test('a listed value counts as a key does, and a value where the release lists none is no new one', () => {
+	assert.deepEqual(refusedIn(inConfig('schema', 'schema=2'), inConfig('schema', 'schema=3')), ['schema=3']);
+	assert.deepEqual(refusedIn(inConfig('kind'), inConfig('kind', 'kind=small')), []);
+	assert.deepEqual(refusedIn(inConfig('on', 'on/*', 'on/*=start'), inConfig('on', 'on/*', 'on/*=start', 'on/*=end')), ['on/*=end']);
+});
+
+test('the settings of a Module that the release has are held to it, and those of a Module it does not have are not', () => {
+	const release = inConfig('settings', 'settings/*', 'settings/*/**', 'settings/memory', 'settings/memory/hits');
+	assert.deepEqual(refusedIn(release, inConfig('settings', 'settings/memory', 'settings/memory/hits', 'settings/memory/days', 'settings/later', 'settings/later/line')), ['settings/memory/days']);
+});
+
+test('a release from before the snapshot of the keys reads what the last one without it does', () => {
+	assert.deepEqual(refusedIn(undefined, inConfig('machine', 'pay'), NONE, inConfig('machine')), ['pay']);
+	const { 'config.yaml': keys } = keysBeforeSnapshots(ROOT);
+	assert.deepEqual([keys.includes('machine'), keys.includes('payments')], [true, false]);
 });
 
 test('the check does not pass when GitHub does not answer', () => {
