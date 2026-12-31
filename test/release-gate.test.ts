@@ -2,7 +2,7 @@
 // publishes at one (scripts/release-gate.ts, .github/workflows/release.yml).
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -99,7 +99,7 @@ interface Job {
 	needs?: string;
 	if?: string;
 	permissions?: Record<string, string>;
-	steps: { uses?: string; run?: string }[];
+	steps: { name?: string; uses?: string; run?: string }[];
 }
 const workflow = parse(readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')) as { on: object; permissions: object; jobs: Record<string, Job> };
 
@@ -128,6 +128,60 @@ esac
 	assert.deepEqual(tagJob(false, MERGE), { status: 0, started: true }, 'a repeated run');
 	assert.deepEqual(tagJob(false, ''), { status: 1, started: false }, 'GitHub refuses the tag');
 	assert.deepEqual(tagJob(false, OTHER), { status: 1, started: false }, 'the tag is on another commit');
+});
+
+/** Runs the step that publishes v1.2.3, with a `gh` that has these releases, or that GitHub does not answer. */
+function publication(releases: string[] | undefined) {
+	const temp = tempDir();
+	const asked = join(temp, 'asked');
+	mkdirSync(join(temp, 'release'));
+	writeFileSync(join(temp, 'bundle'), '');
+	writeFileSync(asked, '');
+	writeFileSync(
+		join(temp, 'gh'),
+		`#!/bin/sh
+echo "$*" >> "${asked}"
+[ "$1" = api ] || exit 0
+${releases ? `printf '%s\\n' ${releases.map((release) => `'${release}'`).join(' ')}` : 'echo "gh: Bad Gateway (HTTP 502)" >&2; exit 1'}
+`,
+	);
+	chmodSync(join(temp, 'gh'), 0o755);
+	const env = { PATH: `${temp}${delimiter}${process.env['PATH']}`, GITHUB_REPOSITORY: 'kinesium/kalfa', RUNNER_TEMP: temp, BUNDLE: join(temp, 'bundle'), TAG: 'v1.2.3' };
+	const { status, stdout } = spawnSync('bash', ['-e', '-c', workflow.jobs['publish']!.steps.find(({ name }) => name === 'Publish')!.run!], { encoding: 'utf8', env });
+	const changes = readFileSync(asked, 'utf8').split('\n').filter((line) => /^release (?!view)/.test(line));
+	return { status, stdout, changes: changes.map((line) => line.split(' ')[1]), latest: / (--latest\S*)/.exec(changes.at(-1) ?? '')?.[1] };
+}
+
+test('the job "publish" ends with an error and changes nothing when the release is out, or when GitHub does not say', () => {
+	for (const releases of [['out v1.2.3'], ['draft v1.2.3', 'out v1.2.3'], ['out v1.2.4', 'out v1.2.3']]) {
+		const { status, stdout, changes } = publication(releases);
+		assert.deepEqual([status, changes], [1, []], releases.join(', '));
+		assert.match(stdout, /^::error::v1\.2\.3 is published already/m);
+	}
+	const unknown = publication(undefined);
+	assert.notEqual(unknown.status, 0);
+	assert.deepEqual(unknown.changes, []);
+});
+
+test('the job "publish" replaces a draft of its own tag alone', () => {
+	assert.deepEqual(publication(['draft v1.2.3', 'out v1.2.2']).changes, ['delete', 'create', 'edit']);
+	for (const releases of [[], ['out v1.2.2'], ['draft v1.2.30', 'out v1.2.30', 'out v1x2.3']]) {
+		const { status, changes } = publication(releases);
+		assert.deepEqual([status, changes], [0, ['create', 'edit']], releases.join(', '));
+	}
+});
+
+test('a release is marked as the newest only when no higher number is out', () => {
+	const NEWEST: [string[], boolean][] = [
+		[[], true],
+		[['out v1.2.2', 'out v0.9.9'], true],
+		[['draft v1.2.4', 'out v1.2.2'], true],
+		[['out v1.2.4', 'out v1.2.2'], false],
+		[['out v1.2.2', 'out v1.2.10'], false],
+		[['out v2.0.0'], false],
+		[['out v2.0.0-rc.1', 'out nightly'], true],
+	];
+	for (const [releases, newest] of NEWEST) assert.equal(publication(releases).latest, `--latest=${newest}`, releases.join(', '));
 });
 
 test('the workflow starts only at main and by its own dispatch, and no job that can write runs code of the repository', () => {
