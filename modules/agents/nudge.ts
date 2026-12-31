@@ -9,7 +9,7 @@
 // passed over, also when it asked or took the thread: the request session
 // goes on with its side, and only the end of the thread is left for it, which the
 // user's next prompt brings (results.ts). So a request never
-// lands in a session that works on other work, the Agent's main session
+// lands in a session that works on other work, a main session of the Agent
 // included. A side that a session on another machine holds stays with it (ADR
 // 0004): nothing starts for it here, and the thread, which travels, tells it
 // what happened. A request session for a thread that nobody took starts on the
@@ -29,6 +29,7 @@ import { withHomeLock } from '../../src/core/memory/home-lock.ts';
 import { oneLine } from '../../src/core/one-line.ts';
 import { nextSide, waitsElsewhere } from './elsewhere.ts';
 import { isActor, leaveFor, liveSession, receiverOf, takesPrompts } from './results.ts';
+import { MAIN_STARTER } from './start.ts';
 import { askerWords, isFromConversation, isLive, readThread, type SessionRef, type Thread, type Verb, writeThread } from './threads.ts';
 import { isWorkOver } from './work-over.ts';
 
@@ -221,7 +222,8 @@ const SUMMARY_MAX = 200;
 
 /** How a thread that ended reads to a session on it (`text`), and to the user in the notice of it (`line`). */
 function endOf(thread: Thread, side: NudgeSide): { text: string; line: string } {
-	const [what, other] = side === 'asker' ? [`of this Agent to Agent ${thread.to}`, `to Agent ${thread.to}`] : [`from ${askerWords(thread)}, which this session took,`, `from ${askerWords(thread)}`];
+	const taker = thread.taker?.id === MAIN_STARTER ? 'this Agent' : 'this session';
+	const [what, other] = side === 'asker' ? [`of this Agent to Agent ${thread.to}`, `to Agent ${thread.to}`] : [`from ${askerWords(thread)}, which ${taker} took,`, `from ${askerWords(thread)}`];
 	const by = thread.messages.at(-1)?.by;
 	const how = thread.status === 'done' ? 'is done, its answer checked' : `was dropped by ${by === 'operator' ? 'the user' : by === thread.from.agent ? askerWords(thread) : `Agent ${by}`}${side === 'receiver' ? ', so its work stops' : ''}`;
 	const summary = oneLine(thread.summary, SUMMARY_MAX);
@@ -239,16 +241,16 @@ function leaveEnd(thread: Thread, side: NudgeSide, actor: SessionRef | undefined
 	if (sameSession(asked, actor)) return undefined;
 	if (asked && isElsewhere(asked, env)) return `the thread tells ${sessionWords(asked)} that it ended; nothing is sent there from this machine`;
 	const receiver = receiverOf(asked, agent, host, env);
-	const { session } = receiver;
-	// Only the session that took the thread has work to stop; its Agent's main session has none.
-	if (side === 'receiver' && (!session || session.id !== asked?.id)) return undefined;
-	if (isActor(receiver, actor, host, env) || (session && takesPrompts(session, env))) return undefined;
+	const { sessions } = receiver;
+	// Only the session that took the thread has work to stop. A main session of its Agent has none, but for a thread that came from another machine, whose work goes on in their name.
+	if (side === 'receiver' && asked?.id !== MAIN_STARTER && !sessions.some(({ id }) => id === asked?.id)) return undefined;
+	if (isActor(receiver, actor, host, env) || sessions.some((session) => takesPrompts(session, env))) return undefined;
 	return `the end of '${thread.id}' waits for ${leaveFor({ asked, agent, ...endOf(thread, side) }, receiver, host, env)}`;
 }
 
 /**
  * Leaves the end of `thread` (done or dropped) for the sessions on it that no
- * nudge reaches: the one that asked, or its Agent's main session when that one
+ * nudge reaches: the one that asked, or its Agent's main sessions when that one
  * has ended; and on a drop the one that took it. Returns a line for each. With
  * no session host there is no such session, and `actor`, the session that ends
  * the thread, knows it already.

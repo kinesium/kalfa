@@ -49,7 +49,7 @@ import { listPart, partsList, startOrchestrator, taskPart } from './orchestrator
 import { applyVerb, checkWritable, heldBy, isFromConversation, isLive, newThreadId, noteStep, openThread, readThread, type SessionRef, type Side, scanThreads, takeAnswerBack, type Thread, type Verb, writeThread } from './threads.ts';
 import { requestDetailJson, requestJson, threadDetail, threadItem, waitLine } from './view.ts';
 import { hostTextIn, isFromNoSession, type NoteCaller, type NoteOrder, type NoteStarted, startedJson, starterIn, startFromNote } from './note-start.ts';
-import { bringTask, MODULE, type StartDeps, type Started, type Work } from './start.ts';
+import { bringTask, mainStarterWords, MODULE, type StartDeps, type Started, type Work } from './start.ts';
 import { checkThreadStart, startThreadWorker, startWorker, type WorkerDeps, type WorkerOrder } from './worker.ts';
 
 interface Context {
@@ -217,7 +217,7 @@ const noteOptions = { note: { type: 'string' }, starter: { type: 'string' }, ...
 const noteHelp: [string, string] = ['--note', "the work of a Note with the user's yes: the goal, the Done when and the kind come from it, and the same step ties it to the Task. One in Ready is guided, and its session writes the parts that it does not have yet; one that is marked as autonomous asks nothing. Refused without either, for a Note that has a Task, on another machine than that of the yes, and for a marked one in a project that is closed to such work or with a part missing. A Note in Ready whose Task has ended starts a new one once the user moved it to Ready again after that; a marked one goes on once the user has replied to that Task, as a new Task with a new --branch or --name: after a change they want in place of a part, from origin's default branch; after an answer to a stopped one, from its branch; after an undo, to take back what the card merged"];
 
 const hostHelp: readonly [string, string][] = [
-	['--starter', "with --note, from no session, as the session host runs it: the session that gets the result; without it the Agent's main session does. The Agent is the owner of the Note's project then, and a text on stdin, at most 32,000 characters, stands in the first prompt"],
+	['--starter', "with --note, from no session, as the session host runs it: the session that gets the result; without it the main session of the Agent where the user types next does. The Agent is the owner of the Note's project then, and a text on stdin, at most 32,000 characters, stands in the first prompt"],
 	['--json', 'with --note: the Task and its session, or the reason of a refusal, for a program. The same command goes on after a start that was cut off'],
 ];
 
@@ -396,7 +396,7 @@ async function startByHost(order: NoteOrder, starter: string | undefined, json: 
 		return 0;
 	}
 	for (const line of started.notes) say(io, line);
-	if (started.how === 'started') say(io, `Started ${order.role} session ${started.session} of Agent ${started.agent.name} in ${started.dir} on Task ${started.task}. Its result goes to ${starter === undefined ? `the main session of Agent ${started.agent.name}` : `session ${starter}`}.`);
+	if (started.how === 'started') say(io, `Started ${order.role} session ${started.session} of Agent ${started.agent.name} in ${started.dir} on Task ${started.task}. Its result goes to ${starter === undefined ? mainStarterWords(started.agent.name) : `session ${starter}`}.`);
 	return 0;
 }
 

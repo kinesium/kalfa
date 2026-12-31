@@ -5,8 +5,12 @@
 // (src/core/waiting-results.ts), and the user's next prompt brings it once, as
 // background. A result is for the session that started the work; when that one
 // does not live, or its own work is over (work-over.ts), it is for the Agent's
-// main session, the one that lives or the next one that starts. booster keeps a
-// session's id when its core starts again, and a /clear does not change it. One on another machine (ADR 0004) has
+// main sessions: an Agent can have several at once, which booster shows as its
+// threads, and the user's next prompt in any of them brings the result, or the
+// first one in the next that starts. Two prompts at the same moment do not both
+// bring it, since each claims a result before it gives it. booster keeps a
+// session's id when its core starts again, and a /clear does not change it, so a
+// closed one that comes back under its id gets what nobody took before. One on another machine (ADR 0004) has
 // not ended: nothing is left for it, since nobody here would bring it, and the
 // Task Record or the thread, which travels, holds the result for it.
 //
@@ -28,7 +32,8 @@
 // tells the user that results wait. A notification brings none either,
 // since nobody may be there to read the report. A result is removed once the
 // harness has the hook's output, so one whose prompt was held, or that did not
-// fit, comes with the next prompt.
+// fit, comes with the next prompt, and one whose hook died after its claim with
+// the next one there, or in another main session once the claim has run out.
 import type { AgentHost, HostAgentSession, HostOf } from '../../src/core/agent-host.ts';
 import { isOperatorHostSession } from '../../src/core/delegation.ts';
 import type { Background, CoreEvent, HandlerResult } from '../../src/core/events.ts';
@@ -36,7 +41,8 @@ import { type HostSession, hostSessionOf, isElsewhere, sameSession, sessionHere 
 import type { HandlerContext } from '../../src/core/modules.ts';
 import { isNotification } from '../../src/core/notification.ts';
 import { AGENT_ENV, CONVERSATION, isConversation, ROLE_ENV } from '../../src/core/session-env.ts';
-import { leaveResult, removeResults, resultOfPrompt, type WaitingResult, waitingResults } from '../../src/core/waiting-results.ts';
+import { claimResult, isFree, leaveResult, removeResults, resultOfPrompt, type WaitingResult, waitingResults } from '../../src/core/waiting-results.ts';
+import { MAIN_STARTER } from './start.ts';
 import { isWorkOver } from './work-over.ts';
 
 const plural = (n: number) => (n === 1 ? '1 result' : `${n} results`);
@@ -47,36 +53,42 @@ export const liveSession = (sessions: readonly HostAgentSession[], host: AgentHo
 
 const NO_HOST = 'no session host with Agents, such as booster or Casterm, on this machine';
 
-/** Who gets a result now: a live session, none, or why the host cannot say. */
+/** Who gets a result now: the live sessions whose next prompt can bring it, or why the host cannot say. */
 export interface Receiver {
-	session?: HostAgentSession;
+	sessions: readonly HostAgentSession[];
 	failed?: string;
 	/** The session it was for lives, and its own work is over. */
 	isOver?: boolean;
 }
 
-/** The one a result for `asked`, a session of this machine, goes to: that session while it has work, else the main session of `agent`; none when neither lives. */
+/** The one a result for `asked`, a session of this machine, goes to: that session while it has work, else each main session of `agent`, since the user can type next in any of them; none when none lives. */
 export function receiverOf(asked: HostSession | undefined, agent: string, host: AgentHost | undefined, env: NodeJS.ProcessEnv): Receiver {
-	if (!host) return { failed: NO_HOST };
+	if (!host) return { sessions: [], failed: NO_HOST };
 	try {
 		const sessions = host.sessions();
 		const own = liveSession(sessions, host, asked, env);
-		if (own && !isWorkOver(own, host, env)) return { session: own };
-		return { session: sessions.find((s) => !s.shell && s.agent === agent && s.role === 'main'), ...(own && { isOver: true }) };
+		if (own && !isWorkOver(own, host, env)) return { sessions: [own] };
+		return { sessions: sessions.filter((s) => !s.shell && s.agent === agent && s.role === 'main'), ...(own && { isOver: true }) };
 	} catch (error) {
-		return { failed: (error as Error).message };
+		return { sessions: [], failed: (error as Error).message };
 	}
 }
 
 const NEXT_PROMPT = 'its next prompt brings it';
 
 /** For whom a result for `asked` waits, in words. */
-function waitsFor(asked: HostSession | undefined, agent: string, { session, failed, isOver }: Receiver): string {
-	const main = `the main session of Agent ${agent}`;
-	if (failed) return `${asked ? `session ${asked.id}, or ${main} once that one has ended` : main}: ${NEXT_PROMPT} (${failed})`;
-	if (session && session.id === asked?.id) return `session ${session.id}: ${NEXT_PROMPT}`;
-	const why = asked ? (isOver ? ` (the work of session ${asked.id} is over)` : ` (no agent lives in session ${asked.id})`) : '';
-	return session ? `session ${session.id}, ${main}${why}: ${NEXT_PROMPT}` : `the next main session of Agent ${agent}, since none lives now${why}: its first prompt brings it`;
+function waitsFor(asked: HostSession | undefined, agent: string, { sessions, failed, isOver }: Receiver): string {
+	const starter = asked?.id === MAIN_STARTER ? undefined : asked;
+	if (failed) {
+		const main = `a main session of Agent ${agent}`;
+		return `${starter ? `session ${starter.id}, or ${main} once that one has ended` : main}: ${NEXT_PROMPT} (${failed})`;
+	}
+	const [first, ...others] = sessions;
+	const why = starter ? (isOver ? ` (the work of session ${starter.id} is over)` : ` (no agent lives in session ${starter.id})`) : '';
+	if (!first) return `the next main session of Agent ${agent}, since none lives now${why}: its first prompt brings it`;
+	if (first.id === starter?.id) return `session ${first.id}: ${NEXT_PROMPT}`;
+	if (!others.length) return `session ${first.id}, the main session of Agent ${agent}${why}: ${NEXT_PROMPT}`;
+	return `sessions ${sessions.map(({ id }) => id).join(', ')}, the main sessions of Agent ${agent}${why}: the user's next prompt in any of them brings it`;
 }
 
 /** A result to leave: what it says, and whom it is for. */
@@ -117,8 +129,8 @@ export function leaveFor(left: Left, receiver: Receiver, host: AgentHost | undef
 	return `${whom}; the user gets no notice of it${receiver.failed ? '' : ` (${failure})`}`;
 }
 
-/** Whether `actor`, the session that ends the work, is the one that would get its result: it knows it already. */
-export const isActor = ({ session }: Receiver, actor: HostSession | undefined, host: AgentHost | undefined, env: NodeJS.ProcessEnv): boolean => !!host && !!session && sameSession(sessionHere(host.name, session.id, env), actor);
+/** Whether `actor`, the session that ends the work, is one of those that would get its result: the user knows it from there, so no other one tells them. */
+export const isActor = ({ sessions }: Receiver, actor: HostSession | undefined, host: AgentHost | undefined, env: NodeJS.ProcessEnv): boolean => !!host && sessions.some(({ id }) => sameSession(sessionHere(host.name, id, env), actor));
 
 /** Whether `session` gets nudges and results as prompts, with nothing left for it: it goes on by itself, since the user does not talk to it, and an agent listens there. */
 export const takesPrompts = (session: HostAgentSession, env: NodeJS.ProcessEnv): boolean => !session.shell && !isOperatorHostSession(session, env);
@@ -138,15 +150,16 @@ function liveCheck(host: AgentHost | undefined, env: NodeJS.ProcessEnv): (result
 }
 
 /**
- * The results the session this runs in gets: its own, and in an Agent's main
- * session those of the Agent whose session does not live. The main session is
- * the one the host started as such, by the names in its environment, as the
- * shim reads them. The host is asked only when a result of the Agent names
- * another session.
+ * The results the session this runs in gets: its own, and in each main session
+ * of an Agent those of the Agent whose session does not live; none that a
+ * prompt in another session gives at this moment. A main session is one that
+ * the host started as such, by the names in its environment, as the shim reads
+ * them. The host is asked only when a result of the Agent names another
+ * session.
  */
 export function resultsHere(env: NodeJS.ProcessEnv, hostOf: HostOf): WaitingResult[] {
 	const session = hostSessionOf(env);
-	const all = session ? waitingResults(env) : [];
+	const all = session ? waitingResults(env).filter((result) => isFree(result, env)) : [];
 	const isOwn = (result: WaitingResult) => sameSession(result.session, session);
 	const mainOf = env[ROLE_ENV] === 'main' ? env[AGENT_ENV] : undefined;
 	const isAgents = (result: WaitingResult) => !isOwn(result) && result.agent === mainOf;
@@ -164,19 +177,21 @@ export const CONVERSATION_LEAD = `What came back on the requests of this convers
 
 const restLine = (n: number, more = ' more') => `${plural(n)}${more} ${n === 1 ? 'waits' : 'wait'}; the next prompt brings ${n === 1 ? 'it' : 'them'}.`;
 
-/** As many of the results, the oldest first, as fit in `room` characters with the lead; the others stay. */
-export function giveResults(results: readonly WaitingResult[], room: number, lead = RESULTS_LEAD): Background {
-	const textOf = (n: number) => [lead, ...results.slice(0, n).map((r) => `- ${r.text}`), ...(n < results.length ? [restLine(results.length - n)] : [])].join('\n');
+/** As many of the results, the oldest first, as fit in `room` characters with the lead, each claimed for the prompt in the session of `env`; the others stay, and one that another prompt claimed first is left out. */
+export function giveResults(results: readonly WaitingResult[], room: number, env: NodeJS.ProcessEnv, lead = RESULTS_LEAD): Background {
+	const textOf = (given: readonly WaitingResult[], rest: number) => [lead, ...given.map((r) => `- ${r.text}`), ...(rest ? [restLine(rest)] : [])].join('\n');
 	let count = results.length;
-	while (count > 0 && textOf(count).length > room) count--;
+	while (count > 0 && textOf(results.slice(0, count), results.length - count).length > room) count--;
 	if (!count) return { notice: `kalfa: requests: ${restLine(results.length, '')} This one has no room for ${results.length === 1 ? 'it' : 'them'}.` };
-	const given = results.slice(0, count);
-	return { context: textOf(count), notice: `kalfa: requests: ${plural(count)} given with this prompt${count < results.length ? `; ${restLine(results.length - count)}` : ''}`, given: () => removeResults(given) };
+	const rest = results.length - count;
+	const given = results.slice(0, count).flatMap((result) => claimResult(result, env) ?? []);
+	if (!given.length) return {};
+	return { context: textOf(given, rest), notice: `kalfa: requests: ${plural(given.length)} given with this prompt${rest ? `; ${restLine(rest)}` : ''}`, given: () => removeResults(given) };
 }
 
 /** The other results that came with the queued prompt of `own`, which the prompt itself brings, so it is taken away with them. */
-function giveWith(own: WaitingResult, others: readonly WaitingResult[], room: number, lead: string): Background {
-	const background = others.length ? giveResults(others, room, lead) : {};
+function giveWith(own: WaitingResult, others: readonly WaitingResult[], room: number, env: NodeJS.ProcessEnv, lead: string): Background {
+	const background = others.length ? giveResults(others, room, env, lead) : {};
 	return {
 		...background,
 		given() {
@@ -195,12 +210,12 @@ function giveWith(own: WaitingResult, others: readonly WaitingResult[], room: nu
 export const promptHandler = (hostOf: HostOf) => (event: CoreEvent, { env }: HandlerContext): HandlerResult | undefined => {
 	if (event.name !== 'prompt.submit' || event.subagent || isNotification(event.prompt)) return undefined;
 	const named = resultOfPrompt(event.prompt);
-	const own = named && waitingResults(env).find(({ id }) => id === named.id);
+	const own = named && waitingResults(env).find((result) => result.id === named.id && isFree(result, env));
 	if (named && !own) return { stop: `kalfa: ${named.what}: a prompt before this one brought the result already, so this one starts no second turn.` };
 	const results = resultsHere(env, hostOf).filter(({ path }) => path !== own?.path);
 	const lead = isConversation(env) ? CONVERSATION_LEAD : RESULTS_LEAD;
-	if (own) return { background: (room) => giveWith(own, results, room, lead) };
-	return results.length ? { background: (room) => giveResults(results, room, lead) } : undefined;
+	if (own) return { background: (room) => giveWith(own, results, room, env, lead) };
+	return results.length ? { background: (room) => giveResults(results, room, env, lead) } : undefined;
 };
 
 /** What a session start tells the user about the results that wait for it. */

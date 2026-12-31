@@ -6,11 +6,11 @@ import { KalfaError } from './errors.ts';
 
 export type BoosterExec = (args: string[]) => string;
 
-/** booster, which gets no answer out after `timeout` ms; it can wait for its core for as long as it likes without one. */
+/** booster, which gets no answer out after `timeout` ms, since it is killed then; it can wait for its core for as long as it likes without one. */
 export const boosterWithin =
 	(timeout?: number): BoosterExec =>
 	(args) =>
-		execFileSync('booster', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout });
+		execFileSync('booster', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout, killSignal: 'SIGKILL' });
 
 export const boosterCli: BoosterExec = boosterWithin();
 

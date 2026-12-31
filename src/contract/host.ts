@@ -17,14 +17,14 @@ export type HostVerb = (typeof HOST_VERBS)[number];
 /** Runs the verb with a document; returns the text of the answer, also of one with an error. */
 export type HostExec = (verb: HostVerb, document: object) => string;
 
-/** How long a host may take for one answer. */
+/** How long a host may take for one answer, where the caller sets no limit of its own. */
 const TIMEOUT_MS = 20_000;
 
 export const hostExec =
-	(program: string, timeout = TIMEOUT_MS): HostExec =>
+	(program: string, limit?: number): HostExec =>
 	(verb, document) => {
 		try {
-			return execFileSync(program, ['kalfa', verb], { encoding: 'utf8', input: JSON.stringify({ protocol: PROTOCOL, ...document }), stdio: ['pipe', 'pipe', 'pipe'], timeout });
+			return execFileSync(program, ['kalfa', verb], { encoding: 'utf8', input: JSON.stringify({ protocol: PROTOCOL, ...document }), stdio: ['pipe', 'pipe', 'pipe'], timeout: limit ?? TIMEOUT_MS, killSignal: limit === undefined ? 'SIGTERM' : 'SIGKILL' });
 		} catch (error) {
 			const { stdout, stderr, message } = error as { stdout?: string; stderr?: string; message: string };
 			if (stdout?.trim()) return stdout;

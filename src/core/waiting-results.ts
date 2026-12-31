@@ -3,7 +3,8 @@
 // there brings it (modules/agents/results.ts): the closed Task of a worker or an
 // orchestrator, the end of a request thread, or what came back on a request of a
 // conversation. Each result is a file of its own, so two that are left at the
-// same moment both stay: `<cache>/results/<agent>.<host session>.<time>-<id>.json`.
+// same moment both stay: `<cache>/results/<agent>.<host session>.<time>-<id>.json`,
+// with `.<time>-<host session>.claim` after it once a prompt has claimed it.
 // Until 2026-12-30 the session host typed a prompt for each result, which named
 // it by its id, and such a prompt can still wait in the host's queue. The file is
 // what makes the result come once: a prompt that names a result with no file
@@ -20,7 +21,7 @@ import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, wri
 import { join } from 'node:path';
 import { z } from 'zod';
 import { AGENT_NAME } from './agents.ts';
-import { type HostSession, hostSessionSchema, hostTag } from './host-session.ts';
+import { type HostSession, hostSessionOf, hostSessionSchema, hostTag } from './host-session.ts';
 import { machineCacheDir } from './machine-paths.ts';
 
 const RESULTS_DIR = 'results';
@@ -29,6 +30,8 @@ const RESULT_DAYS = 30;
 export const RESULT_MS = RESULT_DAYS * 86_400_000;
 /** The file name part of a result that names no session. */
 const NO_SESSION = 'none';
+export const CLAIM_MS = 30_000;
+const CLAIMED = /^(.+\.json)\.(\d+)-([\w-]+)\.claim$/;
 
 // Not strict: a result left by a kalfa with one more field still arrives.
 const resultSchema = z.object({
@@ -48,6 +51,7 @@ export type Result = z.infer<typeof resultSchema>;
 
 export interface WaitingResult extends Result {
 	path: string;
+	claim?: { by: string; at: number };
 }
 
 export const resultsDir = (env: NodeJS.ProcessEnv): string => join(machineCacheDir(env), RESULTS_DIR);
@@ -73,23 +77,43 @@ export function leaveResult(env: NodeJS.ProcessEnv, { agent, session, text }: Om
 
 /** A broken result counts as none. */
 function parseResult(path: string): WaitingResult[] {
+	const [, , at, by] = CLAIMED.exec(path) ?? [];
 	try {
-		return [{ ...resultSchema.parse(JSON.parse(readFileSync(path, 'utf8'))), path }];
+		return [{ ...resultSchema.parse(JSON.parse(readFileSync(path, 'utf8'))), path, ...(by && { claim: { by, at: Number(at) } }) }];
 	} catch {
 		return [];
 	}
 }
 
-/** Every result that waits on this machine, the oldest first. */
+/** Every result that waits on this machine, the oldest first, also one that a prompt has claimed and not given yet. */
 export function waitingResults(env: NodeJS.ProcessEnv): WaitingResult[] {
 	const dir = resultsDir(env);
 	let names: string[];
 	try {
-		names = readdirSync(dir).filter((name) => name.endsWith('.json'));
+		names = readdirSync(dir).filter((name) => name.endsWith('.json') || CLAIMED.test(name));
 	} catch {
 		return [];
 	}
 	return names.flatMap((name) => parseResult(join(dir, name))).sort((a, b) => a.at - b.at || a.path.localeCompare(b.path));
+}
+
+const claimerOf = (env: NodeJS.ProcessEnv): string => {
+	const session = hostSessionOf(env);
+	return session ? hostTag(session) : NO_SESSION;
+};
+
+export const isFree = ({ claim }: WaitingResult, env: NodeJS.ProcessEnv, now = Date.now()): boolean => !claim || claim.by === claimerOf(env) || now - claim.at >= CLAIM_MS;
+
+export function claimResult(result: WaitingResult, env: NodeJS.ProcessEnv, now = Date.now()): WaitingResult | undefined {
+	const claim = { by: claimerOf(env), at: now };
+	const path = `${CLAIMED.exec(result.path)?.[1] ?? result.path}.${claim.at}-${claim.by}.claim`;
+	try {
+		renameSync(result.path, path);
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+		throw error;
+	}
+	return { ...result, path, claim };
 }
 
 /** Removes the results that were given. */

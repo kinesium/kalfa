@@ -46,7 +46,7 @@ export interface TaskJson {
 	after?: { task: string; reply: ReplyKind };
 	/** The request thread a worker session's Task does the work of. */
 	thread?: string;
-	/** The session that started the Task's worker or orchestrator for the user's own work. For a Task that went on on another machine (`kalfa agents continue`), a session there: the main one of its Agent, whose `id` is `main` when none lived, or its orchestrator's; one with a `thread` has it only then. */
+	/** The session that started the Task's worker or orchestrator for the user's own work. For a Task that went on on another machine (`kalfa agents continue`), a session there: its orchestrator's, the user's own that works on it, or, with the `id` `main`, whichever main session of its Agent the user types in next; one with a `thread` has it only then. */
 	starter?: HostSessionJson;
 	/** The session that has the Task as its own where the Task has no `branch`: an orchestrator (the Task has `parts`) or a worker that was started with a name (it has none). The last one where it started more than once, also after the Task closed. Absent for any other Task, whose session is the one on its branch, and for an orchestrator's Task from before 2026-12-13 that its session has not written since. */
 	session?: HostSessionJson;

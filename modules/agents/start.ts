@@ -65,8 +65,10 @@ export interface WorkWords {
 /** Whom the work is for, and so where the Task's close reports: a request thread, or a session. That one starts the work itself, or the session host does (`byHost`), in the place of the user, who moved or marked the card. */
 export type WorkSource = { thread: string } | { starter: HostSession; byHost?: true };
 
-/** The id of a starter that stands for the Agent's main session, whichever lives when the Task closes; `kalfa agents continue` writes it too. */
+/** The id of a starter that stands for the Agent's main sessions, whichever live when the Task closes; `kalfa agents continue` writes it too. */
 export const MAIN_STARTER = 'main';
+
+export const mainStarterWords = (agent: string): string => `the main session of Agent ${agent} where the user types next`;
 
 /** What the start of a worker or an orchestrator needs from the machine. */
 export interface StartDeps {
@@ -102,7 +104,7 @@ export function starterWords(agent: string, { starter, byHost }: Extract<WorkSou
 	if (!byHost) return { work: `Agent ${agent} gives this session ${what} the user asked for in session ${starter.id}`, report: 'The close reports to that session.' };
 	return {
 		work: `Agent ${agent} gives this session ${what} of a card that the user ${card?.ready ? 'moved to Ready' : 'marked as autonomous'}`,
-		report: starter.id === MAIN_STARTER ? "The close reports to the Agent's main session." : `The close reports to session ${starter.id}.`,
+		report: `The close reports to ${starter.id === MAIN_STARTER ? mainStarterWords(agent) : `session ${starter.id}`}.`,
 	};
 }
 

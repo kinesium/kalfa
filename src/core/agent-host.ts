@@ -25,8 +25,9 @@ export interface HostAgentSession {
 	/** The host's id of the session. */
 	id: string;
 	dir: string;
-	/** The name that the host shows. */
+	/** The name that the host shows, the user's own before any other. */
 	name?: string;
+	task?: string;
 	/** The Agent and role the session was started with; none for a session started without. */
 	agent?: string;
 	role?: Role;
@@ -64,11 +65,12 @@ export interface AgentHost {
 	retire(id: string, work: EndedWork): boolean;
 	/**
 	 * Tells the user that a result waits: for the session `session`, or for the
-	 * main session of `agent` when that one does not live or none is given; a
+	 * main sessions of `agent` when that one does not live or none is given; a
 	 * conversation has no `agent`. `line`
 	 * says what ended. Throws why, in a few words, when the host tells no one.
 	 */
 	resultWaits(agent: string | undefined, session: string | undefined, line: string): void;
+	readonly shows?: { sessions: string; talk: (id: string) => string };
 }
 
 /**
@@ -93,8 +95,10 @@ const isRole = (value: unknown): value is Role => ROLES.some((role) => role === 
 interface BoosterSession {
 	id?: unknown;
 	dir?: unknown;
+	name?: unknown;
 	title?: unknown;
 	workName?: unknown;
+	brief?: { task?: unknown };
 	kind?: unknown;
 	kalfaAgent?: unknown;
 	kalfaRole?: unknown;
@@ -110,11 +114,13 @@ function doingOf({ status }: BoosterSession): Doing | undefined {
 }
 
 function sessionOf(session: BoosterSession): HostAgentSession[] {
-	const { id, dir, title, workName, kind, kalfaAgent: agent, kalfaRole: role, stopped } = session;
+	const { id, dir, name: given, title, workName, brief, kind, kalfaAgent: agent, kalfaRole: role, stopped } = session;
 	if (typeof id !== 'string' || typeof dir !== 'string') return [];
 	const doing = doingOf(session);
-	const name = [workName, title].find((each) => typeof each === 'string' && !!each.trim()) as string | undefined;
-	return [{ id, dir, ...(name && { name }), agent: typeof agent === 'string' && agent ? agent : undefined, role: isRole(role) ? role : undefined, shell: kind === 'shell', ...(doing && { doing }), ...(stopped ? { ended: true } : {}) }];
+	const isText = (each: unknown): each is string => typeof each === 'string' && !!each.trim();
+	const name = [given, workName, title].find(isText);
+	const task = brief?.task;
+	return [{ id, dir, ...(name && { name }), ...(isText(task) && { task }), agent: typeof agent === 'string' && agent ? agent : undefined, role: isRole(role) ? role : undefined, shell: kind === 'shell', ...(doing && { doing }), ...(stopped ? { ended: true } : {}) }];
 }
 
 /** booster's status for a wrong command line, also for a command it does not know; its whole usage text is on stderr then. */
@@ -208,6 +214,7 @@ export function boosterAgentHost(exec: BoosterExec = boosterCli): AgentHost {
 				throw new KalfaError(boosterFailure('result', error));
 			}
 		},
+		shows: { sessions: 'booster list', talk: (id) => `booster transcript ${id}` },
 	};
 }
 
