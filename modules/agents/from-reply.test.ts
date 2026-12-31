@@ -7,11 +7,13 @@ import { test } from 'node:test';
 import type { AgentHost } from '../../src/core/agent-host.ts';
 import { HostRefused } from '../../src/core/errors.ts';
 import type { CoreEvent } from '../../src/core/events.ts';
+import { writeLine } from '../../src/core/line-of-work.ts';
 import { afterLines, afterOf, workAt } from '../../src/core/task-after.ts';
 import { readRecord } from '../../src/core/task-store.ts';
 import { AS_STOPPED, card, commitOf, DONE, FIRST, NEXT, STOPPED } from '../../test/card-fixtures.ts';
-import { agentEnv, handlerContext, HERE, orchestrator, promptsOf } from '../../test/request-fixtures.ts';
+import { agentEnv, handlerContext, HERE, loseLines, named, orchestrator, promptsOf } from '../../test/request-fixtures.ts';
 import { git } from '../../test/space-fixtures.ts';
+import { putRecord } from '../../test/task-fixtures.ts';
 import { sessionStartHandler } from './handlers.ts';
 
 test('a change: the next Task begins at the default branch with what is merged, names the one before, and has the refusal for memory', async () => {
@@ -59,6 +61,46 @@ test('an answer: the next Task begins at the commit of the one that stopped, and
 	work('feat-two', true);
 	assert.equal((await close('feat-two', DONE)).error, undefined);
 	assert.deepEqual((await get()).task, { id: 'feat-two' });
+});
+
+test('the session of the Task before is ended also when its line of work is gone or names another Task, and no other session is', async () => {
+	const NAMED = ['--name', 'one'];
+	const cases: [string, string[], string, (setup: Awaited<ReturnType<typeof card>>, old: string) => void][] = [
+		['a name', NAMED, 'one', () => {}],
+		['a branch', FIRST, 'feat-one', () => {}],
+		['a branch whose worktree is gone', FIRST, 'feat-one', ({ root, at }) => void git(root, 'worktree', 'remove', '--force', at('feat-one'))],
+		['a branch, with the line of another closed Task', FIRST, 'feat-one', ({ base, at }, old) => writeLine(base, named(old), { task: 'else', repo: at('feat-one') })],
+	];
+	for (const [what, args, task, change] of cases) {
+		const setup = await card();
+		const { base, calls, goOn, root, run, sessions, start } = setup;
+		putRecord(root, { id: 'else', header: { schema: 1, goal: 'Else', branch: 'feat/else', status: 'closed', started: '2026-12-31', closed: '2026-12-31' }, sections: [] }, base);
+		await run(args, STOPPED, ...AS_STOPPED);
+		const old = sessions.at(-1)!.id;
+		sessions.unshift({ id: 'beside', dir: root, agent: 'infra', role: 'worker' });
+		loseLines(setup, [old]);
+		change(setup, old);
+		writeLine(base, named('beside'), { task: 'feat-one', repo: root });
+		await goOn('Take the free one.');
+		const { out, error } = await start(NEXT);
+		assert.equal(error, undefined, what);
+		assert.deepEqual(calls.filter(([call]) => call === 'close'), [['close', old]], what);
+		assert.match(out, new RegExp(`Session ${old} of Task ${task} closes once its turn has ended`), what);
+	}
+});
+
+test('the session of the Task before stays when its worktree has an open Task by now', async () => {
+	const setup = await card();
+	const { at, base, calls, goOn, root, run, sessions, start } = setup;
+	await run(FIRST, STOPPED, ...AS_STOPPED);
+	loseLines(setup, [sessions.at(-1)!.id]);
+	git(at('feat-one'), 'checkout', '-q', '-b', 'feat/else');
+	putRecord(root, { id: 'feat-else', header: { schema: 1, goal: 'Else', branch: 'feat/else', status: 'open', started: '2026-12-31' }, sections: [] }, base);
+	await goOn('Take the free one.');
+	const { out, error } = await start(NEXT);
+	assert.equal(error, undefined);
+	assert.deepEqual(calls.map(([call]) => call), ['start']);
+	assert.doesNotMatch(out, /closes once its turn has ended/);
 });
 
 test('an undo: kalfa gives the goal, the Task takes back the work of the whole card, and its close frees the Note', async () => {
