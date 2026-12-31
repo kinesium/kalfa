@@ -46,6 +46,7 @@ const FIELDS: { [Name in CoreEventName]: z.ZodRawShape } = {
 	'command.before': { command: z.string(), tool: z.string().min(1).optional(), call },
 	'file.before': { path: z.string().startsWith('/', 'an absolute path'), tool: z.string().min(1) },
 	'tool.before': { tool: z.string().min(1), input: z.record(z.string(), z.unknown()), call },
+	'question.before': { tool: z.string().min(1) },
 	'tool.after': { tool: z.string().min(1), durationMs: z.number().nonnegative().optional() },
 	'compact.before': { trigger, instructions: z.string().optional() },
 	'compact.after': { trigger, summary: z.string() },

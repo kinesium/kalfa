@@ -102,7 +102,7 @@ test("another session's prompt goes through a cold, large session, which has no 
 	for (const prompt of ['kalfa request a-database: Agent infra answered "A database". Check its proof.', 'kalfa worker result: Task feat-own closed (Done when holds): Make my change.', 'kalfa worker: Agent infra gives this session work.', 'kalfa orchestrator: Agent infra gives this session work with several parts.']) {
 		assert.equal(decide(input({ prompt })).verdict.action, 'allow', prompt);
 	}
-	for (const prompt of ['kalfa request list shows nothing, why?', 'kalfa agents request list shows nothing, why?', 'kalfa agents worker is slow: look at it', 'kalfa agents orchestrator did what?']) assert.equal(decide(input({ prompt })).verdict.action, 'block', `the user's own words: ${prompt}`);
+	for (const prompt of ['booster part 1a2b3c asks what?', 'booster part asks: what?', 'look: booster part 1a2b3c asks: x', 'kalfa request list shows nothing, why?', 'kalfa agents request list shows nothing, why?', 'kalfa agents worker is slow: look at it', 'kalfa agents orchestrator did what?']) assert.equal(decide(input({ prompt })).verdict.action, 'block', `the user's own words: ${prompt}`);
 });
 
 test('notifications, slash commands and a scheduled loop go through; a Monitor expiry is dropped quietly', () => {
@@ -122,6 +122,8 @@ const firstTool = (prompt: GuardInput, seconds = 5) => decide({ ...prompt, ...to
 test('the first tool result of a turn that a passing prompt began does not stop it while the transcript still ends before the pause', () => {
 	const passing: [string, Partial<GuardInput>][] = [
 		["a worker's result", { prompt: 'kalfa worker result: Task feat-own closed (Done when holds): Make my change.' }],
+		["a part's question", { prompt: 'booster part 1a2b3c asks: “Look”, a part of your Task, ended its turn with a question.' }],
+		['a part that stopped', { prompt: 'booster part 1a2b3c stopped: “Look”, a part of your Task, ended its turn.' }],
 		["a request's nudge", { prompt: 'kalfa request a-database: Agent infra answered "A database". Check its proof.' }],
 		["a worker's first prompt", { prompt: 'kalfa worker: Agent infra gives this session work.' }],
 		['a notification', { prompt: '<task-notification>\n<event>build failed</event>\n</task-notification>' }],
@@ -248,6 +250,30 @@ test("the user's typed prompt and their late answer pass a cold session that wai
 
 	assert.equal(await turn(session('conversation'), 'what next?', free), 'passed', 'a conversation, in a folder of no Agent');
 	for (const role of ['main', 'request', 'worker']) assert.equal(await turn(session(role), 'kalfa request a-database: Agent infra answered "A database".'), 'passed', `a kalfa prompt in a ${role} session`);
+	for (const prompt of ['booster part p1 asks: “Look”, a part of your Task, ended its turn with a question.', 'booster part p1 stopped: “Look”, a part of your Task, ended its turn.'])
+		assert.equal(await turn(session('request'), prompt), 'passed', `booster's prompt to a request session that is an owner: ${prompt}`);
+});
+
+test("the answer of its owner, which begins as any typed prompt, passes a cold request session; without an owner, or with no answer from booster, it is held", async () => {
+	const { root, session } = agentRepo();
+	const path = transcript(300_000, 575);
+	const answered = async (sessionId: string, booster: string) => {
+		const bin = tempDir();
+		writeFileSync(join(bin, 'booster'), `#!/bin/sh\n${booster}\n`, { mode: 0o755 });
+		const before = process.env.PATH;
+		process.env.PATH = `${bin}:${before}`;
+		try {
+			const env = { ...session('request'), PATH: process.env.PATH };
+			const event = { harness: 'claude', cwd: root, sessionId, transcript: path, name: 'prompt.submit', prompt: 'Take the second one.' } as const;
+			return (await raise('meter', event, { ...handlerContext(['meter'], root), env, usage: claudeAdapter.usage }))?.block ?? 'passed';
+		} finally {
+			process.env.PATH = before;
+		}
+	};
+	const list = (more: object) => `echo '${JSON.stringify([{ id: 'b1', dir: root, kalfaRole: 'request', ...more }])}'`;
+	assert.equal(await answered('o1', list({ owner: { session: 'b0' } })), 'passed');
+	assert.match(await answered('o2', list({})), /^Not sent/);
+	assert.match(await answered('o3', 'exit 1'), /^Not sent/);
 });
 
 test('API-equivalent prices: Opus 5.5 with an hour-long write; an unknown model costs nothing', () => {

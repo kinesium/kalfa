@@ -36,6 +36,7 @@ A harness that does not say `skills` gets a line in the context that says which 
 | `command-block` | A `block` stops a shell command before it runs |
 | `file-block` | It raises `file.before`, and a `block` stops the change of the file |
 | `tool-block` | It raises `tool.before`, and a `block` stops the call of the tool |
+| `question-block` | It raises `question.before`, and a `block` stops the question |
 | `turn-stop` | A `stop` ends the turn after a tool, or lets a prompt start none |
 | `turn-end` | It raises `turn.end` |
 | `compaction` | It raises `compact.before`, gives the answer to its summary, and raises `compact.after` |
@@ -92,6 +93,7 @@ The event has the fields above, `event`, and the fields of its row.
 | `command.before` | Before a shell command of the agent runs, by any tool that runs one | `command`; `tool`: the harness's name of the tool; `call`: its id of this call |
 | `file.before` | Before the agent changes a file with a tool of the harness, one of a subagent too; not for a file in the harness's own folder, such as its settings or a plan draft | `path`, absolute; `tool`: the harness's name of it |
 | `tool.before` | Before a tool of a MCP server runs, one that a subagent calls too | `tool`: its full name, `mcp__<server>__<tool>`; `input`, whole; `call`: the harness's id of this call |
+| `question.before` | Before the agent asks the user a question with a tool of the harness; not for a question in its text | `tool`: the harness's name of it |
 | `tool.after` | After a tool ran | `tool`; `durationMs`, without the wait for the user |
 | `compact.before` | Before the context is summarised | `trigger`: `auto`, `manual`, or `handoff` where the agent writes it itself and another session goes on; `instructions` of the user |
 | `compact.after` | Once there is a summary | `trigger`; `summary` |
@@ -109,7 +111,7 @@ The event has the fields above, `event`, and the fields of its row.
 - **`context`** is for the agent.
   That of `session.start` belongs into every request of the session, and that of another event goes along with it once.
   On `compact.before` it says what the summary has to keep.
-- **`block`** refuses the prompt, the command, the change of the file or the call of the tool, with the reason that the agent reads.
+- **`block`** refuses the prompt, the command, the change of the file, the call of the tool or the question, with the reason that the agent reads.
   With `quiet`, kalfa answered the prompt itself, so do not keep it.
 - **`stop`** ends the turn, with the reason that the user reads.
 - **`notice`** is for the user alone.
@@ -135,6 +137,14 @@ These get through, so do not count on the guard for them:
 - a command in a script, in `bash -c`, in `eval` or behind an alias, and one whose words an expansion makes;
 - a tool of the harness that is neither its shell nor one that changes files;
 - work in a clone that lies in a temporary folder, its push too.
+
+### A question of a part
+
+A session whose work is a part of another one's asks that one, its owner, and not the user ([ADR 0005](adr/0005-agents.md#amendment-2026-12-31-a-part-asks-its-owner)).
+So on `question.before` the question is refused, and the reason says the way: the question is the last paragraph of the turn, and the host brings it to the owner.
+Only booster says today which session has an owner, in the field `owner` of `booster list -json`.
+With another host, with no owner and with no answer from booster, the question goes to the user.
+The event is among the resources for the roles `worker`, `orchestrator` and `request` alone.
 
 ### A step that can cause a payment
 

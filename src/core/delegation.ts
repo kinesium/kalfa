@@ -18,7 +18,7 @@
 // them as well. A conversation is a talk with the user too, but of no Agent:
 // it starts no workers, and what comes back on its requests waits in the same
 // way (modules/agents/conversation.ts).
-import { agentHostOf, type HostAgentSession, type HostOf } from './agent-host.ts';
+import { agentHostOf, type HostAgentSession, type HostOf, hostWithin } from './agent-host.ts';
 import { type SessionAgent, sessionAgent, taskRoleOf } from './agents.ts';
 import { hostSessionOf } from './host-session.ts';
 import { projectKey } from './memory/home.ts';
@@ -46,6 +46,19 @@ export const isOperatorSession = ({ project, env }: Pick<DispatchContext, 'proje
 
 /** Whether the session this runs in waits for the user's words: one they talk to, a conversation, and a worker or an orchestrator, which asks them in its own session. */
 export const hearsOperator = (context: Pick<DispatchContext, 'project' | 'env'>, hostOf: HostOf = agentHostOf): boolean => (taskRoleOf(context.env) || isConversation(context.env) ? isHosted(context.env, hostOf) : isOperatorSession(context, hostOf));
+
+const OWNER_MS = 2_000;
+
+export function ownerHere(env: NodeJS.ProcessEnv, hostOf: HostOf = hostWithin(OWNER_MS)): string | undefined {
+	const session = hostSessionOf(env);
+	if (!session) return undefined;
+	try {
+		const host = hostOf(env);
+		return host?.name === session.host ? host.sessions().find(({ id }) => id === session.id)?.owner : undefined;
+	} catch {
+		return undefined;
+	}
+}
 
 /** Whether the user talks to `session`, a live one of the host, by the Agent and role the host gave it and the folder it runs in; `env` finds the registry. In a shell no agent listens. */
 export function isOperatorHostSession(session: HostAgentSession, env: NodeJS.ProcessEnv): boolean {

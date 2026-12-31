@@ -111,7 +111,13 @@ Agent, in a request session started for it.
 2. Take it at once: `kalfa agents request take <id>`. The take is the proof of
    delivery; a thread not taken is nudged again.
 3. Ask when something is missing: `kalfa agents request ask <id>` with the question
-   on stdin. End the turn; the reply arrives as a later prompt.
+   on stdin. End the turn; the reply arrives as a later prompt. When the session
+   that asked is a worker, an orchestrator or a request session that still has
+   work, this request is a part of that work and that session is its owner (the
+   first prompt says so). Then ask it everything that you would ask the user, with
+   the background, the options and a recommendation, and never send the user to
+   another session. In booster the harness's question tool is refused meanwhile, and
+   a question at the end of your turn reaches the owner too.
 4. Choose who does the work. Do it in this session when it is small: a
    lookup, a decision from this Agent's context, or a change of a few steps
    that you finish and prove here. Give it to a worker session when it is
@@ -124,7 +130,10 @@ Agent, in a request session started for it.
    step that comes after the answer goes there too, also once the thread is done.
 6. Do the work under this Agent's own rules: a step that needs the user's
    yes (infrastructure, payments, secrets, a push or a merge) still waits for
-   it. Note that it waits, and tell the user.
+   it. Note that it waits, and tell the user. When this request is a part, leave the
+   step to the owner, with its exact command, in the question or the answer: the
+   harness's check does not take a yes that an agent passed on. Once the owner has
+   ended, the user is asked here as before.
 7. Answer with the proof: `kalfa agents request answer <id>` with what was done and
    its proof on stdin (the merged commit, the live object, the command and its
    output). When the proof waits for CI, start the wait as a background command
@@ -176,6 +185,14 @@ When a worker closes in a thread that is answered already, the prompt says so:
 answer again only where the result changes the answer or adds to it. In a done
 thread the result is noted too, and it goes to the Agent's main session, since
 the thread has no session any more.
+
+A worker of the thread asks this session and not the user, since this session is
+its owner. "booster part <id> asks: …" brings its question, and "booster part <id>
+stopped: …" says that it ended its turn with its work open. Act on both as the
+orchestrator skill says under "Act on a result": answer from the thread and this
+Agent's context with `booster prompt <id> '<answer>'`, else ask on: the session that
+asked (`kalfa agents request ask <id>`) where this request is a part itself, and the
+user here where it is none.
 
 ## Check
 

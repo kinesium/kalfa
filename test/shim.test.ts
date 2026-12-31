@@ -198,6 +198,9 @@ test('a line for one role starts Node in a session with that role alone; the gua
 		assert.equal(runs(event, 'main', tool), true, JSON.stringify(tool));
 		for (const role of [undefined, '', 'worker', 'orchestrator', 'request', 'conversation', 'mai', 'main2', '*']) assert.equal(runs(event, role, tool), false, `${role}: ${JSON.stringify(tool)}`);
 	}
+	const question = { tool_name: 'AskUserQuestion', tool_input: { questions: [] } };
+	for (const role of ['worker', 'orchestrator', 'request']) assert.equal(runs('question.before', role, question), true, `a question, ${role}`);
+	for (const role of [undefined, 'main', 'conversation']) assert.equal(runs('question.before', role, question), false, `a question, ${role}`);
 	assert.equal(runs('command.before', 'main', bash('ls')), false);
 	assert.equal(runs('command.before', 'worker', bash('kalfa agents request release x')), true, 'a line for every session stays one');
 });
@@ -270,18 +273,20 @@ const UNTYPED = [
 	'kalfa orchestrator: Agent app gives this session work',
 	'kalfa worker result 0a1b2c3d: Task feat-x closed',
 	'kalfa request result 0a1b2c3d: the request ended',
+	'booster part 1a2b3c asks: “Look”, a part of your Task, ended its turn with a question.',
+	'booster part 1a2b3c stopped: “Look”, a part of your Task, ended its turn.',
 	continuePrompt('feat-x', '/repo/app'),
 	'<task-notification>\n<task-id>a1</task-id>',
 	'\n  <cross-session-message from="uds:/run/x.sock">hello</cross-session-message>',
 	'<agent-message from="a1">done</agent-message>',
 ];
-const TYPED = ['continue', 'c', '/where-was-i', 'say "kalfa worker: x" to it', '"prompt":"kalfa worker: x"', 'kalfa agents worker feat-x is done?', 'kalfa agents request list', '<div> is too wide', 'continue: the other one', 'a\nkalfa worker: b', ''];
+const TYPED = ['continue', 'c', '/where-was-i', 'say "kalfa worker: x" to it', '"prompt":"kalfa worker: x"', 'kalfa agents worker feat-x is done?', 'kalfa agents request list', 'booster part 1a2b3c asks what?', 'say "booster part 1a2b3c asks: x" to it', 'a\nbooster part 1a2b3c stopped: b', '<div> is too wide', 'continue: the other one', 'a\nkalfa worker: b', ''];
 
 test('the prompts that nobody typed are the ones that kalfa or the harness makes', () => {
 	const isUntyped = (prompt: string) => new RegExp(UNTYPED_PROMPT.replace('[[:space:]]', '\\s')).test(JSON.stringify({ session_id: 's', cwd: '/repo', prompt }));
 	assert.deepEqual(UNTYPED.filter((prompt) => !isUntyped(prompt)), []);
 	assert.deepEqual(TYPED.filter(isUntyped), []);
-	assert.deepEqual(UNTYPED.slice(0, 6).filter((prompt) => !isAgentPrompt(prompt)), [], 'and each that the host types is one of these');
+	assert.deepEqual(UNTYPED.slice(0, 8).filter((prompt) => !isAgentPrompt(prompt)), [], 'and each that the host types is one of these');
 });
 
 test('where a machine syncs, a prompt that the user typed leaves its time in one file, without Node; no other one does, and no file is made elsewhere', () => {
