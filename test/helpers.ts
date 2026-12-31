@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, type CopySyncOptions, cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import type { Io } from '../src/cli/io.ts';
@@ -10,6 +10,17 @@ import { programsOnPath } from '../src/core/path-lookup.ts';
 /** By its real path, as git and `process.cwd()` give it: the temp folder of macOS is behind a symbolic link. */
 export function tempDir(): string {
 	return realpathSync(mkdtempSync(join(tmpdir(), 'kalfa-test-')));
+}
+
+const GIT_UPKEEP_LOCK = join('objects', 'maintenance.lock');
+
+export function copyBesideGitUpkeep(from: string, to: string, options: Omit<CopySyncOptions, 'recursive' | 'filter'> = {}): void {
+	cpSync(from, to, { ...options, recursive: true, filter: (path) => !path.endsWith(GIT_UPKEEP_LOCK) });
+}
+
+export function replaceBesideGitUpkeep(dir: string, copy: string, options?: Parameters<typeof copyBesideGitUpkeep>[2]): void {
+	renameSync(dir, join(tempDir(), 'replaced'));
+	copyBesideGitUpkeep(copy, dir, options);
 }
 
 /** Whether the file system finds a file by its name in another case, as the one of macOS does. */

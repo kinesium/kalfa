@@ -12,7 +12,7 @@ import { KNOWN_MACHINES } from '../src/core/memory/home-raise.ts';
 import { memoryHome, twoHomes } from '../src/core/memory/homes.ts';
 import { filesBelow } from '../src/core/files-below.ts';
 import { MachineNames } from '../src/core/planner/note-machines.ts';
-import { captureIo, tempDir } from './helpers.ts';
+import { captureIo, copyBesideGitUpkeep, replaceBesideGitUpkeep, tempDir } from './helpers.ts';
 import { git, stateOf } from './homes-fixtures.ts';
 import { board, card, document, homeWith, inProject, item, NINE, NINE_LATER, type NoteMachine, noteMachine, oldTopic, putFiles, rawCard } from './note-fixtures.ts';
 
@@ -206,8 +206,8 @@ for (const way of ['--yes', '--back'] as const) {
 		const { home } = world;
 		const data = dirname(home);
 		const copies = tempDir();
-		const keep = (name: string) => cpSync(data, join(copies, name), { recursive: true });
-		const load = (name: string) => (rmSync(data, { recursive: true }), cpSync(join(copies, name), data, { recursive: true }));
+		const keep = (name: string) => copyBesideGitUpkeep(data, join(copies, name));
+		const load = (name: string) => replaceBesideGitUpkeep(data, join(copies, name));
 		const manifest = () => join(data, 'note-backups', readdirSync(join(data, 'note-backups'))[0]!, 'move.json');
 		const old = filesOf(home);
 		keep('old');
