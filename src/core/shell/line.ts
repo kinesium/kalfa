@@ -4,7 +4,8 @@
 // run or expanded. A word that an expansion can change is not `sure`, and what
 // cannot be read ends the reading: the commands before it stay, and the rest is
 // given as text. A command in a script, in `bash -c "…"`, in `eval`, or in
-// a `$(…)` inside the body of a heredoc is not seen.
+// a `$(…)` inside the body of a heredoc is not seen; the payments read such a
+// text with the same reader, for which a word keeps the place of its expansions.
 //
 // Two guards read with it: that of a main session (modules/agents/main-guard.ts)
 // and that of the payments (src/core/payments/line.ts).
@@ -17,7 +18,15 @@ export interface Word {
 	text: string;
 	/** The command gets this very text. */
 	sure: boolean;
+	/** The text with `EXPANSION` where each expansion stands; only a word that has one has it. */
+	template?: string;
 }
+
+/** What stands for an expansion in a text that is read as a shell line again. */
+export const EXPANSION = '${_}';
+
+/** The word as a text for a shell, which reads an expansion in it as one. */
+export const asLine = ({ text, template }: Word): string => template ?? text;
 
 /** What ends a command, which says whether the next one runs after it. A new line is a `;`. */
 export type End = '&&' | '||' | '|' | '&' | ';';
@@ -28,6 +37,8 @@ export interface ShellCommand {
 	inner: ShellCommand[][];
 	/** Where its redirects lead; that of a heredoc is not `sure` when an expansion can change its body. */
 	redirects: Word[];
+	/** What a heredoc or a here-string gives it to read. */
+	input?: Word;
 	end: End;
 }
 
@@ -49,7 +60,7 @@ class Reader {
 	#begun = 0;
 	#unread = '';
 	/** The heredocs whose bodies begin after this line. */
-	#bodies: { word: Word; quoted: boolean; tabs: boolean }[] = [];
+	#bodies: { word: Word; input: Word; quoted: boolean; tabs: boolean }[] = [];
 
 	constructor(text: string, home: string | undefined) {
 		this.#text = text;
@@ -74,9 +85,10 @@ class Reader {
 	/** Reads commands into `commands`, up to the end, or as a `nested` list up to its closing parenthesis. */
 	#list(commands: ShellCommand[], nested = false): void {
 		let [words, inner, redirects]: [Word[], ShellCommand[][], Word[]] = [[], [], []];
+		let input: Word | undefined;
 		const close = (end: End, length: number) => {
-			if (words.length || inner.length) commands.push({ words, inner, redirects, end });
-			[words, inner, redirects] = [[], [], []];
+			if (words.length || inner.length) commands.push({ words, inner, redirects, ...(input && { input }), end });
+			[words, inner, redirects, input] = [[], [], [], undefined];
 			this.#at += length;
 			if (!nested) this.#begun = this.#at;
 		};
@@ -84,7 +96,7 @@ class Reader {
 			const char = this.#text[this.#at]!;
 			if (char === '\n') {
 				close(';', 1);
-				this.#skipBodies();
+				this.#readBodies();
 				if (!nested) this.#begun = this.#at;
 			} else if (/\s/.test(char)) this.#at++;
 			else if (this.#is('\\\n')) this.#at += 2;
@@ -100,7 +112,7 @@ class Reader {
 				if (words.length) throw new Unreadable();
 				this.#at++;
 				inner.push(this.#nested());
-			} else if (REDIRECT.test(this.#text.slice(this.#at, this.#at + 3))) this.#redirect(words, inner, redirects);
+			} else if (REDIRECT.test(this.#text.slice(this.#at, this.#at + 3))) input = this.#redirect(words, inner, redirects) ?? input;
 			else if (this.#is('&&')) close('&&', 2);
 			else if (this.#is('||')) close('||', 2);
 			else if (char === '|') close('|', this.#is('|&') ? 2 : 1);
@@ -128,50 +140,61 @@ class Reader {
 		return end < 0 ? this.#text.length : end;
 	}
 
-	#skipBodies(): void {
-		for (const { word, quoted, tabs } of this.#bodies) {
+	#readBodies(): void {
+		for (const { word, input, quoted, tabs } of this.#bodies) {
 			while (this.#at < this.#text.length) {
-				const line = this.#text.slice(this.#at, this.#lineEnd());
+				const whole = this.#text.slice(this.#at, this.#lineEnd());
+				const line = tabs ? whole.replace(/^\t+/, '') : whole;
 				this.#at = Math.min(this.#lineEnd() + 1, this.#text.length);
-				if ((tabs ? line.replace(/^\t+/, '') : line) === word.text) break;
-				if (!quoted && /[$`]/.test(line)) word.sure = false;
+				if (line === word.text) break;
+				input.text += `${line}\n`;
+				if (!quoted && /[$`]/.test(line)) word.sure = input.sure = false;
 			}
 		}
 		this.#bodies = [];
 	}
 
-	#redirect(words: Word[], inner: ShellCommand[][], redirects: Word[]): void {
+	/** Reads a redirect, and gives what the command reads from it where the line holds that. */
+	#redirect(words: Word[], inner: ShellCommand[][], redirects: Word[]): Word | undefined {
 		const [operator] = REDIRECT.exec(this.#text.slice(this.#at, this.#at + 3))!;
 		this.#at += operator.length;
 		if (operator.endsWith('(')) {
 			inner.push(this.#nested());
 			words.push({ text: operator, sure: false });
-			return;
+			return undefined;
 		}
 		while (/[ \t]/.test(this.#text[this.#at] ?? '')) this.#at++;
 		const from = this.#at;
 		const target = this.#word(inner);
 		redirects.push(target);
-		if (operator === '<<' || operator === '<<-') this.#bodies.push({ word: target, quoted: this.#text.slice(from, this.#at) !== target.text, tabs: operator === '<<-' });
+		if (operator === '<<<') return target;
+		if (operator !== '<<' && operator !== '<<-') return undefined;
+		const input: Word = { text: '', sure: true };
+		this.#bodies.push({ word: target, input, quoted: this.#text.slice(from, this.#at) !== target.text, tabs: operator === '<<-' });
+		return input;
 	}
 
 	#word(inner: ShellCommand[][]): Word {
 		const start = this.#at;
-		let [text, sure] = ['', true];
+		let [text, template, sure] = ['', '', true];
+		const add = (part: string, inTemplate = part) => {
+			text += part;
+			template += inTemplate;
+		};
 		while (this.#at < this.#text.length) {
 			const char = this.#text[this.#at]!;
 			if (/[\s;&|<>)]/.test(char)) break;
-			if (char === "'") text += this.#through("'");
+			if (char === "'") add(this.#through("'"));
 			else if (char === '"') {
 				const quoted = this.#doubleQuoted(inner);
-				text += quoted.text;
+				add(quoted.text, asLine(quoted));
 				sure &&= quoted.sure;
 			} else if (char === '\\') {
-				if (!this.#is('\\\n')) text += this.#text[this.#at + 1] ?? '';
+				if (!this.#is('\\\n')) add(this.#text[this.#at + 1] ?? '');
 				this.#at += 2;
 			} else if (char === '$' || char === '`') {
 				const kept = this.#expansion(inner, false);
-				text += kept ?? '';
+				add(kept ?? '', kept ?? EXPANSION);
 				sure &&= kept !== undefined;
 			} else if (char === '(') {
 				// `name()` is a function, whose body does not run here; any other one is an array or a pattern.
@@ -181,15 +204,15 @@ class Reader {
 			} else if (char === '~' && this.#at === start) {
 				this.#at++;
 				const isOwn = this.#home !== undefined && /^(?:[/\s;&|)]|$)/.test(this.#text.slice(this.#at, this.#at + 1));
-				text += isOwn ? this.#home : '~';
+				add(isOwn ? this.#home! : '~');
 				sure &&= isOwn;
 			} else {
 				if (/[*?[{]/.test(char)) sure = false;
-				text += char;
+				add(char);
 				this.#at++;
 			}
 		}
-		return { text, sure };
+		return { text, sure, ...(template !== text && { template }) };
 	}
 
 	/** The text from the character here up to the next `end`, and the place after it. */
@@ -202,24 +225,28 @@ class Reader {
 	}
 
 	#doubleQuoted(inner: ShellCommand[][]): Word {
-		let [text, sure] = ['', true];
+		let [text, template, sure] = ['', '', true];
+		const add = (part: string, inTemplate = part) => {
+			text += part;
+			template += inTemplate;
+		};
 		this.#at++;
 		while (this.#at < this.#text.length) {
 			const char = this.#text[this.#at]!;
 			if (char === '"') {
 				this.#at++;
-				return { text, sure };
+				return { text, sure, ...(template !== text && { template }) };
 			}
 			if (char === '\\') {
 				const next = this.#text[this.#at + 1] ?? '';
-				if (next !== '\n') text += /[$`"\\]/.test(next) ? next : `\\${next}`;
+				if (next !== '\n') add(/[$`"\\]/.test(next) ? next : `\\${next}`);
 				this.#at += 2;
 			} else if (char === '$' || char === '`') {
 				const kept = this.#expansion(inner, true);
-				text += kept ?? '';
+				add(kept ?? '', kept ?? EXPANSION);
 				sure &&= kept !== undefined;
 			} else {
-				text += char;
+				add(char);
 				this.#at++;
 			}
 		}

@@ -158,6 +158,11 @@ The line has to show what is bought.
 So a payment that shares its line with something else, that stands in a loop, a pipe or a substitution, or that an expansion makes a part of is refused before the host is asked.
 A `cd <folder> &&` before it is free, and a secret stays in a variable before the program or in a header of `curl`.
 
+A payment behind a program that runs it is one too, for the programs of a closed list ([runners.ts](../src/core/payments/runners.ts)), such as `sudo`, `nice`, `caffeinate`, `op run`, `docker exec` and `ssh`.
+So is one in a text for a shell: after `sh -c` and `eval`, in a heredoc or a here-string for a shell or `ssh`, and what `echo`, `printf` or a heredoc of `cat` writes into its pipe.
+The question is then asked for the whole line.
+Behind `xargs`, `parallel`, `watch`, `find -exec` and `fd -x` it is refused before the host is asked, since these can run it more than once and with words that the line does not show.
+
 kalfa's own list ([own-steps.ts](../src/core/payments/own-steps.ts)) has what can buy at three providers of servers and domains, by a command, by `terraform apply` and by a web request.
 The user adds more in the machine settings, and a repository in its `kalfa.yaml`, both in this form.
 An entry only adds: none takes one of the others away.
@@ -187,7 +192,11 @@ The guard stops a mistake and no attack. These get through:
 - what a cluster buys: a volume claim, a Service with a load balancer, a larger database, or a merge that Argo CD brings to it;
 - a cost that comes later: storage, mail and calls that bill by use, and a size that grows by itself;
 - a program outside an agent's session, such as CI, a timer or an automation, and a harness that raises no event before a tool;
-- a line whose program an expansion names, or whose text for `sh -c` it makes as a whole;
+- a line whose program an expansion names, or whose text for `sh -c`, `eval` or `ssh` it makes as a whole;
+- a payment behind any other program that runs a command (`tmux send-keys`, `python -c`, `make`), and behind an alias or a function that an earlier call or a file of the shell made;
+- a text that a shell reads from its input and that the line does not show there: a script or a file (`sh < plan.sh`), a download, and what a program other than `echo`, `printf` and `cat` writes into the pipe, or `printf` puts together from its arguments;
+- a `$( … )` in the body of a heredoc that no shell reads;
+- a file that the step reads, such as the body of a request (`-d @body.json`) or a saved plan of Terraform: the step names it and does not hold what is in it, so the file can change after the yes, and the question has to say what it holds;
 - a step of the machine settings or of `kalfa.yaml` while that file cannot be read; kalfa's own list holds then, and each session start says so;
 - an amount that the agent named wrongly in its question, since the guard compares the step and not the bill;
 - an agent that means to get round it.
