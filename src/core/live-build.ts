@@ -1,10 +1,12 @@
-// The guard of `npm run build` (scripts/build.ts). The machine runs kalfa from
-// the dist/ folder that `kalfa setup install` pointed it at: each harness's kalfa
-// hook, and often `kalfa` on PATH too. A build in that folder makes what is
-// checked out live for every session at once. On the branch of the releases that
-// is how an update goes live; on any other branch it is a mistake, so the guard
-// refuses it and names the way: build the branch in a scratch worktree, whose
-// dist/ nothing runs. KALFA_ALLOW_LIVE_BUILD=1 builds anyway, on purpose.
+// The guard of `npm run build` (scripts/build.ts), for a checkout that a machine
+// runs kalfa from (`kalfa setup link`): each harness's kalfa hook, or `kalfa` on
+// PATH, is in its dist/. A build there makes what is checked out live for every
+// session at once. On the branch of the releases that is how such a machine gets
+// an update; on any other branch it is a mistake, so the guard refuses it and
+// names the way: build the branch in a scratch worktree, whose dist/ nothing
+// runs. KALFA_ALLOW_LIVE_BUILD=1 builds anyway, on purpose. A machine that runs a
+// release or a dev build has it in the folder of versions (builds/folder.ts), so
+// there the guard finds nothing live in a checkout and lets every branch build.
 import { existsSync } from 'node:fs';
 import { delimiter, isAbsolute, join, relative, sep } from 'node:path';
 import type { Adapter } from '../adapters/adapter.ts';
