@@ -70,6 +70,36 @@ test('a git in another folder that was sent to the home by its environment alone
 	}
 });
 
+test('a git that holds a lock in a home with letters outside ASCII in its path keeps it, whichever way it got there; that of a dead one goes', async (t) => {
+	const root = tempDir();
+	const home = join(root, 'hömé');
+	execFileSync('git', ['init', '-q', '-b', 'main', home]);
+	execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@localhost', 'commit', '-q', '--allow-empty', '-m', 'first'], { cwd: home });
+	const lock = join(home, '.git', 'refs', 'heads', 'main.lock');
+	const ways: { cwd: string; options?: string[]; env?: NodeJS.ProcessEnv }[] = [
+		{ cwd: home },
+		{ cwd: root, options: [`--git-dir=${join(home, '.git')}`] },
+		{ cwd: root, options: ['--git-dir=hömé/.git'] },
+		{ cwd: root, env: { GIT_DIR: join(home, '.git') } },
+	];
+	for (const { cwd, options = [], env = {} } of ways) {
+		const way = JSON.stringify({ cwd, options, env });
+		const child = spawn('git', [...options, 'update-ref', '--stdin'], { cwd, env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'ignore'] });
+		t.after(() => child.kill('SIGKILL'));
+		child.stdin!.write('start\nupdate refs/heads/main HEAD\nprepare\n');
+		while (!existsSync(lock)) await new Promise((done) => setTimeout(done, 5));
+		utimesSync(lock, 0, 0);
+		assert.equal(gitWorksIn(home), true, way);
+		assert.throws(() => freeLocks(home, { waitMs: 300 }), HomeBusy, way);
+		assert.equal(existsSync(lock), true, way);
+		child.kill('SIGKILL');
+		await once(child, 'close');
+		assert.equal(gitWorksIn(home), false, way);
+		freeLocks(home);
+		assert.equal(existsSync(lock), false, way);
+	}
+});
+
 test('a git that begins while the processes are looked at keeps its lock, also when the look takes longer than a lock needs to settle', async (t) => {
 	const { root, home } = places();
 	const [go, begun, ended, index, dead] = [join(root, 'go'), join(root, 'begun'), join(root, 'ended'), join(home, '.git', 'index.lock'), join(home, '.git', 'HEAD.lock')];
