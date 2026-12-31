@@ -395,7 +395,7 @@ test('a session counts as finished by its own work alone, and when its Task is n
 	assert.equal(finished(), false);
 	closeRecord(setup, 'feat-own', 'not met — it stopped');
 	assert.deepEqual([finished(), finished({ doing: 'idle' }), finished({ doing: 'asking' }), finished({ doing: 'working' }), finished({ doing: 'working', ended: true })], [true, true, false, false, true]);
-	assert.deepEqual([finished({ role: 'main' }), finished({ role: undefined }), finished({ id: 'nobody' })], [false, false, false]);
+	assert.deepEqual([finished({ role: 'main' }), finished({ role: undefined }), finished({ id: 'nobody', dir: setup.repo.main })], [false, false, false]);
 	openRecord(setup, 'feat-own');
 	assert.equal(finished(), false, 'the Task is open again');
 	end(sessions, own.id);
