@@ -4,9 +4,10 @@
 // or in the middle of one that writes files.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { copyBesideGitUpkeep, replaceBesideGitUpkeep } from '../../test/helpers.ts';
 import { commit, git, statusOf, write } from './bundle-fixtures.ts';
 import { type Place, twoPlaces } from './code-fixtures.ts';
 import { moveIn } from './pickup-note.ts';
@@ -72,7 +73,7 @@ function killer(root: string, { env, app }: Place) {
 	writeFileSync(join(bin, 'git'), GIT, { mode: 0o755 });
 	writeFileSync(join(dir, 'stop'), STOP, { mode: 0o755 });
 	const copy = join(root, 'as-before');
-	cpSync(env.HOME!, copy, { recursive: true, preserveTimestamps: true, verbatimSymlinks: true });
+	copyBesideGitUpkeep(env.HOME!, copy, { preserveTimestamps: true, verbatimSymlinks: true });
 	return {
 		run({ at, mode }: Kill = { at: 0, mode: 'before' }) {
 			for (const [name, text] of Object.entries({ at: `${at}\n`, mode: `${mode}\n`, calls: '' })) writeFileSync(join(dir, name), text);
@@ -85,8 +86,7 @@ function killer(root: string, { env, app }: Place) {
 		},
 		/** The machine as it was before the first run. */
 		back() {
-			rmSync(env.HOME!, { recursive: true, force: true });
-			cpSync(copy, env.HOME!, { recursive: true, preserveTimestamps: true, verbatimSymlinks: true });
+			replaceBesideGitUpkeep(env.HOME!, copy, { preserveTimestamps: true, verbatimSymlinks: true });
 		},
 	};
 }

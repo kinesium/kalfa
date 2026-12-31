@@ -4,11 +4,11 @@
 // `kalfa sync now` then sends the work, and no object of the remote has the value.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { main } from '../../src/cli/main.ts';
-import { captureIo, tempDir } from '../../test/helpers.ts';
+import { captureIo, copyBesideGitUpkeep, replaceBesideGitUpkeep, tempDir } from '../../test/helpers.ts';
 import { runApart } from './background.ts';
 import { noteTurn } from './checkout-store.ts';
 import { everyObject, type Place, twoPlaces } from './code-fixtures.ts';
@@ -387,7 +387,7 @@ test('a kalfa sync now that is killed at any step of the join leaves the files a
 	writeFileSync(join(kill, 'git'), GIT_HERE);
 	writeFileSync(join(kill, 'bin', 'git'), GIT, { mode: 0o755 });
 	const copies = [dirname(one.home), bare].map((dir, i) => ({ dir, copy: join(root, `as-before-${i}`) }));
-	for (const { dir, copy } of copies) cpSync(dir, copy, { recursive: true, preserveTimestamps: true });
+	for (const { dir, copy } of copies) copyBesideGitUpkeep(dir, copy, { preserveTimestamps: true });
 	const run = (at: number) => {
 		for (const [name, text] of Object.entries({ at: `${at}\n`, calls: '' })) writeFileSync(join(kill, name), text);
 		// The machine's own environment alone: what runs the tests can name another place for the settings.
@@ -409,10 +409,7 @@ test('a kalfa sync now that is killed at any step of the join leaves the files a
 	assert.deepEqual(whole.calls.slice(0, steps.length), steps);
 	for (const [i, step] of steps.entries()) {
 		const what = `killed before git ${step}, command ${i + 1}`;
-		for (const { dir, copy } of copies) {
-			rmSync(dir, { recursive: true });
-			cpSync(copy, dir, { recursive: true, preserveTimestamps: true });
-		}
+		for (const { dir, copy } of copies) replaceBesideGitUpkeep(dir, copy, { preserveTimestamps: true });
 		assert.ok(run(i + 1).killed, what);
 		assert.deepEqual(filesOf(one.home), files, what);
 		await turnEnds(one);
