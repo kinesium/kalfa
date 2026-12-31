@@ -1,7 +1,8 @@
 // A worker session (ADR 0005): a session of an Agent that does one Task. Two
-// starts give it its work: `kalfa agents worker --for` gives the work of a taken
-// request thread, and `kalfa agents worker` gives work the user asked of the
-// session that runs it (the Agent's main session, mostly). Work whose result is
+// starts give it its work: `kalfa agents worker --for` gives the work of a
+// request thread that is taken, or answered and not done yet, and `kalfa agents
+// worker` gives work the user asked of the session that runs it (the Agent's
+// main session, mostly). Work whose result is
 // a file of the repository gets a branch, and a worktree of its own to do it in;
 // work with none (research, a diagnosis, an install) gets a name, and runs in
 // the main checkout, where it changes no file (named-start.ts). Both start the
@@ -11,18 +12,19 @@
 // session on it, or to the starting session. An orchestrator gets the result as
 // a prompt. In a session the user talks to it waits for their next prompt
 // (results.ts), and one that waits is reported. A done thread has no session, so
-// there the Agent's main session gets the result. A worker whose Done when holds has nothing left to do, so
-// its session closes once its turn has ended, and the host shows it as finished,
-// with its proof, until the user has seen the result; one whose Done when
-// does not hold stays open to be looked at. A worker starts no workers. An
-// orchestrator's Task reports and ends its session the same way (orchestrator.ts
-// starts one).
+// there the Agent's main session gets the result. With the close the work of the
+// session is over, whatever came of the Task, and the host hears so once the
+// result is left: it keeps the session, so that the user can still talk to it,
+// until they have seen the result, and then ends it. A host from before this ends
+// it with its turn, so there one whose Done when does not hold stays open. A
+// worker starts no workers. An orchestrator's Task reports and ends its session
+// the same way (orchestrator.ts starts one).
 import { basename, dirname, join } from 'node:path';
 import { startTask } from '../planner/api.ts';
 import { taskWorktree, type TaskWorktreeDeps } from '../../src/cli/task-worktree.ts';
 import type { Agent, Role, TaskRole } from '../../src/core/agents.ts';
 import { Refusal } from '../../src/cli/refusal.ts';
-import { type AgentHost, UnknownRole } from '../../src/core/agent-host.ts';
+import { type AgentHost, endSession, UnknownRole } from '../../src/core/agent-host.ts';
 import { KalfaError } from '../../src/core/errors.ts';
 import { holdsCommit } from '../../src/core/git.ts';
 import { type HostSession, hostSessionOf, isElsewhere, sessionHere, sessionWords } from '../../src/core/host-session.ts';
@@ -41,6 +43,7 @@ import { type Nudge, nudgeTo } from './nudge.ts';
 import { isActor, leaveFor, receiverOf, takesPrompts } from './results.ts';
 import { liveOf, reportingCheckout, requireWork, setStarter, type StartDeps, type Started, starterWords, withHostText, type Work, workLines, type WorkSource, type WorkWords, wordsOf } from './start.ts';
 import { applyVerb, type Thread } from './threads.ts';
+import { isFinished } from './work-over.ts';
 
 /** Work whose result is a file of the repository, such as code, a Plan page or a mockup. */
 export interface BranchOrder extends Work {
@@ -108,7 +111,7 @@ function startOnBranch(source: WorkSource, agent: Agent, order: BranchOrder, dep
 	const task = taskIdOf(order.branch);
 	const earlier = earlierTask(main, task, source, order.branch, deps);
 	const path = worktreePath(main, task);
-	const running = deps.host.sessions().find((s) => s.role === 'worker' && samePath(s.dir, path));
+	const running = deps.host.sessions().find((s) => s.role === 'worker' && samePath(s.dir, path) && !isFinished(s, deps.host, deps.env));
 	if (running) throw new Refusal('name-taken', `worker session ${running.id} already works in ${path}; name another branch for other work`);
 	if (!earlier) requireWork(order, `'${task}'`);
 	if (earlier?.moves && 'starter' in source) setStarter(main, earlier.record, source.starter, deps.env);
@@ -152,21 +155,26 @@ export const startWorker = (source: WorkSource, agent: Agent, order: WorkerOrder
 /** A worktree by its folder and the one it lies in, for the text of a thread: a thread goes to the other machines, and the whole path holds on this one alone. */
 const worktreeWords = (path: string): string => join(basename(dirname(path)), basename(path));
 
-/** Starts a worker for a taken thread; returns the note of the start too, for the thread, and whether `taker`, the session that gives the work, has the receiver's side from now on, since the thread goes on here. */
-export function startThreadWorker(thread: Thread, agent: Agent, order: WorkerOrder, taker: HostSession | undefined, deps: WorkerDeps): { started: Started; note: string; moves: boolean } {
-	if (thread.status !== 'taken') throw new KalfaError(`'${thread.id}' is ${thread.status}; a worker takes over a taken thread (kalfa agents request take ${thread.id} first)`);
+/** Refuses a thread that no worker may start for; gives what is known of a session on another machine that has the receiver's side, and whether `taker`, the session that gives the work, has that side from now on, since the thread goes on here. */
+export function checkThreadStart(thread: Thread, order: WorkerOrder, taker: HostSession | undefined, deps: WorkerDeps): { notes: string[]; moves: boolean } {
+	if (thread.status !== 'taken' && thread.status !== 'answered') {
+		throw new KalfaError(`'${thread.id}' is ${thread.status}; a worker starts for a thread that is taken or answered${thread.status === 'open' ? ` (kalfa agents request take ${thread.id} first)` : ''}`);
+	}
 	const held = sideHeldBy(thread, 'receiver', deps.env);
 	if (held && !taker) throw new KalfaError(`run it in a session of ${deps.host.name}: the result of the worker's Task is for the session that has the thread`);
-	const source = { thread: thread.id };
 	const form = 'branch' in order ? `--branch ${order.branch}` : `--name ${order.name}`;
-	const notes = held ? goOnHere(heldThread(thread, held, `${commandOf(source)} ${form} --here, with the goal and --done-when of the work`), deps.here, deps.env) : [];
-	const started = startWorker(source, agent, order, deps);
-	started.notes.unshift(...notes);
+	const notes = held ? goOnHere(heldThread(thread, held, `${commandOf({ thread: thread.id })} ${form} --here, with the goal and --done-when of the work`), deps.here, deps.env) : [];
+	return { notes, moves: !!held };
+}
+
+/** Starts a worker for a taken thread; returns the note of the start too, for the thread. */
+export function startThreadWorker(thread: Thread, agent: Agent, order: WorkerOrder, deps: WorkerDeps): { started: Started; note: string } {
+	const started = startWorker({ thread: thread.id }, agent, order, deps);
 	const { session, task, dir } = started;
 	const { goal, 'done-when': doneWhen } = readRecord(dir, task, deps.env)!.header;
 	const where = 'branch' in order ? `worktree ${worktreeWords(dir)}, branch ${order.branch}` : 'in its main checkout, with no branch: it changes no file there';
 	const note = [`Worker session ${session} on Task ${task}: ${goal}`, `Done when: ${doneWhen}`, `Repository ${agent.store}, ${where}.`].join('\n');
-	return { started, note, moves: !!held };
+	return { started, note };
 }
 
 /** Whether the Task's work is done: its finish line holds. */
@@ -245,12 +253,18 @@ export function reportResult(record: TaskRecord, starter: HostSession | undefine
 	}
 }
 
-/** Closes the own session of a worker or an orchestrator that did the Task `record` once its turn has ended, so the Cleanup of the Task still runs in it. The host shows it as finished, with the proof, or with the goal where the close gave none. */
-export function closeOwnSession(role: Role, record: TaskRecord, session: HostSession | undefined, host: AgentHost | undefined): string | undefined {
+/** What the user reads of the closed Task beside its session: the proof, or the goal where the close gave none; and for one that does not hold, that first. */
+function endLine(record: TaskRecord): string {
+	const said = reasonOf(record) || record.header.goal;
+	return oneLine(isDone(record) ? said : `Done when ${verdictWords(record)}: ${said}`, ANSWER_MAX);
+}
+
+/** Tells the host that the work of the own session of a worker or an orchestrator is over with its Task `record`; it does not end before its turn has, so the Cleanup of the Task still runs in it. Nothing is said of a session that stays open as before. */
+export function endOwnSession(role: Role, record: TaskRecord, session: HostSession | undefined, host: AgentHost | undefined): string | undefined {
 	if (!host || session?.host !== host.name) return undefined;
 	try {
-		host.closeFinished(session.id, record.id, oneLine(reasonOf(record) || record.header.goal, ANSWER_MAX));
-		return `This ${role} session closes once your turn has ended: do the Cleanup of the Task in this turn, and start no new work.`;
+		if (!endSession(host, session.id, { task: record.id, text: endLine(record) }, isDone(record))) return undefined;
+		return `Do the Cleanup of the Task in this turn, and start no new work. This ${role} session ends by itself, at the latest once the user has seen the result.`;
 	} catch (error) {
 		return `this ${role} session stays open: ${(error as Error).message}`;
 	}

@@ -65,6 +65,7 @@ export function fakeHost(sessions: HostAgentSession[] = [], folders: Record<stri
 		promptIfReady: (id, text) => void calls.push(['prompt', id, text]),
 		closeWhenIdle: (id) => void calls.push(['close', id]),
 		closeFinished: (id, task, text) => void calls.push(['finish', id, task, text]),
+		retire: (id, work) => calls.push(['retire', id, ...Object.values(work)]) > 0,
 		resultWaits: (agent, session, line) => void told.push([agent, session, line]),
 	};
 	return { host, calls, sessions, told };

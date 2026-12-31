@@ -98,7 +98,7 @@ test('booster gets the result and then the close, and no prompt', async () => {
 	await closeIn(own);
 	assert.deepEqual(runs.filter(([command]) => command !== 'list'), [
 		['result', '-agent', 'infra', '-session', 'i1', 'Task feat-own closed, Done when holds: Make my change'],
-		['close', '-idle', '-finished', 'feat-own', id, 'merged'],
+		['close', '-idle', '-until-seen', '-finished', 'feat-own', id, 'merged'],
 	]);
 });
 
@@ -162,9 +162,9 @@ test('a host that takes no notice fails no close and loses no result, and the cl
 		setup.host.resultWaits = boosterAgentHost(() => { throw error; }).resultWaits;
 		assert.equal(
 			(await closeIn(own))?.context,
-			`the result of Task feat-own waits for session i1: its next prompt brings it; the user gets no notice of it (${why})\nThis worker session closes once your turn has ended: do the Cleanup of the Task in this turn, and start no new work.`,
+			`the result of Task feat-own waits for session i1: its next prompt brings it; the user gets no notice of it (${why})\nDo the Cleanup of the Task in this turn, and start no new work. This worker session ends by itself, at the latest once the user has seen the result.`,
 		);
-		assert.deepEqual(setup.calls, [['finish', id, 'feat-own', 'merged']], 'the worker is done all the same');
+		assert.deepEqual(setup.calls, [['retire', id, 'feat-own', 'merged']], 'the worker is done all the same');
 		assert.match((await promptIn(setup.infra, setup.main, setup.host)).context, /^- Task feat-own closed/m);
 	}
 });
@@ -183,39 +183,35 @@ test('booster is told of a result for a conversation with no Agent', () => {
 	assert.deepEqual(calls, [['result', '-session', 'c1', 'Request r is answered']]);
 });
 
-test('a request session is closed with no word of a finished Task, so it keeps no row', () => {
-	const { host, runs } = refusesFinished(1, 'no request session has one');
-	host.closeWhenIdle('r1');
-	assert.deepEqual(runs, [['close', '-idle', 'r1']]);
-});
-
-/** booster as a command line that fails each close with `-finished`; `runs` has every command it got. */
-function refusesFinished(status: number, stderr: string) {
+/** booster as a command line that fails each close with one of the options `refused`; `runs` has every command it got. */
+function refusing(refused: string[], status: number, stderr: string) {
 	const runs: string[][] = [];
 	const host = boosterAgentHost((args) => {
 		runs.push(args);
-		if (args.includes('-finished')) throw Object.assign(new Error(`Command failed: booster …\n${stderr}`), { status, stderr });
+		if (refused.some((option) => args.includes(option))) throw Object.assign(new Error(`Command failed: booster …\n${stderr}`), { status, stderr });
 		return '';
 	});
 	return { host, runs };
 }
 
-test('a booster older than -finished ends the session with the close it knows', async () => {
+test('a booster older than -finished ends the session of a Task that holds with the close it knows', async () => {
 	const setup = ownMachine();
 	const { closeIn, worker: own, id } = await ownClose(setup, setup.main, 'holds — merged');
-	const { host, runs } = refusesFinished(2, 'flag provided but not defined: -finished\nUsage of close:\n  -idle\n');
-	setup.host.closeFinished = host.closeFinished;
-	assert.match((await closeIn(own))?.context ?? '', /^This worker session closes once your turn has ended/m);
-	assert.deepEqual(runs, [['close', '-idle', '-finished', 'feat-own', id, 'merged'], ['close', '-idle', id]]);
+	const { host, runs } = refusing(['-until-seen', '-finished'], 2, 'flag provided but not defined: -until-seen\nUsage of close:\n  -idle\n');
+	Object.assign(setup.host, { retire: host.retire, closeFinished: host.closeFinished });
+	assert.match((await closeIn(own))?.context ?? '', /This worker session ends by itself/);
+	assert.deepEqual(runs, [['close', '-idle', '-until-seen', '-finished', 'feat-own', id, 'merged'], ['close', '-idle', '-finished', 'feat-own', id, 'merged'], ['close', '-idle', id]]);
 });
 
 test('a close that booster refuses leaves the session open, and the line says why', async () => {
-	const setup = ownMachine();
-	const { closeIn, worker: own } = await ownClose(setup, setup.main, 'holds — merged');
-	const { host, runs } = refusesFinished(1, '2026/12/14 11:49:39 no booster core is running\n');
-	setup.host.closeFinished = host.closeFinished;
-	assert.match((await closeIn(own))?.context ?? '', /^this worker session stays open: booster close: no booster core is running$/m);
-	assert.equal(runs.length, 1, 'the old close is only for a booster that does not know the new one');
+	for (const doneWhen of ['holds — merged', 'not met — the tests fail']) {
+		const setup = ownMachine();
+		const { closeIn, worker: own } = await ownClose(setup, setup.main, doneWhen);
+		const { host, runs } = refusing(['-until-seen'], 1, '2026/12/14 11:49:39 no booster core is running\n');
+		Object.assign(setup.host, { retire: host.retire, closeFinished: host.closeFinished });
+		assert.match((await closeIn(own))?.context ?? '', /^this worker session stays open: booster close: no booster core is running$/m);
+		assert.equal(runs.length, 1, 'the old close is only for a booster that does not know the new one');
+	}
 });
 
 test("a finished session's line is the proof on one line, or the Task's goal where the close gave none", async () => {
@@ -232,7 +228,7 @@ test("a finished session's line is the proof on one line, or the Task's goal whe
 		const setup = ownMachine();
 		const { closeIn, worker: own, id } = await ownClose(setup, setup.main, doneWhen);
 		await closeIn(own);
-		assert.deepEqual(setup.calls.at(-1), ['finish', id, 'feat-own', line], doneWhen);
+		assert.deepEqual(setup.calls.at(-1), ['retire', id, 'feat-own', line], doneWhen);
 	}
 });
 
@@ -305,7 +301,7 @@ test('when the session that started the work has ended, the result is for the Ag
 	// The session ended before the close, with a main session there, and with none.
 	assert.match((await closeIn(own))?.context ?? '', /waits for session i1, the main session of Agent infra \(no agent lives in session i2\): its next prompt brings it$/m);
 	end(setup.sessions, 'i1');
-	assert.match((await closeIn(own))?.context ?? '', /waits for the next main session of Agent infra, since none lives now \(no agent lives in session i2\): its first prompt brings it\n.*closes once your turn has ended/);
+	assert.match((await closeIn(own))?.context ?? '', /waits for the next main session of Agent infra, since none lives now \(no agent lives in session i2\): its first prompt brings it\n.*This worker session ends by itself/);
 	setup.sessions.push({ id: 'i9', dir: setup.infra, agent: 'infra', role: 'main' });
 	assert.equal((await promptIn(setup.infra, mainOf(setup.base, 'i9'), setup.host)).context.match(/^- Task feat-own closed/gm)?.length, 2);
 	assert.deepEqual([promptsOf(setup.calls), setup.told.map((told) => told.slice(0, 2))], [[], Array(3).fill(['infra', 'i2'])], 'a notice for each close, and no prompt');
@@ -321,10 +317,10 @@ test("a result for a shell goes to the Agent's main session; a host that cannot 
 	const second = await ownClose(down, down.main, 'not met — the core is down');
 	const sessions = down.host.sessions;
 	down.host.sessions = () => { throw new Error('the core is down'); };
-	assert.equal((await second.closeIn(second.worker))?.context, 'the result of Task feat-own waits for session i1, or the main session of Agent infra once that one has ended: its next prompt brings it (the core is down)');
+	assert.match((await second.closeIn(second.worker))?.context ?? '', /^the result of Task feat-own waits for session i1, or the main session of Agent infra once that one has ended: its next prompt brings it \(the core is down\)$/m);
 	assert.equal(down.told.length, 1);
 	down.host.resultWaits = down.host.sessions;
-	assert.match((await second.closeIn(second.worker))?.context ?? '', /its next prompt brings it \(the core is down\); the user gets no notice of it$/, 'the reason stands there once');
+	assert.match((await second.closeIn(second.worker))?.context ?? '', /its next prompt brings it \(the core is down\); the user gets no notice of it$/m, 'the reason stands there once');
 	down.host.sessions = sessions;
 	assert.match((await promptIn(down.infra, down.main, down.host)).context, /Done when: not met — the core is down/);
 });
@@ -518,7 +514,7 @@ test('a request of a main session goes on without it: a request session answers 
 
 		const done = await request(app, ownSide, ['done', 'a-database'], '', host);
 		assert.match(done.out, /^the end of 'a-database' waits for session w1: its next prompt brings it$/m);
-		assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['close', 'new2'], ['close', 'new1']]);
+		assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['retire', 'new2'], ['retire', 'new1']]);
 		assert.deepEqual(told, [['work', 'w1', 'Request a-database to Agent infra is done, its answer checked: A database']]);
 		assert.equal(
 			(await promptIn(app, asker, host)).context,

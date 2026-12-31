@@ -6,7 +6,7 @@
 // drop closes the thread's request sessions and brings the end of the thread
 // to the session the user talks to (results.ts). `release` is the
 // user's: the Module refuses it in an agent's shell (handlers.ts). `kalfa
-// agents worker --for` gives a taken thread's work to a worker session, and `kalfa
+// agents worker --for` gives a thread's work to a worker session, and `kalfa
 // agents worker` gives one the work the user asked of this session (worker.ts).
 // `kalfa agents orchestrator` gives work with several parts to an orchestrator session
 // (orchestrator.ts); in such a session a new request and a new worker become
@@ -46,11 +46,11 @@ import { goOnHere, heldSide, heldThread, knowsOthers, moveSide, nextSide } from 
 import { addAgent, changeAgent, removeAgent } from './registry.ts';
 import { closeSessions, type DeliveryDeps, deliverAll, deliveryLine, goOnNudge, leaveEnds, nudgesOf, recordDeliveries, renudgeDue, takeNudge } from './nudge.ts';
 import { listPart, partsList, startOrchestrator, taskPart } from './orchestrator.ts';
-import { applyVerb, checkWritable, heldBy, isFromConversation, isLive, newThreadId, noteStep, openThread, readThread, type SessionRef, type Side, scanThreads, type Thread, type Verb, writeThread } from './threads.ts';
+import { applyVerb, checkWritable, heldBy, isFromConversation, isLive, newThreadId, noteStep, openThread, readThread, type SessionRef, type Side, scanThreads, takeAnswerBack, type Thread, type Verb, writeThread } from './threads.ts';
 import { requestDetailJson, requestJson, threadDetail, threadItem, waitLine } from './view.ts';
 import { hostTextIn, isFromNoSession, type NoteCaller, type NoteOrder, type NoteStarted, startedJson, starterIn, startFromNote } from './note-start.ts';
 import { bringTask, MODULE, type StartDeps, type Started, type Work } from './start.ts';
-import { startThreadWorker, startWorker, type WorkerDeps, type WorkerOrder } from './worker.ts';
+import { checkThreadStart, startThreadWorker, startWorker, type WorkerDeps, type WorkerOrder } from './worker.ts';
 
 interface Context {
 	place: Place;
@@ -311,7 +311,7 @@ function printStart(io: Io, agent: Agent, started: Started, noted: string, repor
 	say(io, `${report}: do not wait in this turn.`);
 }
 
-/** Gives the work of a taken thread to a worker session in the Agent's repository. */
+/** Gives the work of a thread to a worker session in the Agent's repository; an answered one is taken again first, so a done of the asker comes either before the start, which it stops, or after it, and is refused. */
 async function threadWorker(id: string, { values, words }: WorkerArgs, io: Io, machine: Machine): Promise<number> {
 	const order = orderOf(values, words);
 	if (!order) throw new UsageError(`give kalfa agents worker --for ${id} ${ORDER}`);
@@ -323,7 +323,13 @@ async function threadWorker(id: string, { values, words }: WorkerArgs, io: Io, m
 	const deps = { ...workerDeps(ctx, io, machine.adapters), here: values.here };
 	checkOldRepo(values.repo, agent, io);
 	for (const line of await bringTask(agent, 'worker', order, deps, machine.homeSyncOf)) say(io, line);
-	const { started, note, moves } = startThreadWorker(thread, agent, order, ctx.session, deps);
+	const { notes, moves } = checkThreadStart(thread, order, ctx.session, deps);
+	for (const line of notes) say(io, line);
+	if (thread.status === 'answered') {
+		takeAnswerBack(thread.home, id, { by: agent.name, at: now(), text: `The work goes on after the answer, so the thread is taken again and another answer follows. A worker starts for: ${order.goal || 'the work of its Task'}` });
+		say(io, `'${id}' is taken again: its answer does not stand any more, so answer it again once the work is done, also when no worker starts now.`);
+	}
+	const { started, note } = startThreadWorker(thread, agent, order, deps);
 	let noted = '; the thread notes it';
 	try {
 		if (moves) moveSide(thread, 'receiver', ctx.session!);
@@ -636,7 +642,7 @@ export function requestCommand(hostOf: HostOf = agentHostOf): CommandGroup {
 	});
 }
 
-/** A worker session for work the user asked of this session, or with `--for` for that of a taken thread. */
+/** A worker session for work the user asked of this session, or with `--for` for that of a request. */
 export function workerCommand(adapters: ReadonlyMap<string, Adapter>, hostOf: HostOf = agentHostOf, homeSyncOf?: HomeSyncOf): Command {
 	const machine = { adapters, hostOf, homeSyncOf };
 	return {
@@ -650,14 +656,14 @@ export function workerCommand(adapters: ReadonlyMap<string, Adapter>, hostOf: Ho
 			'--for <request> …',
 			'--branch <name> | --name <name> --here',
 		],
-		about: "The worker runs in this Agent's repository. Its result waits in this session until the user's next prompt brings it (an orchestrator gets it as a prompt), and a worker whose Done when holds closes its session.",
+		about: "The worker runs in this Agent's repository. Its result waits in this session until the user's next prompt brings it (an orchestrator gets it as a prompt). With the close of its Task the worker's work is over: its session ends by itself, at the latest once the user has seen the result.",
 		options: [
 			['--branch', "a worktree of its own on that branch, from origin's default branch or --base"],
 			['--name', 'work with no file of the repository as its result, such as research, a diagnosis or an install: no branch and no worktree; the session runs in the main checkout, changes no file there, and its result is the answer in the Task Record'],
 			kindHelp,
 			noteHelp,
 			...hostHelp,
-			['--for', 'the receiving Agent: the work of a request it took, with --branch or --name as above; its close reports in the thread'],
+			['--for', 'the receiving Agent: the work of a request it took, with --branch or --name as above; its close reports in the thread. One that is answered and not done is taken again, and its asker waits for the next answer'],
 			['--here', "after the user's yes: go on here with the open Task of a worker on another machine; with --for, also with a request that a session there holds"],
 		],
 		old: [{ name: 'worker' }, { name: 'request worker', run: (args, io) => threadWorkerOnce(args, io, machine) }],

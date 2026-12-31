@@ -259,9 +259,11 @@ request session works only its side of its thread: as the receiver it takes the
 thread, answers what it can and gives larger work to worker sessions; as the
 asker it answers a question or checks an answer. It still does a small request
 itself, because the Operator does not wait for it. When the thread is done or
-dropped, kalfa has booster close its request sessions once their turn has ended
-(`booster close -idle`), so a session may end the thread itself; the asking
-session goes on. A main session's start lists the Agent's threads for the
+dropped, kalfa tells booster that the work of its request sessions is over; none
+ends before its turn has, so a session may end the thread itself, and the asking
+session goes on. Until 2026-12-30 booster ended them with that turn
+(`booster close -idle`); since then it keeps them until the Operator has seen how
+the request ended, as it does with a worker (below). A main session's start lists the Agent's threads for the
 Operator's view only. A new session loads only the session start, so a request
 costs less than in a main session that has collected unrelated work; an open
 thread costs one more live session until it ends. Two request sessions may work
@@ -288,7 +290,18 @@ the work waited for the Operator. At first the thread refused its note then, so
 the result reached no one and the finished worker stayed open. Since 2026-12-28 a
 thread takes a note until it is dropped. In an answered one the receiver may
 answer again, which nudges the asker as before, and in a done one, whose
-sessions are closed, the result goes to the Agent's main session. `kalfa worker` (added 2026-12-12) gives the
+sessions are closed, the result goes to the Agent's main session. Since
+2026-12-31 a worker can start for an answered thread as well. Until then the
+receiver whose work went on had to answer once more and wait for a reply that
+said nothing new, which would not come from a machine that is off. The start
+takes the answer back: the thread is taken again before the worker starts, in
+one step under the lock of the home, so a done of the asker either comes first
+and stops the start, or comes later and is refused with the reason until the
+next answer. The asker gets no nudge for it, since it has nothing to do then. A
+start that fails leaves the thread taken, because the work is still to be done.
+The step is a note and no new verb, so an older kalfa on another machine reads
+the thread. Leaving the thread answered while the worker runs was rejected: the
+asker could mark as done what is still in work. `kalfa worker` (added 2026-12-12) gives the
 Operator's own work to a worker with no thread: until then a worker started only
 for a thread, so the main session did the Operator's larger work itself, or the
 Operator opened a session in the right repository by hand, which is the question
@@ -304,8 +317,38 @@ Agent. With the session its row went too, so the Operator did not see that a
 worker had finished. Since 2026-12-14 the close names the Task and gives its
 proof in one line (`booster close -idle -finished`), and booster keeps the row,
 with a check, until the Operator has seen the result; an orchestrator's close
-does the same, a request session's does not. A worker whose Done when does not
-hold, or whose result could not be reported, stays open. A worker starts no
+did the same, a request session's did not. A worker whose Done when did not
+hold stayed open to be looked at.
+
+**The work of a session is over with its Task or its thread, whatever came of
+it** (added 2026-12-30, the Operator's choice). Sessions whose Tasks had closed
+as not met stood in the Agents tree for 6 to 34 hours, and nothing said that
+they were done. Now the close says so for each verdict (`booster close -idle
+-until-seen -finished <task>`), and the end of a thread for its request sessions
+(`-request <thread>`). booster keeps such a session, asleep after a while, until
+the Operator has seen the report, and then ends it. So the Operator can still
+talk to a worker that did not reach its finish line, and its row goes with the
+report.
+The result is always left first, so the report is there when the host looks for
+it. A session whose result reached no one has no report to see: the host is told
+nothing, and it stays open.
+
+A host from before this must not take "not met" for the old close, which ends the
+session at once. booster answers an option it does not know with the status of a
+wrong command line and changes nothing; another host gets a verb of its own
+(`retire`, [the contract](../contract.md)), since it would ignore a new field of
+`close`. kalfa then does what it did before: a Task that holds and a request are
+closed, and one that is not met stays open.
+
+A session can now live on when its work is over, so living says no more that it
+works. kalfa reads that from the records (`modules/agents/work-over.ts`): a
+session whose own Task is closed, or whose own thread has ended, counts as one
+that has ended. A late result goes to the Agent's main session and a nudge to a
+new request session, and it does not hold back the start of a worker or the code
+of another machine in its checkout. A session that only sleeps while its work is
+open gets both, and the prompt wakes it. A Task that is opened again makes its
+session count again. A mark in the Task Record was rejected, since the status says
+it already and the format of a record would change for it. A worker starts no
 workers.
 
 The worktree is built before the session starts (added 2026-12-13;
@@ -734,6 +777,23 @@ these says, that a session was asked for and which Task the card had before, sta
 in a mark in the cache of the machine until the start is complete. Starts from Notes on
 one machine run one after the other. The claim reads the Note again after the worktree
 is made, and a card that was moved or rewritten meanwhile starts nothing.
+
+**A host that does not answer in time can still make the session.** The core of booster
+goes on with a start after its client gave up, and any host can break off its answer. Only
+a no of the host itself says that no session comes: then the mark that one was asked for
+goes, and the same call asks again at once. After every other fault the call is refused
+with `not-started` too, but the mark stays. The next call then looks for the session for
+half a minute from the fault, takes the one that came late as its own, and starts one only
+when none came. At first every fault counted as a no, and the review of 0.4.0 found two
+sessions on one Task by it.
+
+In the main checkout nothing tells which of two late sessions has which Task, until
+kalfa has written it down for one of them. So a start with a name first brings such an open
+ask of another card there to its end, and the second card can wait half a minute for it.
+
+One case stays open. When the session comes only after the half minute, and the next call
+has started another one by then, two have one Task. A longer wait would make that rarer,
+but the start of each other card waits behind it.
 
 `kalfa agents list --json` says with `starts` which kinds of Note the host can start in
 this way, so an application asks an older kalfa for nothing that it cannot do.

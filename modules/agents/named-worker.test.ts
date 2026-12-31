@@ -158,12 +158,12 @@ test('a worker on a branch that writes to the Task of one with a name keeps its 
 	assert.match((await cli(host, root, lost, ['task', 'show'])).error ?? '', /this worker session has no Task in this repository/);
 });
 
-test('its close brings the answer to the session that started it and ends its session; one whose Done when does not hold stays open', async () => {
+test('its close brings the answer to the session that started it and ends its session, whether the Done when holds or not', async () => {
 	const { base, root, own, host, calls } = await started();
 	const closed = await cli(host, root, own.env, ['task', 'close'], '**Done when:** holds — the build runs twice\n');
 	assert.equal(closed.error, undefined);
-	assert.match(closed.out, /^the result of Task why-slow waits for session i1: its next prompt brings it\nThis worker session closes once your turn has ended: do the Cleanup of the Task in this turn, and start no new work\.$/m);
-	assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['finish', own.id]]);
+	assert.match(closed.out, /^the result of Task why-slow waits for session i1: its next prompt brings it\nDo the Cleanup of the Task in this turn, and start no new work\. This worker session ends by itself, at the latest once the user has seen the result\.$/m);
+	assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['retire', own.id]]);
 	assert.deepEqual(calls[0]!.slice(2), [own.task, 'the build runs twice']);
 	assert.match(waitingResults(base)[0]!.text, /^Task why-slow closed by its worker: Find what is slow\n/);
 	assert.match((await cli(host, root, own.env, ['task', 'reconciled'])).out, /^Task why-slow reconciled/, 'the Cleanup runs in the same turn, still with no --task');
@@ -171,8 +171,8 @@ test('its close brings the answer to the session that started it and ends its se
 
 	const open = await started();
 	const notMet = await cli(open.host, open.root, open.own.env, ['task', 'close'], '**Done when:** not met — the log is gone\n');
-	assert.doesNotMatch(notMet.out, /closes once your turn/);
-	assert.deepEqual(open.calls, []);
+	assert.match(notMet.out, /This worker session ends by itself/);
+	assert.deepEqual(open.calls, [['retire', open.own.id, open.own.task, 'Done when not met: the log is gone']]);
 });
 
 test('an orchestrator lists it as a part, and its result comes there as a prompt', async () => {
@@ -187,7 +187,7 @@ test('an orchestrator lists it as a part, and its result comes there as a prompt
 	const own = sessions.at(-1)!.id;
 	calls.length = 0;
 	await cli(host, repo.main, agentEnv(base, own, 'worker'), ['task', 'close'], '**Done when:** holds — found\n');
-	assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['prompt', id], ['finish', own]]);
+	assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['prompt', id], ['retire', own]]);
 	assert.match(calls[0]![2]!, /^kalfa worker result: Task why-slow closed \(Done when holds\)/);
 });
 
@@ -214,5 +214,5 @@ test('a request session gives the work of its thread to one, which the thread no
 	const closed = await cli(host, repo.main, agentEnv(base, own, 'worker'), ['task', 'close'], '**Done when:** holds — the disk is full\n');
 	assert.match(closed.out, /^Task why-slow's close is noted in request thread why-is-it-slow\.$/m);
 	assert.match(last(), /^Task why-slow closed by its worker, in .*\/proj\.\nDone when: holds — the disk is full$/);
-	assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['prompt', 'r1'], ['finish', own]]);
+	assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['prompt', 'r1'], ['retire', own]]);
 });

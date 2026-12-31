@@ -21,7 +21,7 @@ import { cloned } from '../../test/space-fixtures.ts';
 import { DELEGATE_LINE, mainSessionLine, requestSessionLine, sessionStartHandler, shortIdLine, taskCloseHandler } from './handlers.ts';
 import { requestShortId } from '../../src/core/short-id.ts';
 import { RENUDGE_MS, renudgeDue } from './nudge.ts';
-import { applyVerb, readThread, type Thread, threadPath, writeThread } from './threads.ts';
+import { applyVerb, readThread, takeAnswerBack, type Thread, threadPath, writeThread } from './threads.ts';
 import { workerPrompt } from './worker.ts';
 import { putRecord } from '../../test/task-fixtures.ts';
 import { kalfaModules, raise } from '../../test/fakes.ts';
@@ -66,8 +66,8 @@ test('a request of a worker goes through its states in a request session of its 
 	assert.equal(calls.shift()?.[1], 'w1', 'the answer goes to the asking session');
 	const done = await request(app, work, ['done', id], '', host);
 	assert.match(done.out, /is done now/);
-	assert.match(done.out, /^request session new2 closes once its turn has ended$/m);
-	assert.deepEqual(calls, [['close', 'new2']], 'done nudges no one and closes the request session; the asking session goes on');
+	assert.match(done.out, /^request session new2 ends by itself, at the latest once the user has seen how the request ended$/m);
+	assert.deepEqual(calls, [['retire', 'new2', id]], 'done nudges no one, and the work of the request session is over; the asking session goes on');
 	calls.length = 0;
 
 	const thread = readThread([memoryHome(base)], id);
@@ -298,7 +298,7 @@ test('a request session is told how to work its thread, and which threads are it
 	assert.match(requestSessionLine('infra'), /As the receiver, take it at once; answer a small request yourself .* give a larger one to a worker session \(kalfa agents worker --for\)/);
 });
 
-test('a done or a drop closes only the request sessions kalfa started for the thread; a drop starts none to stop', async () => {
+test('a done or a drop ends only the request sessions kalfa started for the thread; a drop starts none to stop', async () => {
 	const { base, app, infra } = machine();
 	const { host, calls, sessions } = fakeHost(
 		[
@@ -314,8 +314,8 @@ test('a done or a drop closes only the request sessions kalfa started for the th
 	await request(infra, inSession(base, 'i1'), ['answer', 'by-hand'], 'Done.', host);
 	calls.length = 0;
 	end(sessions, 'new2');
-	assert.doesNotMatch((await request(app, work, ['done', 'by-hand'], '', host)).out, /closes/);
-	assert.equal(calls.length, 0, 'an ended request session and the main session are not closed');
+	assert.doesNotMatch((await request(app, work, ['done', 'by-hand'], '', host)).out, /ends by itself/);
+	assert.equal(calls.length, 0, 'nothing is said of an ended request session and of the main session');
 
 	await request(app, work, ['new', '--to', 'infra', '--summary', 'Dropped'], 'x', host);
 	const receiver = readThread([memoryHome(base)], 'dropped').sessions?.receiver?.id;
@@ -329,7 +329,7 @@ test('a done or a drop closes only the request sessions kalfa started for the th
 	const live = readThread([memoryHome(base)], 'stopped').sessions?.receiver?.id;
 	calls.length = 0;
 	await request(app, work, ['drop', 'stopped', 'no'], '', host);
-	assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['prompt', live], ['close', live]], 'the drop reaches its live request session, which closes after that turn');
+	assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['prompt', live], ['retire', live]], 'the drop reaches its live request session, whose work is over after that turn');
 });
 
 test("kalfa agents request release is refused in an agent's shell", async () => {
@@ -436,6 +436,73 @@ test('a worker start that the host refused runs again with the same Task and wor
 	assert.equal(readRecord(repo.main, 'feat-bigger', base)?.header.thread, id);
 });
 
+test('a worker start takes an answered thread back: it is taken again, the asker is not nudged, and its done or reply is refused with the reason until the next answer', async () => {
+	const id = 'a-bigger-change';
+	const { base, app, infra, main, host, calls, sessions } = await takenByMain('A bigger change', id);
+	sessions.push({ id: 'w1', dir: app, agent: 'work', role: 'worker' });
+	const asker = inSession(base, 'w1');
+	const thread = () => readThread([memoryHome(base)], id);
+	await request(infra, main, ['answer', id], 'The pull request is open.', host);
+	const [answered] = calls;
+	assert.deepEqual(answered?.slice(0, 2), ['prompt', 'w1']);
+	calls.length = 0;
+
+	const started = await request(infra, main, workerArgs(id), '', host);
+	assert.equal(started.error, undefined);
+	assert.match(started.out, /^'a-bigger-change' is taken again: its answer does not stand any more, so answer it again once the work is done, also when no worker starts now\.$/m);
+	assert.match(started.out, /^Started worker session \S+ of Agent infra in .*feat-bigger on Task feat-bigger; the thread notes it\.$/m);
+	assert.deepEqual(calls.map(([what, , , role]) => [what, role]), [['start', 'worker']], 'the worker starts, and nobody is nudged');
+	assert.deepEqual([thread().status, thread().messages.map((m) => m.verb)], ['taken', ['request', 'take', 'answer', 'note', 'note']]);
+	assert.equal(thread().messages.at(-2)?.text, 'The work goes on after the answer, so the thread is taken again and another answer follows. A worker starts for: Make the bigger change');
+
+	for (const verb of ['done', 'reply']) {
+		const refused = await request(app, asker, [verb, id], verb === 'reply' ? 'A part is missing.' : '', host);
+		assert.match(refused.error ?? '', /is taken; (done|reply) needs it .*answered\. the receiving Agent took its answer back, since its work goes on\. Do nothing now: its next answer comes as the first one did/, verb);
+	}
+	calls.length = 0;
+	assert.equal((await request(infra, main, ['answer', id], 'Merged as abc123.', host)).error, undefined);
+	assert.deepEqual(calls, [answered], 'the asker hears of the next answer as of the first one');
+	assert.equal((await request(app, asker, ['done', id], '', host)).error, undefined);
+	assert.equal(thread().status, 'done');
+});
+
+test('a worker starts for no thread that is open, asks a question or is done, also when the done comes just before the start takes the answer back', async () => {
+	const id = 'a-bigger-change';
+	const { base, app, infra, main, host, calls, repo } = await takenByMain('A bigger change', id);
+	const asker = inSession(base, 'w1');
+	await request(app, asker, ['new', '--to', 'infra', '--summary', 'Not taken'], 'Please.', host);
+	calls.length = 0;
+	assert.match((await request(infra, main, workerArgs('not-taken'), '', host)).error ?? '', /'not-taken' is open; a worker starts for a thread that is taken or answered \(kalfa agents request take not-taken first\)$/);
+	await request(infra, main, ['ask', id], 'Which region?', host);
+	assert.match((await request(infra, main, workerArgs(id), '', host)).error ?? '', /is question; a worker starts for a thread that is taken or answered$/);
+	await request(app, asker, ['reply', id], 'Falkenstein.', host);
+	assert.match((await request(app, asker, ['done', id], '', host)).error ?? '', /is taken; done needs it answered$/, 'a thread that a reply made taken has no answer that was taken back');
+	await request(infra, main, ['answer', id], 'The pull request is open.', host);
+	await request(app, asker, ['done', id], '', host);
+	calls.length = 0;
+	const messages = readThread([memoryHome(base)], id).messages.length;
+	assert.match((await request(infra, main, workerArgs(id), '', host)).error ?? '', /is done; a worker starts for a thread that is taken or answered$/);
+	assert.throws(() => takeAnswerBack(memoryHome(base), id, { by: 'infra', at: new Date().toISOString(), text: 'The work goes on.' }), /'a-bigger-change' is done now, so no worker starts for it/);
+	const after = readThread([memoryHome(base)], id);
+	assert.deepEqual([after.status, after.messages.length, calls], ['done', messages, []]);
+	assert.equal(readRecord(repo.main, 'feat-bigger', base), undefined, 'no Task is made');
+});
+
+test('a worker start in an answered thread that the host refused leaves the thread taken, and the same command runs again', async () => {
+	const id = 'flaky-host';
+	const { base, infra, main, host } = await takenByMain('Flaky host', id);
+	await request(infra, main, ['answer', id], 'The pull request is open.', host);
+	const refusing = { ...host, start: () => { throw new Error('the core is down'); } };
+	const failed = await request(infra, main, workerArgs(id), '', refusing);
+	assert.match(failed.error ?? '', /could not start the worker session: the core is down/);
+	assert.match(failed.out, /is taken again: .* also when no worker starts now\.$/m);
+	assert.equal(readThread([memoryHome(base)], id).status, 'taken');
+	const again = await request(infra, main, workerArgs(id), '', host);
+	assert.equal(again.error, undefined);
+	assert.doesNotMatch(again.out, /is taken again/);
+	assert.deepEqual(readThread([memoryHome(base)], id).messages.map((m) => m.verb), ['request', 'take', 'answer', 'note', 'note']);
+});
+
 test("a worker start is refused where its close could not report, or where the work is not this session's", async () => {
 	const id = 'work-here';
 	const { base, app, infra, repo, main, host } = await takenByMain('Work here', id);
@@ -516,7 +583,7 @@ test('a thread that is dropped while its worker starts stays dropped, and the st
 });
 
 /** What a worker that is done reads at its Task close. */
-const CLOSES = 'This worker session closes once your turn has ended: do the Cleanup of the Task in this turn, and start no new work.';
+const CLOSES = 'Do the Cleanup of the Task in this turn, and start no new work. This worker session ends by itself, at the latest once the user has seen the result.';
 
 /** The worker of `takenByMain`'s thread, started, with its Task closed by `close`. */
 async function closedWorker(close: [string, string][]) {
@@ -540,7 +607,7 @@ test("a worker's Task close notes its result in the thread and nudges the sessio
 	]);
 	const reported = await closeIn(worker);
 	assert.equal(reported?.context, `Task feat-bigger's close is noted in request thread ${id}.\nnudged Agent infra in session new1, the one on the thread\n${CLOSES}`);
-	assert.deepEqual(calls.pop(), ['finish', 'new2', 'feat-bigger', 'merged as abc123'], 'a worker that is done closes its own session');
+	assert.deepEqual(calls.pop(), ['retire', 'new2', 'feat-bigger', 'merged as abc123'], 'the work of its own session is over');
 	assert.ok(promptsOf(calls).every(isAgentPrompt));
 	assert.deepEqual(calls, [
 		[
@@ -578,7 +645,7 @@ test("a worker's close in an answered thread is noted there, prompts the receive
 			'new1',
 			`kalfa request ${id}: the worker's Task feat-bigger closed (Done when holds). Read its result (kalfa agents request show ${id}; kalfa planner task show --brief --task feat-bigger in ${worktree}) and check it. The thread is answered already: answer it again (kalfa agents request answer ${id}) only where the result changes the answer or adds to it, else do nothing more.`,
 		],
-		['finish', 'new2', 'feat-bigger', 'merged as abc123'],
+		['retire', 'new2', 'feat-bigger', 'merged as abc123'],
 	]);
 	const thread = readThread([memoryHome(base)], id);
 	assert.equal(thread.status, 'answered', 'the asker still checks the answer');
@@ -611,7 +678,7 @@ test("a worker's close in a done thread is noted there, brings the result to the
 		assert.equal(reported?.notice, undefined);
 		const whom = lives ? 'session i1, the main session of Agent infra: its next prompt brings it' : 'the next main session of Agent infra, since none lives now: its first prompt brings it';
 		assert.equal(reported?.context, `Task feat-bigger's close is noted in request thread ${id}.\nthe result of Task feat-bigger waits for ${whom}\n${CLOSES}`);
-		assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['finish', 'new2']], "neither the thread's request session, which closes, nor a new one gets it");
+		assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['retire', 'new2']], "neither the thread's request session, which closes, nor a new one gets it");
 		assert.deepEqual(told, [['infra', undefined, 'Task feat-bigger closed, Done when holds: Make the bigger change']], 'the user hears of a result that waits');
 		assert.equal(sessions.length, before, 'no session starts');
 		const thread = readThread([memoryHome(base)], id);
@@ -725,14 +792,14 @@ test('kalfa agents worker is refused where the work or its report has no place',
 	assert.match((await worker(infra, main, ownArgs(), host)).error ?? '', /worker session new3 already works in .*feat-own; name another branch/);
 });
 
-test("the close of the user's own worker brings its result to the session that started it, and a worker that is done closes", async () => {
+test("the close of the user's own worker brings its result to the session that started it, and ends the worker", async () => {
 	for (const role of ['main', undefined] as const) {
 		const setup = ownMachine();
 		const starter = role ? setup.main : { ...inSession(setup.base, 'i2') };
 		const { id, closeIn, worker: own } = await ownClose(setup, starter, 'holds — merged as abc123');
 		const asked = role ? 'i1' : 'i2';
 		assert.equal((await closeIn(own))?.context, `the result of Task feat-own waits for session ${asked}: its next prompt brings it\n${CLOSES}`);
-		assert.deepEqual(setup.calls.map((c) => c.slice(0, 2)), [['finish', id]], `a session with ${role ?? 'no'} role gets no prompt`);
+		assert.deepEqual(setup.calls.map((c) => c.slice(0, 2)), [['retire', id]], `a session with ${role ?? 'no'} role gets no prompt`);
 
 		setup.calls.length = 0;
 		assert.equal(await closeIn(starter), undefined, 'the starting session that closes the Task itself needs no report');
@@ -740,11 +807,11 @@ test("the close of the user's own worker brings its result to the session that s
 	}
 });
 
-test('a worker whose Done when does not hold, or whose result has no place, stays open', async () => {
+test('a worker whose Done when does not hold ends as one that is done, and one whose result has no place stays open', async () => {
 	const notMet = ownMachine();
 	const first = await ownClose(notMet, notMet.main, 'not met — the API is missing');
-	assert.equal((await first.closeIn(first.worker))?.context, 'the result of Task feat-own waits for session i1: its next prompt brings it');
-	assert.deepEqual(notMet.calls, []);
+	assert.equal((await first.closeIn(first.worker))?.context, `the result of Task feat-own waits for session i1: its next prompt brings it\n${CLOSES}`);
+	assert.deepEqual(notMet.calls, [['retire', first.id, 'feat-own', 'Done when not met: the API is missing']]);
 
 	const full = ownMachine();
 	const second = await ownClose(full, full.main, 'holds — merged');

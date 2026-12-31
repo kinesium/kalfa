@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { KalfaError } from '../../src/core/errors.ts';
 import { GitCutOff, needTime, withinLimit } from '../../src/core/git-limit.ts';
 import { machineName } from '../../src/core/machine-name.ts';
-import { freeLocks, metLock } from '../../src/core/memory/git-locks.ts';
+import { freeLocks } from '../../src/core/memory/git-locks.ts';
 import { commitHandEdits, type HomeProblem, problemsIn } from '../../src/core/memory/home.ts';
 import { changeWithin, LOCK_WAIT_MS, tryFileLock } from '../../src/core/memory/home-lock.ts';
 import { twoHomes } from '../../src/core/memory/homes.ts';
@@ -16,7 +16,8 @@ import type { Git } from './git-run.ts';
 import { changesBetween, commitOf, commitsBeyond, contains, homeGit, moveLiveFiles } from './home-git.ts';
 import { type Deadline, timeLeft } from './limited-git.ts';
 import type { Fault } from './home-files.ts';
-import { clearLeftMerge, clearMerge, faultsIn, finishMerge, mergeCommits, newerAt } from './merge.ts';
+import { clearMerge, faultsIn, finishMerge, mergeCommits, newerAt } from './merge.ts';
+import { clearLeftWorktree, clearWorktree } from './new-worktree.ts';
 import { type Held, putJoined, scanOutgoing, secretsFound } from './outgoing.ts';
 import { type AskWithoutLogin, provePrivate } from './private-remote.ts';
 import { Late, REMOTE_REF, RemoteHome } from './remote-home.ts';
@@ -177,24 +178,21 @@ export async function exportHome(env: NodeJS.ProcessEnv, file: string): Promise<
 	if (held) throw new KalfaError(`${secretsFound(held.findings, 'nothing was written')}. ${held.wayOut}`);
 	// git would replace a file that is there, and make a new one for everyone to read.
 	closeSync(openSync(file, 'wx', 0o600));
-	const { ok, said } = bundleOf(git, exportDir(home), head, file);
+	const { ok, said } = bundleOf(home, git, head, file);
 	if (ok) return chmodSync(file, 0o600);
 	rmSync(file, { force: true });
 	throw new KalfaError(`git made no bundle: ${said}`);
 }
 
-/** Bundles the commit `head` under the name HEAD, through a worktree `dir` that stays at it: the home can have gone on to a commit that nobody has scanned. */
-function bundleOf(git: Git, dir: string, head: string, file: string): { ok: boolean; said: string } {
-	const clear = () => {
-		rmSync(dir, { recursive: true, force: true });
-		git.run(['worktree', 'prune']);
-	};
-	clear();
+/** Bundles the commit `head` of the home under the name HEAD, through a worktree that stays at it: the home can have gone on to a commit that nobody has scanned. */
+function bundleOf(home: string, git: Git, head: string, file: string): { ok: boolean; said: string } {
+	const dir = exportDir(home);
+	clearLeftWorktree(home, dir, LOCK_WAIT_MS);
 	git.run(['worktree', 'add', '--quiet', '--detach', '--no-checkout', dir, head]);
 	try {
 		return homeGit(dir).attempt(['bundle', 'create', '--quiet', file, 'HEAD']);
 	} finally {
-		clear();
+		clearWorktree(home, dir);
 	}
 }
 
@@ -224,9 +222,6 @@ export async function dropRepair(env: NodeJS.ProcessEnv): Promise<boolean> {
 		return true;
 	});
 }
-
-/** A lock of git that a sync meets in the home is of one that lives, since those of the dead went at its start. */
-const troubleHere = (error: unknown): Trouble => (error instanceof KalfaError && metLock(error.message) ? { kind: 'moment' } : troubleOf(error));
 
 type Outcome = Pick<SyncResult, 'outcome' | 'reason' | 'wayOut' | 'trouble' | 'stop'>;
 
@@ -308,7 +303,7 @@ class SyncRun {
 			const stop = error instanceof Halt ? error.stop : undefined;
 			const wayOut = error instanceof Halt ? error.wayOut : undefined;
 			const reason = this.reasonOf(error);
-			const { block, passing } = stop ? {} : foundOf(troubleHere(error), { reason, wayOut }, Object.values(blocks));
+			const { block, passing } = stop ? {} : foundOf(troubleOf(error), { reason, wayOut }, Object.values(blocks));
 			const why = stop ? undefined : reason;
 			note({ blocks: blocksAt(this.step, blocks, block), passing, ...(this.step === 'send' ? { fault: undefined, unsent: why, wayOut } : { fault: why }) });
 			return this.halted(error);
@@ -321,7 +316,7 @@ class SyncRun {
 	}
 
 	private halted(error: unknown): Outcome {
-		const why = { reason: this.reasonOf(error), trouble: troubleHere(error) };
+		const why = { reason: this.reasonOf(error), trouble: troubleOf(error) };
 		if (error instanceof Halt) return { outcome: error.outcome, ...why, ...(error.wayOut && { wayOut: error.wayOut }), ...(error.stop && { stop: { ...error.stop, dir: mergeDir(this.home) } }) };
 		if (error instanceof KalfaError) return { outcome: 'failed', ...why };
 		throw error;
@@ -368,7 +363,7 @@ class SyncRun {
 
 	/** The repair of a merge that waited for a person becomes a commit to merge. Without one, what a killed sync left goes. */
 	private repaired(stop: Stop | undefined): void {
-		if (!stop) return clearLeftMerge(this.home, this.lockWait());
+		if (!stop) return clearLeftWorktree(this.home, mergeDir(this.home), this.lockWait());
 		const finished = finishMerge(this.home, stop);
 		if (finished === 'gone') return;
 		if ('stop' in finished) throw stopped(finished.stop);

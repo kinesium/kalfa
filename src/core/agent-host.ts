@@ -1,15 +1,15 @@
 // The session host as the host of Agents (ADR 0005): it lists its live
 // sessions with the Agent and role each was started with, starts a session for
-// an Agent with its first prompt, types a prompt into a live session, and
-// closes a session once its turn has ended, one that finished its Task with a
-// line on what came of it. It also tells the user that a result waits for a
-// session (waiting-results.ts). The nudge of a request thread and the close of
-// its request sessions go through it. booster is one, and so is each program that
-// speaks the contract (src/contract/host.ts). Herdr knows no Agents, so a session
-// in Herdr gets its threads at its session start instead.
+// an Agent with its first prompt, types a prompt into a live session, and hears
+// when the work of a session is over: its Task was closed, whatever came of it,
+// or its request thread is done or dropped. The host then keeps the session until
+// the user has seen the report, and ends it itself. It also tells the user that a
+// result waits for a session (waiting-results.ts). booster is one, and so is each
+// program that speaks the contract (src/contract/host.ts). Herdr knows no Agents,
+// so a session in Herdr gets its threads at its session start instead.
 import { type Role, ROLES } from './agents.ts';
 import { type BoosterExec, boosterCli, boosterProjects, boosterWithin } from './booster.ts';
-import { KalfaError } from './errors.ts';
+import { HostRefused, KalfaError } from './errors.ts';
 import { contractHost, hostExec } from '../contract/host.ts';
 import { type HostName, hostNameOf, hostSessionOf } from './host-session.ts';
 import { projectKey } from './memory/home.ts';
@@ -34,12 +34,15 @@ export interface HostAgentSession {
 	shell?: boolean;
 	/** None where the host does not say it. */
 	doing?: Doing;
-	/** Its agent's program ended, and the host only keeps its place for the user. */
+	/** Its agent's program does not run now, and the host keeps its place for the user. In booster it sleeps: a prompt wakes it. */
 	ended?: boolean;
 }
 
+/** The work that a session was started for, once it is over: its closed Task, with one line on what came of it, or its request thread. */
+export type EndedWork = { task: string; text: string } | { request: string };
+
 /** The host is older than the role: it starts no session with it, and nothing was started. */
-export class UnknownRole extends KalfaError {}
+export class UnknownRole extends HostRefused {}
 
 export interface AgentHost {
 	readonly name: HostName;
@@ -47,7 +50,7 @@ export interface AgentHost {
 	sessions(): HostAgentSession[];
 	/** The folder of the repository with the project key `key`, from the host's Project list. */
 	folderOf(key: string): string | undefined;
-	/** Starts an agent session for `agent` in `dir` with `prompt` as its first; returns its id. Throws UnknownRole when the host is older than `role`. */
+	/** Starts an agent session for `agent` in `dir` with `prompt` as its first; returns its id. Throws HostRefused when the host itself says that it started none, as UnknownRole when it is older than `role`; after another fault the session can still come. */
 	start(dir: string, agent: string, role: Role, prompt: string): string;
 	/** Sends `text` to the session `id` as its agent's next turn: booster keeps it while the agent works or asks, and while the user's unsent text stands in the input. Throws why, in a few words, when the host did not take it. */
 	prompt(id: string, text: string): void;
@@ -57,6 +60,8 @@ export interface AgentHost {
 	closeWhenIdle(id: string): void;
 	/** Ends the session `id` as closeWhenIdle does, as one that did its Task: the host keeps showing it, with `text`, until the user has seen the result. A host older than this only ends it. `text` is one line with words in it. Throws why, in a few words, when the host does not end it. */
 	closeFinished(id: string, task: string, text: string): void;
+	/** Says that the work of the session `id` is over, once its agent's turn has ended. The host keeps the session until the user has seen the report, and then ends it itself; until then it still takes a prompt. Returns false when the host is older than this, and then nothing has changed. Throws why, in a few words, when the host refuses. */
+	retire(id: string, work: EndedWork): boolean;
 	/**
 	 * Tells the user that a result waits: for the session `session`, or for the
 	 * main session of `agent` when that one does not live or none is given; a
@@ -64,6 +69,19 @@ export interface AgentHost {
 	 * says what ended. Throws why, in a few words, when the host tells no one.
 	 */
 	resultWaits(agent: string | undefined, session: string | undefined, line: string): void;
+}
+
+/**
+ * Ends the session `id`, whose work is over; returns whether it ends by itself. A
+ * host older than `retire` ends a session with its turn, before the user has seen
+ * anything of it, so there one whose Task does not hold (`holds`) stays open.
+ */
+export function endSession(host: AgentHost, id: string, work: EndedWork, holds = true): boolean {
+	if (host.retire(id, work)) return true;
+	if (!holds) return false;
+	if ('request' in work) host.closeWhenIdle(id);
+	else host.closeFinished(id, work.task, work.text);
+	return true;
 }
 
 /** Whether kalfa typed `prompt` into the session through its host: a request thread's nudge, the first prompt of a worker or an orchestrator, or the result of a worker for an orchestrator. One with a result's id is of an older kalfa, and can still wait in the host's queue. Another session's work waits on it. */
@@ -114,8 +132,10 @@ function boosterFailure(command: string, error: unknown): string {
 
 /** How booster's core says that it does not know a session's role. */
 const REFUSED_ROLE = /\bis not a role\b/;
+/** How booster passes on that its core answered, and started no session: with the request, then the reason. A core that did not answer in time can still start it. */
+const REFUSED_START = /^booster new: POST \/api\/sessions: /;
 
-/** booster through its command line: `list -json`, `project list -json`, `new`, `prompt`, `close -idle` and `result`. */
+/** booster through its command line: `list -json`, `project list -json`, `new`, `prompt`, `close -idle`, with `-until-seen` for a session whose work is over, and `result`. */
 export function boosterAgentHost(exec: BoosterExec = boosterCli): AgentHost {
 	const closeWhenIdle = (id: string): void => void exec(['close', '-idle', id]);
 	const prompt = (id: string, text: string): void => {
@@ -143,7 +163,8 @@ export function boosterAgentHost(exec: BoosterExec = boosterCli): AgentHost {
 				return exec(['new', '-kind', 'claude', '-dir', dir, '-agent', agent, '-role', role, '-prompt', prompt]).trim();
 			} catch (error) {
 				const reason = boosterFailure('new', error);
-				throw REFUSED_ROLE.test(reason) ? new UnknownRole(reason) : new KalfaError(reason);
+				if (REFUSED_ROLE.test(reason)) throw new UnknownRole(reason);
+				throw (error as { status?: number }).status === BOOSTER_USAGE || REFUSED_START.test(reason) ? new HostRefused(reason) : new KalfaError(reason);
 			}
 		},
 		prompt,
@@ -166,6 +187,17 @@ export function boosterAgentHost(exec: BoosterExec = boosterCli): AgentHost {
 			} catch (error) {
 				// A booster older than -finished ended nothing.
 				if ((error as { status?: number }).status === BOOSTER_USAGE) return closeWhenIdle(id);
+				throw new KalfaError(boosterFailure('close', error));
+			}
+		},
+		retire(id, work) {
+			const ended = 'task' in work ? ['-finished', work.task, id, work.text] : ['-request', work.request, id];
+			try {
+				exec(['close', '-idle', '-until-seen', ...ended]);
+				return true;
+			} catch (error) {
+				// A booster older than -until-seen changed nothing.
+				if ((error as { status?: number }).status === BOOSTER_USAGE) return false;
 				throw new KalfaError(boosterFailure('close', error));
 			}
 		},

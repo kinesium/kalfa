@@ -22,7 +22,7 @@ import { modeInWork } from '../../src/core/mode-in-work.ts';
 import { notPushed, taskBranches } from '../../src/core/task-record.ts';
 import { changeRecord } from '../../src/core/task-store.ts';
 import { askOrigin, bringCode, type Brought, clearUnfinished, CodeStop, commitsAhead, goingOnPath, KEPT_DAYS, machinesOf, OTHER_SYNC_MS, pickupLockPath, plainWorktree, readJson, receiveHome, stopBlock, thereWords, writeJson } from '../sync/api.ts';
-import { agentSessions, awayOf, type AwayWork, checkOthers, checkOwn, type Ground, groundOf, readyFor, refusalOf, sessionsIn, syncRefusal, type View, viewOf, type Work } from './continue-look.ts';
+import { agentSessions, awayOf, type AwayWork, checkOthers, checkOwn, type Ground, groundOf, othersAmong, readyFor, refusalOf, sessionsIn, syncRefusal, type View, viewOf, type Work } from './continue-look.ts';
 import { type CodeHere, continuePrompt } from './continue-prompts.ts';
 import { moveSide, sideHeldBy } from './elsewhere.ts';
 import { setStarter } from './start.ts';
@@ -162,7 +162,7 @@ async function bring(work: AwayWork, ground: Ground, view: View, { adapters }: C
 			const still = sessions.find(({ id }) => id === own?.id);
 			if (own && !still) throw new Refusal('busy', `${host.name} session ${own.id}, which had the Task here, ended at this moment; try again`);
 			if (still) checkOwn(work, still, host, work.from.machine);
-			if (ground.path) checkOthers(work, { ...ground, others: sessionsIn(ground.path, sessions).filter(({ id }) => id !== own?.id) });
+			if (ground.path) checkOthers(work, { ...ground, others: othersAmong(sessionsIn(ground.path, sessions), own?.id, host, env) });
 		};
 		const brought = await bringCode(offer, { ...options, ...(ground.path && { path: ground.path }), asksOrigin: true, beforeChange });
 		return { path: brought.path, branch: brought.bundle.branch, brought, ahead: brought.ahead, notes: [...codeNotes(brought, offer.machine), ...buildNotes(brought.built)] };
