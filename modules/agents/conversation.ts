@@ -10,7 +10,7 @@ import { oneLine } from '../../src/core/one-line.ts';
 import { CONVERSATION } from '../../src/core/session-env.ts';
 import { leaveResult, RESULT_MS } from '../../src/core/waiting-results.ts';
 import { type Left, noticeFailure } from './results.ts';
-import { isFromConversation, type Message, type SessionRef, type Thread, type Verb } from './threads.ts';
+import { isAnswerTakenBack, isFromConversation, type Message, type SessionRef, type Thread, type Verb } from './threads.ts';
 
 const SUMMARY_MAX = 200;
 
@@ -31,6 +31,7 @@ const NEWS: Partial<Record<Verb, (thread: Thread, by: string, show: string) => N
 
 function newsOf(thread: Thread): Message | undefined {
 	if (!isFromConversation(thread)) return undefined;
+	if (isAnswerTakenBack(thread)) return undefined;
 	const last = thread.messages.findLast(({ verb }) => verb !== 'note');
 	return last && last.by !== CONVERSATION && NEWS[last.verb] ? last : undefined;
 }

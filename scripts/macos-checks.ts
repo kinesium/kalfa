@@ -15,7 +15,7 @@ import { closeSync, cpSync, existsSync, globSync, mkdirSync, mkdtempSync, openSy
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { onlyPages } from './pages-only.ts';
+import { onlyPages } from '../src/core/pages.ts';
 
 const SYSTEM_PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));

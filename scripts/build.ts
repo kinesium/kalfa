@@ -10,7 +10,7 @@ import { type BuiltFile, CHUNKS, ENTRY, putBuild } from '../src/core/built-files
 import { shimText } from '../src/cli/shim-text.ts';
 import { guardBuild } from '../src/core/live-build.ts';
 
-// dist/ of the folder the machine runs kalfa from is live: only the default branch builds there.
+// dist/ of the folder the machine runs kalfa from is live: only the branch of the releases builds there.
 const verdict = guardBuild(process.cwd(), process.env, adapters.values());
 if (!verdict.build) {
 	console.error(verdict.reason);

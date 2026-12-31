@@ -113,7 +113,7 @@ function remove(name: string, dryRun: boolean, { env }: Io): AgentChangeJson {
 		const agent = theAgent(env, name, 'goes');
 		const { threads, problems } = scanThreads([agent.home]);
 		const live = threads.filter((thread) => isLive(thread) && (thread.to === name || thread.from.agent === name)).map(({ id }) => id);
-		if (live.length) throw new Refusal('live-threads', `Agent ${name} has live request threads: ${live.join(', ')}\nEnd each one first (kalfa agents request show <id>)`, live);
+		if (live.length) throw new Refusal('live-threads', `Agent ${name} has live request threads: ${live.join(', ')}\nEnd each one first (kalfa agents request show <id>)`, { threads: live });
 		const path = registryPath(agent.home);
 		const text = registryWithout(agent.home, name);
 		if (!dryRun) commitHome(agent.home, { write: [{ path, text }] }, `agents remove ${name}`);

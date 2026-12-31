@@ -5,10 +5,12 @@
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { z } from 'zod';
+import { untilNoGitWorks } from '../../src/core/memory/git-locks.ts';
 import { samePath } from '../../src/core/same-path.ts';
 import { taskIdOf } from '../../src/core/task-record.ts';
 import { type Worktree, worktreePath } from '../../src/core/worktree.ts';
 import { gitIn } from './git-run.ts';
+import { homeGit } from './home-git.ts';
 import { makingPath, readJson, writeJson } from './sync-folder.ts';
 
 const makingSchema = z.object({ main: z.string(), path: z.string() });
@@ -37,6 +39,18 @@ export function unfinishedIn(gitDir: string, path: string): string[] {
 			// The file that names the worktree comes after the lock.
 			return existsSync(link) ? isPlace(dirname(readFileSync(link, 'utf8').trim()), path) : basename(admin).startsWith(basename(path));
 		});
+}
+
+/** Takes the worktree `dir` of the home away, with what is in it, and with what git keeps of one that it did not finish. */
+export function clearWorktree(home: string, dir: string): void {
+	for (const left of [dir, ...unfinishedIn(join(home, '.git'), dir)]) rmSync(left, { recursive: true, force: true });
+	homeGit(home).run(['worktree', 'prune']);
+}
+
+/** The same for what a dead run left, after at most `waitMs` for the end of a git of it that still runs. */
+export function clearLeftWorktree(home: string, dir: string, waitMs: number): void {
+	if (existsSync(dir) || unfinishedIn(join(home, '.git'), dir).length) untilNoGitWorks(home, dir, waitMs);
+	clearWorktree(home, dir);
 }
 
 /** Takes away the worktree whose making a run before this one did not end. */

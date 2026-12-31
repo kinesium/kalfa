@@ -43,7 +43,22 @@ function packageRepo(branch = 'main'): string {
 	return root;
 }
 
-test('a build goes on when nothing runs the dist/ folder, or on the default branch', () => {
+/** Gives `root` an origin with `branches`, all at HEAD, whose default branch is `head`. */
+function withOrigin(root: string, head: string, ...branches: string[]): void {
+	for (const branch of branches) git(root, 'update-ref', `refs/remotes/origin/${branch}`, 'HEAD');
+	git(root, 'symbolic-ref', 'refs/remotes/origin/HEAD', `refs/remotes/origin/${head}`);
+}
+
+/** The branches of `candidates` that the guard lets build into the live dist/ of `root`; each is checked out for it. */
+function buildable(root: string, candidates: readonly string[]): string[] {
+	const env = { HOME: homeRunning(join(root, 'dist/kalfa-hook')), PATH: '' };
+	return candidates.filter((branch) => {
+		git(root, 'switch', '-q', '-C', branch);
+		return guardBuild(root, env, adapters).build;
+	});
+}
+
+test('a build goes on when nothing runs the dist/ folder, or on the branch that goes live', () => {
 	assert.deepEqual(buildVerdict([], 'feat/x', 'main', false), { build: true });
 	assert.deepEqual(buildVerdict([hookUse], 'main', 'main', false), { build: true });
 });
@@ -56,6 +71,7 @@ test('a build of another branch into a live dist/ is refused, with each live use
 	assert.match(reason, /the claude hooks: \/k\/dist\/kalfa-hook/);
 	assert.match(reason, /kalfa on PATH \(\/bin\/kalfa\): \/k\/dist\/kalfa\.mjs/);
 	assert.match(reason, /the branch feat\/x, not main/);
+	assert.match(reason, /git switch main && git pull --ff-only && npm ci && npm run build/);
 	assert.match(reason, /git worktree add --detach/);
 	assert.match(reason, new RegExp(`${ALLOW_LIVE_BUILD}=1`));
 	const detached = buildVerdict([hookUse], undefined, 'main', false);
@@ -99,6 +115,27 @@ test('the guard reads the branch and the live uses of a real checkout', () => {
 	assert.equal(guardBuild(root, env, adapters).build, false);
 	assert.equal(guardBuild(root, { ...env, [ALLOW_LIVE_BUILD]: '1' }, adapters).build, true);
 	assert.deepEqual(guardBuild(root, { HOME: tempDir(), PATH: '' }, adapters), { build: true }, 'a checkout nothing runs, such as CI or a scratch worktree');
+});
+
+test('where main holds the releases beside the default branch develop, main alone builds into a live dist/', () => {
+	const root = packageRepo('develop');
+	withOrigin(root, 'develop', 'develop', 'main', 'release/1.0.0');
+	assert.deepEqual(buildable(root, ['main', 'develop', 'feat/x', 'release/1.0.0', 'master']), ['main']);
+	git(root, 'switch', '-q', 'main');
+	git(root, 'switch', '-q', '--detach');
+	assert.equal(guardBuild(root, { HOME: homeRunning(join(root, 'dist/kalfa-hook')), PATH: '' }, adapters).build, false, 'a detached HEAD');
+});
+
+test('a repository with a single main branch builds that one alone into a live dist/', () => {
+	const root = packageRepo('main');
+	withOrigin(root, 'main', 'main', 'feat/x');
+	assert.deepEqual(buildable(root, ['main', 'develop', 'feat/x']), ['main']);
+});
+
+test('a branch main that only this checkout has holds no releases: the default branch goes live', () => {
+	const root = packageRepo('main');
+	withOrigin(root, 'trunk', 'trunk');
+	assert.deepEqual(buildable(root, ['main', 'trunk', 'feat/x']), ['trunk']);
 });
 
 test("the default branch is origin's HEAD, else main or master, whichever is there", () => {

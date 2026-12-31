@@ -7,12 +7,14 @@
 import { KalfaError } from './errors.ts';
 import { oneLine } from './one-line.ts';
 import type { Reply, ReplyKind } from './planner/reply.ts';
-import { type Parts, REMEMBER_PART, type Section, type SectionOrigin, type TaskEnd, type TaskRecord } from './task-record.ts';
+import { type Parts, REMEMBER_PART, type Section, type SectionOrigin, type TaskEnd, type TaskRecord, type Verdict, verdictOf } from './task-record.ts';
 import { STOP_REASONS } from './work-mode.ts';
 
 const BEFORE_PART = 'agents.before';
 const REPLY_PART = 'agents.reply';
 const UNDO_PART = 'agents.undo';
+/** Of a guided Task: the one that its card had before the user moved it to Ready again. */
+const EARLIER_PART = 'agents.earlier';
 /** In the close of an autonomous Task on a branch: what its work is, for the Task that goes on from it. */
 const AT_PART = 'agents.at';
 
@@ -75,6 +77,39 @@ export function afterOf({ sections }: Pick<TaskRecord, 'sections'>): After | und
 	const undoes = parts!.get(UNDO_PART)?.split(', ');
 	return { task, end, closedAt, ...(branch && { branch }), reply: { is: is as ReplyKind, ...(said && { text: said }), written }, ...(undoes && { undoes }) };
 }
+
+/** The Task that a card had before its guided one: it has ended, and the user moved the card to Ready again after that. */
+export interface Earlier {
+	task: string;
+	closedAt: string;
+	verdict: Verdict;
+}
+
+const EARLIER = /^(\S+), closed (\S+), (holds|not met|not answered)$/;
+
+/** When a closed Task ended; one from before the times were kept ended with its day. */
+export const endedAt = ({ closed, 'closed-at': at, started }: TaskRecord['header']): string => at ?? `${closed ?? started}T23:59:59.999Z`;
+
+export const earlierFrom = (record: TaskRecord): Earlier => ({ task: record.id, closedAt: endedAt(record.header), verdict: verdictOf(record) });
+
+/** The first Section of a Task whose card had one before it. */
+export function earlierSection({ task, closedAt: ended, verdict }: Earlier, closedAt: string, origin: SectionOrigin): Section {
+	const parts: Parts = new Map([
+		['Done', `The card of this Task had Task ${task} before, and the user moved it to Ready again after that one ended.`],
+		[EARLIER_PART, `${task}, closed ${ended}, ${verdict}`],
+	]);
+	return { title: `Its card had Task ${task} before`, closedAt, ...origin, parts };
+}
+
+/** The Task that the card had before this guided one; none where this is its first. */
+export function earlierOf({ sections }: Pick<TaskRecord, 'sections'>): Earlier | undefined {
+	const [, task, closedAt, verdict] = EARLIER.exec(sections[0]?.parts.get(EARLIER_PART) ?? '') ?? [];
+	return task && closedAt ? { task, closedAt, verdict: verdict as Verdict } : undefined;
+}
+
+/** What the session of a guided Task is told of the one before it. */
+export const earlierLines = (earlier: Earlier | undefined): string[] =>
+	earlier ? [`This card had a Task before, ${earlier.task}, which ended on ${earlier.closedAt} (Done when ${earlier.verdict}): read its close first (${showTask(earlier.task)}). The user moved the card to Ready again after that, so this is a new yes and a new Task.`] : [];
 
 /** Whether the Task was started by this reply. */
 export const isAfter = (record: TaskRecord, { task, written }: Reply): boolean => {

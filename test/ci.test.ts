@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { parse } from 'yaml';
 import { faults, type Job } from '../scripts/ci-verdict.ts';
-import { onlyPages } from '../scripts/pages-only.ts';
+import { onlyPages } from '../src/core/pages.ts';
 
 test('a change of pages alone is told from any other', () => {
 	assert.ok(onlyPages(['docs/plan.md', 'docs/adr/0001-kalfa-shape.md', 'CONTEXT.md']));

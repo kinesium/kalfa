@@ -6,23 +6,25 @@ import { UsageError } from './command.ts';
 import type { Io } from './io.ts';
 import { printJson, type RefusalJson, type RefusalReason } from './json.ts';
 
+/** What stands in the way, by its id: request threads, or a Task. */
+export type InTheWay = Pick<RefusalJson, 'threads' | 'task'>;
+
 export class Refusal extends KalfaError {
 	override name = 'Refusal';
 	readonly reason: RefusalReason;
-	/** The ids of the request threads that stand in the way. */
-	readonly threads?: string[];
+	readonly inTheWay: InTheWay;
 
-	constructor(reason: RefusalReason, message: string, threads?: string[]) {
+	constructor(reason: RefusalReason, message: string, inTheWay: InTheWay = {}) {
 		super(message);
 		this.reason = reason;
-		this.threads = threads;
+		this.inTheWay = inTheWay;
 	}
 }
 
 /** The refusal in the document; none for a wrong command line, which has the usage on stderr alone. */
 export function refusedJson(error: unknown): RefusalJson | undefined {
 	if (!(error instanceof KalfaError) || error instanceof UsageError) return undefined;
-	return { reason: error instanceof Refusal ? error.reason : 'other', message: error.message, threads: error instanceof Refusal ? error.threads : undefined };
+	return error instanceof Refusal ? { reason: error.reason, message: error.message, ...error.inTheWay } : { reason: 'other', message: error.message };
 }
 
 /** Runs the change `action`; with `json` its refusal is a document too. */

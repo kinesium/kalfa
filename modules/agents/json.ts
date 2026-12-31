@@ -4,7 +4,7 @@ import type { HostSessionJson, RefusalJson } from '../../src/cli/json.ts';
 import type { Agent } from '../../src/core/agents.ts';
 import type { WorkKind } from '../../src/core/work-kind.ts';
 
-/** `kalfa agents list --json`: `{ schema, registry, agents: AgentJson[], replies: ReplyKind[], problems: string[] }`; `registry` is the file's absolute path, and `replies` are the ones that the user can give to a Task that has ended: a kalfa from before them has no such key. */
+/** `kalfa agents list --json`: `{ schema, registry, agents: AgentJson[], replies: ReplyKind[], starts: WorkMode[], problems: string[] }`; `registry` is the file's absolute path, `replies` are the ones that the user can give to a Task that has ended, and `starts` are the kinds of Note that the session host starts itself, from no session (StartedJson): a kalfa from before them has no such key. `starts` stands there with the Module agents off too, and a start says `module-off` then. */
 export interface AgentJson {
 	name: string;
 	/** The project key of its Store, the one repository it owns; absent until the Agent has one. */
@@ -195,6 +195,71 @@ export interface ContinuedJson {
 	/** What the user should know, each in one line. */
 	notes: string[];
 }
+
+/**
+ * `kalfa agents worker --note <id> --json` and `kalfa agents orchestrator --note <id> --json`:
+ * `{ schema, ...StartedJson }`. A refusal has the exit code 1: `{ schema, action, refused:
+ * RefusalJson }`, with a StartReason. The same command runs again after a start that was cut off,
+ * and goes on with the same Task.
+ */
+export interface StartedJson {
+	action: 'start';
+	note: string;
+	task: string;
+	shortId: string;
+	/** The project key of its repository. */
+	project: string;
+	agent: string;
+	role: 'worker' | 'orchestrator';
+	/** `started`: a session was started now, for a new Task or for one that an earlier run made. `here`: its session lives already, so nothing was done. */
+	how: 'started' | 'here';
+	session: HostSessionJson;
+	/** The absolute path of the checkout it works in. */
+	dir: string;
+	/** Absent with `--name`. */
+	branch?: string;
+	/** What was done, each in one line, for a person. */
+	notes: string[];
+}
+
+/** Why a start from a Note started nothing. */
+export type StartReason =
+	| 'unknown-note'
+	/** A guided Note in the inbox, or one that is put off. */
+	| 'not-ready'
+	/** The Note is done or dropped. */
+	| 'closed'
+	| 'no-project'
+	/** No Agent owns the repository. */
+	| 'no-agent'
+	/** The project is closed to autonomous work. */
+	| 'project-closed'
+	/** The yes was given on another machine, or a session there has the Task. */
+	| 'other-machine'
+	/** A marked Note with no goal, Done when or kind. */
+	| 'incomplete'
+	/** Its Task is open under another branch or name, or cannot be read here; `task` has the id. */
+	| 'has-task'
+	/** Its Task has ended, and nothing newer says to go on; `task` has the id. */
+	| 'ended'
+	/** The branch or the name belongs to other work. */
+	| 'name-taken'
+	/** It goes on from commits that are not on this machine. */
+	| 'work-not-here'
+	/** The repository is not in the Project list of the session host. */
+	| 'not-in-booster'
+	/** The Module agents is off there. */
+	| 'module-off'
+	/** The session host does not know the role. */
+	| 'old-host'
+	/** The Note changed in this moment. From here on the same command can run again later. */
+	| 'changed'
+	/** Another start is at work here. */
+	| 'busy'
+	/** The session host does not answer. */
+	| 'no-host'
+	/** The session host did not say that it started the session: it said no, or its answer did not come. The Task is made and tied; `task` has the id. A session can still come after that, and the same command finds it. */
+	| 'not-started';
 
 /** Why `kalfa agents add` or `kalfa agents remove` did not change the registry. */
 export type AgentChangeReason = 'owned' | 'name-taken' | 'no-name' | 'no-repository' | 'no-key' | 'unknown-agent' | 'two-agents' | 'live-threads';

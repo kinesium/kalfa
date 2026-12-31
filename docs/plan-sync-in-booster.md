@@ -104,7 +104,7 @@ below does not need becomes a Note or a new Plan, not a new step.
 Rejected:
 
 - Syncs at events alone, because a window that stays open and in focus raises none and misses what the other machine sent.
-- An update of kalfa by itself, because kalfa would be built again under open sessions.
+- An update of kalfa by itself, because kalfa would be built again under open sessions. The Plan on [dev and release builds](plan-dev-and-release-builds.md) takes that reason away for the Operator's machines, and brings the update by itself there.
 - A Continue here by itself, because two machines would work on one Task, with sessions nobody asked for.
 - A second sync engine in booster, because the remote, the key, the conflicts and the boundary between projects would all be built twice (ADR 0004).
 

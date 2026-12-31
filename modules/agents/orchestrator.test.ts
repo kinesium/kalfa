@@ -52,7 +52,7 @@ test('a main session, and one with no role, starts an orchestrator in the main c
 		assert.match(out, /^Started orchestrator session new3 of Agent infra in .*\/proj on Task both-tools\.$/m);
 		assert.match(out, /Its result waits here until the user's next prompt brings it: do not wait in this turn\.$/m);
 		const ref = named(starter);
-		assert.deepEqual(calls, [['start', repo.main, 'infra', 'orchestrator', orchestratorPrompt('infra', ref, 'both-tools')]]);
+		assert.deepEqual(calls, [['start', repo.main, 'infra', 'orchestrator', orchestratorPrompt('infra', { starter: ref }, 'both-tools')]]);
 		assert.ok(promptsOf(calls).every((p) => isAgentPrompt(p) && !p.includes('\n')), 'the host types it, and the idle guard lets it pass');
 		const { header } = readRecord(repo.main, 'both-tools', base)!;
 		assert.deepEqual([header.goal, header['done-when'], header.starter, header.parts, header.branch, header.status], ['Change both tools', 'both are merged and work together', ref, [], undefined, 'open']);
@@ -244,8 +244,8 @@ test("a worker's result and a request's question and answer reach it as prompts 
 	const tree = join(repo.dir, 'proj.worktrees', 'feat-own');
 	const closed = await cli(host, tree, agentEnv(base, workerId, 'worker'), ['task', 'close'], '**Done when:** holds — merged as abc123\n');
 	assert.equal(closed.error, undefined);
-	assert.match(closed.out, new RegExp(`^told session ${own.id}, which started this work, of the result\nThis worker session closes once your turn has ended`, 'm'));
-	assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['prompt', own.id], ['finish', workerId]]);
+	assert.match(closed.out, new RegExp(`^told session ${own.id}, which started this work, of the result\nDo the Cleanup of the Task in this turn, and start no new work\\. This worker session ends by itself`, 'm'));
+	assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['prompt', own.id], ['retire', workerId]]);
 	assert.match(calls[0]![2]!, /^kalfa worker result: Task feat-own closed \(Done when holds\): Make my change\. .*check its proof, then go on with the parts that waited for it, or give what is left to another worker\.$/);
 
 	const receiver = agentEnv(base, 't1', 'request', 'tools');
@@ -289,7 +289,7 @@ test('two orchestrators in one checkout each find their own Task with no --task,
 	const [one, two] = orchestrators as [typeof orchestrators[0], typeof orchestrators[0]];
 	await worker(root, one.env, ownArgs(), host);
 	const stopped = await cli(host, root, one.env, ['task', 'close', '--task', 'feat-own'], '**Done when:** holds — done another way\n');
-	assert.doesNotMatch(stopped.out, /closes once your turn/);
+	assert.doesNotMatch(stopped.out, /ends by itself/);
 	assert.match((await cli(host, root, one.env, ['task', 'show', '--handoff'])).out, /^Task one: /);
 	assert.match((await cli(host, root, one.env, section('second'), '**Done:** x\n')).out, /one\.md$/);
 	// Also one whose result goes to another session.
@@ -350,12 +350,12 @@ test('the JSON names the session that has an orchestrator\'s Task, open and clos
 	assert.deepEqual([shown.status, shown.session], ['closed', expected.one]);
 });
 
-test('its close brings the result to the session that started it and ends its session; one whose Done when does not hold stays open', async () => {
+test('its close brings the result to the session that started it and ends its session, whether the Done when holds or not', async () => {
 	const { base, root, own, host, calls } = await started();
 	const closed = await cli(host, root, own.env, ['task', 'close'], '**Done when:** holds — both merged, tested together\n');
 	assert.equal(closed.error, undefined);
-	assert.match(closed.out, /^the result of Task both-tools waits for session i1: its next prompt brings it\nThis orchestrator session closes once your turn has ended: do the Cleanup of the Task in this turn, and start no new work\.$/m);
-	assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['finish', own.id]]);
+	assert.match(closed.out, /^the result of Task both-tools waits for session i1: its next prompt brings it\nDo the Cleanup of the Task in this turn, and start no new work\. This orchestrator session ends by itself, at the latest once the user has seen the result\.$/m);
+	assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['retire', own.id]]);
 	assert.deepEqual(calls[0]!.slice(2), [own.task, 'both merged, tested together']);
 	const [result] = waitingResults(base);
 	assert.equal(result?.session?.id, 'i1');
@@ -367,8 +367,8 @@ test('its close brings the result to the session that started it and ends its se
 
 	const open = await started();
 	const notMet = await cli(open.host, open.root, open.own.env, ['task', 'close'], '**Done when:** not met — the user stopped it\n');
-	assert.doesNotMatch(notMet.out, /closes once your turn/);
-	assert.deepEqual(open.calls, []);
+	assert.match(notMet.out, /This orchestrator session ends by itself/);
+	assert.deepEqual(open.calls, [['retire', open.own.id, open.own.task, 'Done when not met: the user stopped it']]);
 	assert.match(waitingResults(open.base)[0]!.text, /^Task both-tools closed by its orchestrator: .*\n {2}Done when: not met — the user stopped it\n/);
 });
 

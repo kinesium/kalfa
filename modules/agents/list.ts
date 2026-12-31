@@ -5,6 +5,7 @@ import { type Agent, placementProblems, readRegistries, registryPath, registryPr
 import { sessionContext } from '../../src/core/memory/session-layers.ts';
 import { REPLIES } from '../../src/core/planner/reply.ts';
 import { loadProject } from '../../src/core/project.ts';
+import { WORK_MODES } from '../../src/core/work-mode.ts';
 import { type Command, parseCommandArgs } from '../../src/cli/command.ts';
 import { agentJson } from './json.ts';
 import { jsonOption, printJson } from '../../src/cli/json.ts';
@@ -30,7 +31,7 @@ export const listAgents: Command = {
 		const agents = readRegistries(place.reads);
 		const problems = [...registryProblems(agents), ...placementProblems(io.env, place, agents)];
 		if (values.json) {
-			printJson(io, { registry: registryPath(place.home), agents: agents.map(agentJson), replies: REPLIES, problems });
+			printJson(io, { registry: registryPath(place.home), agents: agents.map(agentJson), replies: REPLIES, starts: WORK_MODES, problems });
 			return 0;
 		}
 		printList(io, {

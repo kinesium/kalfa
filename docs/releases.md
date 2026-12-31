@@ -24,7 +24,7 @@ A release has three files: `kalfa-<number>.tar.gz`, which is the package, `kalfa
 ## The review
 
 The review reads everything since the last tag as one change.
-It looks first where a fault costs the most: data that is lost or changed in the Memory home, the Notes and the Task Records; the locks and time limits of the sync; settings and files of the user that kalfa writes; and the commands and JSON that a harness or a session host reads, as [the contract](contract.md) and its `protocol` number promise them.
+It looks first where a fault costs the most: data that is lost or changed in the Memory home, the Notes and the Task Records; the locks and time limits of the sync; settings and files of the user that kalfa writes; the commands and JSON that a harness or a session host reads, as [the contract](contract.md) and its `protocol` number promise them; the guardrails, when they let through what they are there to stop; and the release pipeline, when it can publish without both good results or with other files than were judged.
 A fault in one of these is bad, and so is personal content in the repository or the package.
 A fault is proved by a run in a throwaway home, never against one that is in use.
 
@@ -45,14 +45,17 @@ The lid of the Mac stays open until the command ends: it keeps an idle Mac awake
 So a failure in a run in which the Mac slept writes nothing, and the checks run again; a pass stays good.
 `release:review` ends with 0 when the result is written and with 2 when it is not.
 
-When a repair is urgent and the checks or the review cannot run in time, a maintainer sets the result by hand, with the reason:
+When a repair is urgent and the checks or the review cannot run in time, a maintainer sets the result by hand, in their own terminal and with the reason:
 
 ```sh
 npm run release:checks -- <commit> --urgent "<reason>"
 npm run release:review -- <commit> --urgent "<reason>"
 ```
 
-The result is then good and says `urgent: <reason>`.
+The command shows the commit, its number and what is missing or bad on it now, and asks for the number of the release.
+Only that answer writes the result, which is then good and says `urgent: <reason>`.
+With another answer, or without a terminal, as in the shell of an agent, it writes nothing and ends with 2, and no option or variable changes that.
+It does not stop an agent that sets out to get around it: one can make a pseudo terminal with `script` or `expect` and type the number, or write the status with `gh`, and GitHub cannot tell an agent from the person whose login it uses.
 
 ## The publication
 

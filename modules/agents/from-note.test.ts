@@ -39,7 +39,7 @@ test('a named worker and an orchestrator start from a Note too', async () => {
 	const { out, error } = await orchestrator(two.infra, two.main, ['--note', 'aa01', '--name', 'both-tools'], two.host);
 	assert.equal(error, undefined);
 	assert.match(out, /It is autonomous, so it asks the user nothing\. Its result waits here/);
-	assert.deepEqual(two.calls, [['start', two.root, 'infra', 'orchestrator', orchestratorPrompt('infra', starter, 'both-tools', words)]]);
+	assert.deepEqual(two.calls, [['start', two.root, 'infra', 'orchestrator', orchestratorPrompt('infra', { starter }, 'both-tools', words)]]);
 	assert.deepEqual([(await two.get()).task, readRecord(two.root, 'both-tools', two.base)!.header.mode], [{ id: 'both-tools' }, 'autonomous']);
 });
 
@@ -47,7 +47,7 @@ test('the first prompt says what does not hold, in one line, and a guided one is
 	const prompt = workerPrompt('infra', { starter }, 'feat-own', 'feat/own', { mode: 'autonomous', card: { id: 'aa01' } });
 	assert.ok(!prompt.includes('\n'));
 	for (const says of [/kalfa planner note show aa01/, /Ask them nothing/, /--end design/, /--end stopped --reason <reason>/, /payment, infrastructure, install, secret, data-loss, unclear-goal, failed/, /in the skill worker/, /in the skill design-by-kind/, /in the rules/, /writes no second Note/, /Alternative:/, /first what is needed and the question to the user, in one or two sentences, and then the recommendation with its reason, which begins with "I recommend"/, /commit all of the work before the close/]) assert.match(prompt, says);
-	assert.match(orchestratorPrompt('infra', starter, 'both', { mode: 'autonomous' }), /in the skill orchestrator .* Every other rule holds/);
+	assert.match(orchestratorPrompt('infra', { starter }, 'both', { mode: 'autonomous' }), /in the skill orchestrator .* Every other rule holds/);
 	assert.deepEqual(autonomousLines(undefined, 'worker'), []);
 	assert.doesNotMatch(workerPrompt('infra', { starter }, 'feat-own', 'feat/own'), /autonomous|planner note show/);
 });
@@ -59,7 +59,7 @@ test('a start is refused with nothing started where the Note may not start one',
 		['a Task already', ({ set }) => set({ task: { id: 'feat-other' } }), /^aa01: it has a Task already: feat-other$/],
 		['a Task of another repository', ({ set }) => set({ task: { id: 'feat-own', key: 'github.com/o/app' } }), /^aa01: it has a Task already: feat-own \(github\.com\/o\/app\)$/],
 		['no goal, no line, no kind', ({ set }) => set({ goal: null, doneWhen: null, kind: null }), /^aa01: it cannot start before it has a goal and a Done when and a kind of work/],
-		['closed', ({ set }) => set({ state: 'done', result: 'So' }), /^aa01: only a Note in the inbox starts, and this one is done$/],
+		['closed', ({ set }) => set({ state: 'done', result: 'So' }), /^aa01: only a Note in the inbox or in Ready starts, and this one is done$/],
 	];
 	for (const [what, change, says] of cases) {
 		const setup = await marked();

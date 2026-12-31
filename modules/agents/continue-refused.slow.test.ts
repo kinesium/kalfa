@@ -99,6 +99,9 @@ test('a checkout here that another session works in, or that has work of its own
 	await two.leaves(dir);
 	await one.lists();
 
+	// One whose own work is over still lives there until the user has seen its result, and is in no way.
+	task(one, 'many-parts', { status: 'closed', closed: '2026-12-30', parts: [] });
+	opens(one, 'finished', tree, { role: 'orchestrator', task: 'many-parts' });
 	opens(one, 'stranger', tree, { task: 'feat-other' });
 	await refuses(one, 'checkout-in-use', /^booster session stranger \(worker\) works in \S+feat-x, where Task feat-x would go on, and is not on this Task; end it first$/);
 	one.sessions.pop();

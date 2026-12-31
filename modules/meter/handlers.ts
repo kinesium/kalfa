@@ -192,7 +192,7 @@ export function sectionClose(event: EventOf<'section.close'>, context: Context, 
 /** Auto mode at a Task close: the Reset follows the Cleanup, when the turn ends; the session then goes on. */
 export function taskClose(event: EventOf<'task.close'>, context: Context, deps: ResetDeps): HandlerResult | undefined {
 	if (event.subagent) return undefined;
-	// The Task of a worker or an orchestrator is its whole work: no next work to go on with, and the agents Module closes the session when it is done.
+	// The Task of a worker or an orchestrator is its whole work: no next work to go on with, and the session host ends the session once the user has seen the result.
 	if (taskRoleOf(context.env)) return undefined;
 	const { refused } = startReset(pointOf(event, context, event.task, 'task'), deps);
 	if (refused) return undefined;

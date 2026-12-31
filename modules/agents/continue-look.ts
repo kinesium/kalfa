@@ -26,6 +26,7 @@ import { lastWrite, scanRecordsOf } from '../../src/core/task-store.ts';
 import { type Block, bothWentOn, type CodeStop, codeThere, type CodeThere, isJoinedIn, isSameThere, type Machines, machinesOf, newestOf, type Offer, offersOf, type OtherMachine, readStop, reasonLine, stateHere, stopBlock, type StopKind, type Trouble } from '../sync/api.ts';
 import { reportingCheckout } from './start.ts';
 import { scanThreads, type Thread } from './threads.ts';
+import { isFinished } from './work-over.ts';
 
 /** A Task of a Shared project. */
 export interface Work {
@@ -262,6 +263,9 @@ export function hasWork({ record }: Pick<Work, 'record'>, main: string, path: st
 /** The live sessions in the checkout `path`. */
 export const sessionsIn = (path: string, sessions: readonly HostAgentSession[]): HostAgentSession[] => sessions.filter(({ dir }) => samePath((existsSync(dir) && repoRootOf(dir)) || dir, path));
 
+/** The sessions among `there` that are at other work than the one with the id `own`; a finished one has none. */
+export const othersAmong = (there: readonly HostAgentSession[], own: string | undefined, host: AgentHost, env: NodeJS.ProcessEnv): HostAgentSession[] => there.filter((session) => session.id !== own && !isFinished(session, host, env));
+
 /** The checkout of the work and the sessions in it. Refused is only what is wrong with this machine. */
 export function groundOf(work: Work, view: View): Ground {
 	const { record, project, role } = work;
@@ -274,7 +278,7 @@ export function groundOf(work: Work, view: View): Ground {
 	const path = checkoutsOf(main).find((checkout) => checkout.branch === branch && existsSync(checkout.path))?.path;
 	const there = path ? sessionsIn(path, sessions) : [];
 	const own = path ? there.find((session) => hasWork(work, main, path, session, host, view.env)) : undefined;
-	return { agent, host, main, path, own, others: there.filter((session) => session !== own), sessions };
+	return { agent, host, main, path, own, others: othersAmong(there, own?.id, host, view.env), sessions };
 }
 
 /** Refuses a session that cannot take the work back now: its files would change under it, and its prompt would wait. */

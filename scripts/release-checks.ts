@@ -2,7 +2,7 @@
 // `release/checks` for it (docs/releases.md).
 //
 //   npm run release:checks -- <full commit id>
-//   npm run release:checks -- <full commit id> --urgent "<reason>"     by hand, by a maintainer, with no run
+//   npm run release:checks -- <full commit id> --urgent "<reason>"     with no run, by a maintainer, who answers in their own terminal
 //
 // The commit comes from GitHub into an empty folder, and its own check:macos runs
 // there, so neither this checkout nor its version of the checks has a part in the
@@ -13,27 +13,10 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { command, fullCommit, type GitHub, gh, REPOSITORY, urgentSentence, writeResult } from './release-github.ts';
+import { command, fullCommit, type GitHub, gh, linuxCi, REPOSITORY, writeResult } from './release-github.ts';
+import { ownTerminal, type Terminal, writeUrgentResult } from './release-urgent.ts';
 
 const USAGE = 'usage: npm run release:checks -- <full commit id> [--urgent "<reason>"]';
-
-interface CiRun {
-	event: string;
-	head_sha: string;
-	run_number: number;
-	status: string;
-	conclusion: string | null;
-}
-
-/** How the newest run of the CI for each event ended on this commit. */
-export function linuxCi(github: GitHub, commit: string): 'none' | 'running' | 'green' | 'red' {
-	const { workflow_runs: all } = github.get(`repos/${REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${commit}&per_page=100`) as { workflow_runs: CiRun[] };
-	const ofCommit = all.filter(({ head_sha }) => head_sha === commit).toSorted((a, b) => a.run_number - b.run_number);
-	const newest = [...new Map(ofCommit.map((run) => [run.event, run])).values()];
-	if (newest.length === 0) return 'none';
-	if (newest.some(({ status, conclusion }) => status === 'completed' && conclusion !== 'success')) return 'red';
-	return newest.every(({ status }) => status === 'completed') ? 'green' : 'running';
-}
 
 /** Runs the commit's own checks in a copy that holds nothing else; whether all of them passed. */
 function checksPass(commit: string, source: string): boolean {
@@ -78,17 +61,21 @@ export interface Surroundings {
 	pause: number;
 	looks: number;
 	keepAwake(): SecondsAsleep;
+	terminal: Terminal;
 }
 
-export async function checks(args: readonly string[], { github, source, pause, looks, keepAwake }: Surroundings): Promise<number> {
+export async function checks(args: readonly string[], { github, source, pause, looks, keepAwake, terminal }: Surroundings): Promise<number> {
 	const [id, flag, reason, ...more] = args;
 	if ((flag !== undefined && flag !== '--urgent') || more.length > 0) throw new Error(USAGE);
 	const commit = fullCommit(id);
+	if (flag) {
+		await writeUrgentResult(github, terminal, commit, 'release/checks', reason);
+		return 0;
+	}
 	const write = (good: boolean, sentence: string): number => {
 		writeResult(github, commit, 'release/checks', good, sentence);
 		return good ? 0 : 1;
 	};
-	if (flag) return write(true, urgentSentence(reason));
 
 	const secondsAsleep = keepAwake();
 	const before = linuxCi(github, commit);
@@ -107,4 +94,4 @@ export async function checks(args: readonly string[], { github, source, pause, l
 	return ci === 'green' ? write(true, 'Every check passed on macOS and in the Linux CI') : write(false, 'The Linux CI is not green');
 }
 
-if (import.meta.main) await command('release:checks', () => checks(process.argv.slice(2), { github: gh, source: `https://github.com/${REPOSITORY}.git`, pause: 15_000, looks: 120, keepAwake: keepMacAwake }));
+if (import.meta.main) await command('release:checks', () => checks(process.argv.slice(2), { github: gh, source: `https://github.com/${REPOSITORY}.git`, pause: 15_000, looks: 120, keepAwake: keepMacAwake, terminal: ownTerminal }));

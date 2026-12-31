@@ -7,6 +7,7 @@
 // looks for it (src/core/own-task.ts). A name is taken by one Task: an
 // orchestrator's and a worker's, a branch's and a closed one's count alike.
 import { startTask } from '../planner/api.ts';
+import { Refusal } from '../../src/cli/refusal.ts';
 import { UnknownRole } from '../../src/core/agent-host.ts';
 import { type Agent, aRole, type TaskRole } from '../../src/core/agents.ts';
 import { KalfaError } from '../../src/core/errors.ts';
@@ -20,7 +21,8 @@ import { type TaskRecord, taskIdOf } from '../../src/core/task-record.ts';
 import { readRecord } from '../../src/core/task-store.ts';
 import { gitRun } from '../../src/core/worktree.ts';
 import { goOnHere, heldTask, taskHeldBy } from './elsewhere.ts';
-import { reportingCheckout, requireWork, setStarter, type StartDeps, type Started, type Work, type WorkSource, type WorkWords, wordsOf } from './start.ts';
+import { liveOf, reportingCheckout, requireWork, setStarter, type StartDeps, type Started, type Work, type WorkSource, type WorkWords, wordsOf } from './start.ts';
+import { isFinished } from './work-over.ts';
 
 /** The work given to a session under a name. */
 export interface NamedOrder extends Work {
@@ -62,10 +64,10 @@ function earlierTask(main: string, task: string, { role, source, command }: Name
 	if (record) {
 		const { status, thread } = record.header;
 		const whose = isOfKind ? (thread ? `, for thread ${thread}` : '') : `, and is no ${role}'s${role === 'worker' ? ' with a name' : ''}`;
-		throw new KalfaError(`Task '${task}' exists (${status}${whose}); give another --name`);
+		throw new Refusal('name-taken', `Task '${task}' exists (${status}${whose}); give another --name`);
 	}
 	const branch = branchOfTask(main, task, git);
-	if (branch) throw new KalfaError(`--name ${task}: the branch ${branch} has the Task of that name, so its sessions would write in the ${role}'s; give another --name`);
+	if (branch) throw new Refusal('name-taken', `--name ${task}: the branch ${branch} has the Task of that name, so its sessions would write in the ${role}'s; give another --name`);
 	return undefined;
 }
 
@@ -73,9 +75,9 @@ function earlierTask(main: string, task: string, { role, source, command }: Name
 function refuseRunning(main: string, task: string, role: TaskRole, { host, env }: StartDeps): void {
 	const running = host.sessions().find((s) => {
 		const line = s.role === role ? readLine(env, sessionHere(host.name, s.id, env)) : undefined;
-		return line?.task === task && samePath(mainCheckout(line.repo), main);
+		return line?.task === task && samePath(mainCheckout(line.repo), main) && !isFinished(s, host, env);
 	});
-	if (running) throw new KalfaError(`${role} session ${running.id} already works on Task ${task}; give another --name for other work`);
+	if (running) throw new Refusal('name-taken', `${role} session ${running.id} already works on Task ${task}; give another --name for other work`);
 }
 
 /** Uses the Task of an earlier start as it is, but its close reports to the session that starts it now. */
@@ -90,8 +92,8 @@ function startSession(main: string, task: string, words: WorkWords, agent: Agent
 		return host.start(main, agent.name, role, prompt(task, words));
 	} catch (error) {
 		const stays = `Task ${task} stays open, so the same command can run again`;
-		if (!(error instanceof UnknownRole)) throw new KalfaError(`${host.name} could not start the ${role} session: ${(error as Error).message}. ${stays}`);
-		throw new KalfaError(`this ${host.name} cannot start ${aRole(role)} session: it is older than that role (${error.message}). ${stays} once a newer ${host.name} runs${meanwhile ? `. ${meanwhile}` : ''}`);
+		if (!(error instanceof UnknownRole)) throw new Refusal('not-started', `${host.name} could not start the ${role} session: ${(error as Error).message}. ${stays}`, { task });
+		throw new Refusal('old-host', `this ${host.name} cannot start ${aRole(role)} session: it is older than that role (${error.message}). ${stays} once a newer ${host.name} runs${meanwhile ? `. ${meanwhile}` : ''}`);
 	}
 }
 
@@ -105,8 +107,8 @@ export function startNamed(kind: NamedKind, agent: Agent, order: NamedOrder, dep
 	const earlier = earlierTask(main, task, kind, deps);
 	if (!earlier) requireWork(order, `'${task}' of ${aRole(role)}`);
 	refuseRunning(main, task, role, deps);
-	const { goal, doneWhen, kind: workKind, mode, plan, card, after } = order;
-	const make = () => (earlier ? reuse(main, earlier.record, source, env) : `Task ${task} started: ${startTask(loadProject(main)!, task, { goal, doneWhen, kind: workKind, mode, plan, after, named: true, ...source, ...(role === 'orchestrator' && { parts: [] }) }, env)}`);
+	const { goal, doneWhen, kind: workKind, mode, plan, card, after, earlier: cardBefore } = order;
+	const make = () => (earlier ? reuse(main, earlier.record, source, env) : `Task ${task} started: ${startTask(loadProject(main)!, task, { goal, doneWhen: doneWhen || undefined, kind: workKind, mode, plan, after, earlier: cardBefore, live: liveOf(order), named: true, ...source, ...(role === 'orchestrator' && { parts: [] }) }, env)}`);
 	const note = card ? card.claim(make) : make();
 	const session = startSession(main, task, wordsOf(order, earlier?.record), agent, kind, host);
 	const held = sessionHere(host.name, session, env);

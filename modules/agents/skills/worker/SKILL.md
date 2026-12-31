@@ -73,6 +73,17 @@ kalfa agents worker --name <name> "<goal>" \
 It has no branch, no worktree and no build. It runs in the main checkout, where
 it changes no file, and the result is the answer in its Task Record.
 
+Work that is a Note already starts from it: `kalfa agents worker --note <id>`
+with `--branch` or `--name`, and nothing else beside it; for work with several
+parts, `kalfa agents orchestrator --note <id> --name <name>`. The Note has to have the
+user's yes: they moved it to Ready, or marked it as autonomous. Its goal, Done
+when and kind go into the Task, and the Note is tied to it. The session host can
+start such a card itself, with no turn here; the result then comes as any other.
+
+A marked Note makes an autonomous Task: its session asks the user nothing, and they
+read its close. The mark is the user's alone, so never mark a Note. When the command
+refuses a marked one, tell the user its line, and start that work in no other way.
+
 Both start the Task with this session as its starter, and start the worker
 through the session host with the Task as its first prompt. Tell the user in one line
 per worker which session has it, with its short id, then end the turn: never wait for a worker in
@@ -151,6 +162,18 @@ for each result:
    next worker of a plan they said yes to, or a worker for what is left when the
    Done when did not hold. Otherwise ask, and end the turn.
 
+A result can name next steps, each a Note that waits for the user's yes. Tell
+the user what they are, by their title; when they say yes to one, start it with
+`--note` once they moved it to Ready, else with its goal and `--done-when`. What it
+says that nobody checked is told too.
+
+An autonomous Task can also end at a design, or stopped for a reason such as a
+payment; its brief says so behind "Mode:". Tell the user that end and what it needs
+from them. Start no worker for what is left and write no Note for it: the card of the
+work is the place for their yes. A marked card whose Task was done or stopped goes on
+only after the user's reply to that Task, which they alone give. Then the same command
+with a new `--branch` or `--name` starts the next Task.
+
 A result comes once. It outlives a `/clear`, and when this session has ended, the
 Agent's main session gets it. The end of a request that this session sent comes
 in the same way (the request skill). When the user asks how work stands, look at
@@ -160,20 +183,53 @@ An orchestrator session goes on by itself, so it gets a worker's result as the
 prompt "kalfa worker result: Task <task> closed (Done when …)"; the orchestrator
 skill says how it goes on.
 
-A worker whose Done when holds closes its session once its turn has ended, and
-the session host tells the user the first 300 characters of its proof: in booster
-its row in the Agents tree stays with them until the user has seen the result.
-One whose Done when does not hold stays open, so the user can look at it.
+With the close of its Task the work of a worker or an orchestrator is over,
+whether the Done when holds or not. The session host tells the user the first 300
+characters of the proof, or of what is missing, and keeps the session until they
+have seen the result. Until then they can still talk to it; then it ends by
+itself. A result or an answer that comes later goes where that of an ended
+session goes. A session stays open when its result reached no one, and, with a
+session host from before 2026-12-30, when its Done when does not hold.
 
 ## In a worker session
 
 A first prompt "kalfa worker: …" gives this session one Task, for a request
-thread or for the session that started it. Work only on that Task, under the
-repository's rules; a step that needs the user's yes still waits for it
-here. Record each logical Section with `kalfa planner section close`, and close the Task
+thread, for the session that started it, or from a card that the user moved to
+Ready or marked as autonomous, which the session host started itself. Work only on
+that Task, under the repository's rules; a step that needs the user's yes still waits
+for it here. Record each logical Section with `kalfa planner section close`, and close the Task
 with `kalfa planner task close` when its Done when holds or cannot hold. The close
-reports the result; do the Cleanup in the same turn, then end it. A worker
-starts no workers.
+reports the result; do the Cleanup in the same turn, start no new work, then end
+it. The session ends by itself, at the latest once the user has seen the result.
+When the Done when does not hold, say in your last text what is left: the user can
+still talk to this session until then. A worker starts no workers.
+
+When the first prompt says that the Task is autonomous, that prompt goes before this
+skill. Ask the user nothing: where a choice is open, take your own recommendation and
+write it down as a decision with its alternative. A rule that wants their yes before a
+step still holds, and there the Task stops. Close it with one of the three ends that
+the prompt names. When a later prompt says that the user made the work guided, this
+skill holds whole again.
+
+The close also says what is left, so that nobody has to ask this session again:
+
+- A next step that waits for the user's yes becomes a Note first (`kalfa planner
+  note add`), with a goal, a Done when and a kind. The close names it with
+  `--next-card <id>`, once for each. It can be of another project, for work of
+  another Agent. The Task stays open when a card lacks one of these.
+- **Not checked:** says what nobody checked, such as a system that was not there
+  to try it on, or the word `none`.
+
+A card that the user moved to Ready can be a title alone. The first prompt then
+says what is missing: before any other work write the goal, the Done when and the
+kind from the user's words, on the Task (`kalfa planner task update`) and on the
+Note (`kalfa planner note change <id>`). A question that only the user can answer is
+asked here first. Without a Done when the Task does not close.
+
+When the work has to wait for another card, say so on the card, in the way that
+the first prompt names where the session host has one, and end the turn with the
+Task open. The session host wakes this session with a prompt when the other card
+has its result. Do not wait in the turn, and do not close the Task for it.
 
 When the Task is a design or a Plan, or its work is of the kind Screen, Structure
 or Direction, load the skill `design-by-kind` first, where there is one.
@@ -195,8 +251,9 @@ gives it to a worker with a branch.
 
 ### Talk with the user
 
-A choice that is the user's is asked in this session, not in the one that
-started it. For a design or a plan:
+This part is for guided work; in an autonomous Task nothing is asked. A choice that
+is the user's is asked in this session, not in the one that started it. For a design
+or a plan:
 
 1. Read first: the code, the records and the pages, so that no question asks
    what they already answer.

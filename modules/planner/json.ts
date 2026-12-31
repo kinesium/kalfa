@@ -11,7 +11,7 @@ import { openAnywhere, type Plan, type PlanPart, type PlanStatus, type PlanStep,
 import { taskShortId } from '../../src/core/short-id.ts';
 import { afterOf } from '../../src/core/task-after.ts';
 import type { Live } from '../../src/core/task-live.ts';
-import { type Debrief, debriefOf, nextLine, type Parts, taskBranches, type TaskEnd, type TaskRecord } from '../../src/core/task-record.ts';
+import { type Debrief, debriefOf, nextCardsOf, nextLine, partName, type Parts, spokenParts, taskBranches, type TaskEnd, type TaskRecord } from '../../src/core/task-record.ts';
 import { lastWrite } from '../../src/core/task-store.ts';
 import type { WorkKind } from '../../src/core/work-kind.ts';
 import type { WorkMode } from '../../src/core/work-mode.ts';
@@ -70,6 +70,8 @@ export interface TaskJson {
 	sectionTimes: (string | null)[];
 	/** What comes next in one line: the first open step, else the first line of the Next part of the close or of the last Section. */
 	next?: string;
+	/** The ids of the Notes that the close names as the next steps; absent where it names none. A Note of another project is among them by its id alone. */
+	nextCards?: string[];
 	/** Where the work stands now; absent when nobody wrote it down. */
 	live?: LiveJson;
 	/** Only in the list: the sessions of this machine that wrote to it last, the newest first, by the name of their host or harness and its id of them. */
@@ -135,7 +137,7 @@ export interface TaskDetailJson extends TaskJson {
 	/** The parts of an orchestrator's Task, in the order they started; absent for any other Task. */
 	parts?: WorkPartJson[];
 	sections: SectionJson[];
-	/** The closing parts. */
+	/** The closing parts. `Not checked` says what nobody checked, or the word none; without it the close did not say. */
 	close?: PartJson[];
 	/** The debrief of an autonomous Task that is closed: the same close as the user reads it. One that is not done has `why` in place of `proof`, and can be without `see` and `undo`. `decisions` is empty when the session took none. */
 	brief?: Debrief;
@@ -328,7 +330,7 @@ export const noteFolderJson = ({ layer, key, shared, dir }: NotePlace, form: 1 |
 
 export const noteConflictJson = ({ id, why, note, topic }: Conflict): NoteConflictJson => ({ id, why, note: note && noteJson(note), topic: topic && topicJson(topic) });
 
-const partsJson = (parts: Parts): PartJson[] => [...parts].map(([name, text]) => ({ name, text }));
+const partsJson = (parts: Parts): PartJson[] => [...parts].map(([name, text]) => ({ name: partName(name), text }));
 
 export function taskJson(record: TaskRecord, project: string, moved?: TaskJson['moved']): TaskJson {
 	const { id, path, header, sections } = record;
@@ -360,6 +362,7 @@ export function taskJson(record: TaskRecord, project: string, moved?: TaskJson['
 		sectionTitles: sections.map((s) => s.title),
 		sectionTimes: sections.map((s) => s.closedAt ?? null),
 		next: nextLine(record),
+		nextCards: nextCardsOf(record),
 		live: record.live && liveJson(record.live),
 	};
 }
@@ -375,7 +378,7 @@ export function taskDetailJson(record: TaskRecord, project: string, parts?: read
 		...taskJson(record, project, moved),
 		parts: parts?.map(workPartJson),
 		sections: record.sections.map(({ title, parts, machine, commit, unpushed }) => ({ title, parts: partsJson(parts), machine, commit, unpushed })),
-		close: record.close && partsJson(record.close),
+		close: record.close && partsJson(spokenParts(record.close)),
 		brief: debriefOf(record),
 		before: before.length ? before.map(earlierTaskJson) : undefined,
 	};

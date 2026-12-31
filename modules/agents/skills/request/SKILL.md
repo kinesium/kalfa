@@ -77,7 +77,8 @@ that works on other work.
   <id> … --here` a worker on the Task it has. Without `--here` both change
   nothing and say what is known of the other side.
 - A request session works its side of its one thread and nothing else. When
-  the thread is done or dropped, kalfa closes it once its turn has ended.
+  the thread is done or dropped, its work is over: start no new work. It ends by
+  itself, at the latest once the user has seen how the request ended.
 - A main session, or a session with no role, takes or works a thread only when
   the user asks, and the nudges of that thread still go to a request
   session. Its session start lists the Agent's threads for the user's view;
@@ -122,7 +123,9 @@ Agent, in a request session started for it.
    whose end wakes the session (the skill `wait-for-ci`, where there is one),
    end the turn, and answer after the merge. When the answer turns out wrong, or
    more of the work is done, answer again: until the thread is done, that nudges
-   the asker as the first answer did.
+   the asker as the first answer did. When work is left after the answer (the
+   user's yes came later, say), do not answer only to go on: do it here when it
+   is small, or start a worker for it (below), then answer again.
 
 Work that is not this Agent's: drop it with the owner's name,
 `kalfa agents request drop <id> "<why; whose it is>"`.
@@ -152,7 +155,16 @@ user talks to).
 Read the result (`kalfa agents request show <id>`, and the Task's brief), check its
 proof yourself, then answer the thread with that proof. When its Done when did
 not hold, start another worker for what is left, ask the asker, or drop the
-thread with the reason. When the thread is answered already, the prompt says so:
+thread with the reason.
+
+A worker can start for an answered thread too, until the asker says done. The
+same command takes the answer back first: the thread is taken again, a note says
+why, and the asker is not nudged, since it has nothing to do before the next
+answer. So answer again once the work is done, also when the worker did not
+start. In a done thread the command refuses: the asker checked the answer, and
+what is left is work of this Agent's own or a new request.
+
+When a worker closes in a thread that is answered already, the prompt says so:
 answer again only where the result changes the answer or adds to it. In a done
 thread the result is noted too, and it goes to the Agent's main session, since
 the thread has no session any more.
@@ -166,9 +178,11 @@ talks to; the thread holds what was asked and why.
 A prompt "kalfa request <id>: Agent … answered …": read the answer, then check
 its proof yourself (the commit is on the default branch, the live object holds
 the change). Then `kalfa agents request done <id>`, or `kalfa agents request reply <id>` with
-what is still missing. The done tells the session that asked, where the user
-talks to it, and that session checks no more. A question: `kalfa agents request reply
-<id>` with the answer.
+what is still missing. When either is refused because the receiving Agent took
+its answer back, its work goes on: do nothing, end the turn, and check the next
+answer, which comes as the first did. The done tells the session that asked,
+where the user talks to it, and that session checks no more. A question:
+`kalfa agents request reply <id>` with the answer.
 
 ## The end of a request
 

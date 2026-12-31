@@ -112,8 +112,12 @@ The user's word on an autonomous Task that has ended, with which its Note goes o
 _Avoid_: answer (one case of it), mark (the yes to the first Task), feedback
 
 **Debrief**:
-The close of an autonomous Task, as the user reads it: what changed, the decisions with their alternatives, how to see it, the proof or what is needed, and how to undo it. Its JSON key is `brief`.
+The close of an autonomous Task, as the user reads it: what changed, the decisions with their alternatives, how to see it, the proof or what is needed, how to undo it, and what nobody checked. Its JSON key is `brief`.
 _Avoid_: brief (what a session reads to go on with a Task), report
+
+**Next card**:
+A Note that the close of a Task names as a next step which waits for the user's yes. It has a goal, a Done when and a kind, so the user can start it as it is.
+_Avoid_: follow-up, next step (also one that needs no yes)
 
 **Section**:
 One logical step inside a Task, recorded when it closes, with the machine it closed on, the commit that was checked out and how many commits were not pushed.
