@@ -19,6 +19,7 @@ import { delimiter, join } from 'node:path';
 import type { Adapter } from '../../adapters/adapter.ts';
 import { ownersOf, placementProblems, readRegistries, registryPath, registryProblems, sessionAgentLine } from '../../core/agents.ts';
 import { type BoosterProject, boosterProjects } from '../../core/booster.ts';
+import { runsFromVersions } from '../../core/builds/folder.ts';
 import { contextSizeLine, contextSizes } from '../../core/context-size.ts';
 import { KalfaError } from '../../core/errors.ts';
 import type { HomeSyncOf } from '../../core/home-sync.ts';
@@ -78,8 +79,9 @@ function installMode(env: NodeJS.ProcessEnv, packageRoot: string): string {
 		const path = join(dir, 'kalfa');
 		if (!existsSync(path)) continue;
 		const target = linkTarget(path);
-		if (target && samePath(target, join(packageRoot, 'dist', LINKED.kalfa))) return `linked to this checkout (${path})`;
-		return target ? `${path} links to ${target}` : `installed at ${path}`;
+		if (!target) return `installed at ${path}`;
+		if (!samePath(target, join(packageRoot, 'dist', LINKED.kalfa))) return `${path} links to ${target}`;
+		return runsFromVersions(env, packageRoot) ? `runs from the folder of versions, by the link ${path}` : `linked to this checkout (${path})`;
 	}
 	return 'kalfa is not on PATH';
 }

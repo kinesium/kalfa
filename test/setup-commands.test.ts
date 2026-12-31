@@ -143,6 +143,24 @@ test('doctor shows the install mode, the Capabilities that are off and whether t
 	assert.match(factLines((await run(doctor, root, [], env)).out), /build: problem: kalfa setup build changed nothing:\n {2}- \.claude\/rules\/kalfa-guardrails-r\.md: exists and kalfa did not write it/);
 });
 
+test('doctor tells a kalfa that runs from the folder of versions from one linked to a checkout', async () => {
+	const home = tempRepo({ '.local/share/kalfa/app/1.2.3/package.json': '{}', '.local/share/kalfa/app/1.2.3/dist/kalfa': '' });
+	const current = join(home, '.local/share/kalfa/app/current');
+	symlinkSync('1.2.3', current);
+	const installLine = async (root: string) => {
+		const bin = tempDir();
+		symlinkSync(join(root, 'dist/kalfa'), join(bin, 'kalfa'));
+		const doctor = doctorCommand(adapters, () => [modulesDir], () => root);
+		const { out } = await run(doctor, tempDir(), [], { HOME: home, PATH: bin });
+		return { link: join(bin, 'kalfa'), line: factLines(out).split('\n').find((line) => line.startsWith('install: ')) };
+	};
+
+	const installed = await installLine(current);
+	assert.equal(installed.line, `install: runs from the folder of versions, by the link ${installed.link}`);
+	const linked = await installLine(checkout());
+	assert.equal(linked.line, `install: linked to this checkout (${linked.link})`, 'a checkout on a machine that has a folder of versions too');
+});
+
 test('doctor names what each Module that is on loses on a harness, and a name in a list that is gone', async () => {
 	const folder = tempRepo({ 'planner/module.yaml': 'schema: 2\nsummary: d\nneeds:\n  - capability: task-list\n    without: the record only\n' });
 	const limited = { ...fakeAdapter, name: 'limited', capabilities: new Set(['context-injection'] as const) };
