@@ -81,3 +81,11 @@ The scripts and the tests need Node 24, since they run the TypeScript source; th
 - `npm run test:built` and `npm run smoke` run the built kalfa in a throwaway home.
 - `npm run pack -- <folder>` makes the file of a release; [docs/releases.md](docs/releases.md) says how kalfa is released.
 - `node dist/kalfa.mjs setup link` runs your checkout as `kalfa`, and `setup unlink` ends that. While it does, `npm run build` there builds `main`, the releases, and refuses any other branch unless `KALFA_ALLOW_LIVE_BUILD=1` is set.
+
+A maintainer's machine needs no linked checkout.
+It has kalfa installed as above and follows `develop` in place of the releases, so a build in a checkout changes nothing that its sessions run ([ADR 0009](docs/adr/0009-dev-builds.md)):
+
+- `kalfa setup update follow dev` says so, once for each machine. After `follow release` no new builds come, and the first line of the install brings the newest release.
+- `kalfa setup update` builds the newest `develop` in a folder of its own, tries it, and makes it live.
+- `kalfa setup update try <branch>` does the same with a branch on GitHub, before its merge.
+- `kalfa setup update back` brings the version before.

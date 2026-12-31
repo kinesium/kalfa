@@ -117,6 +117,21 @@ test('the guard reads the branch and the live uses of a real checkout', () => {
 	assert.deepEqual(guardBuild(root, { HOME: tempDir(), PATH: '' }, adapters), { build: true }, 'a checkout nothing runs, such as CI or a scratch worktree');
 });
 
+test('a machine that runs kalfa from the folder of versions lets a checkout build any branch', () => {
+	const versions = join(tempDir(), 'app');
+	const release = join(versions, '1.0.0/dist');
+	mkdirSync(release, { recursive: true });
+	for (const file of ['kalfa', 'kalfa-hook']) writeFileSync(join(release, file), '', { mode: 0o755 });
+	symlinkSync('1.0.0', join(versions, 'current'));
+	const live = join(versions, 'current/dist');
+	const env = { HOME: homeRunning(join(live, 'kalfa-hook')), PATH: binLinkingTo(join(live, 'kalfa')) };
+	assert.equal(liveUses(live, env, adapters).length, 2);
+	const root = packageRepo('develop');
+	withOrigin(root, 'develop', 'develop', 'main');
+	git(root, 'switch', '-q', '-c', 'feat/x');
+	assert.deepEqual(guardBuild(root, env, adapters), { build: true });
+});
+
 test('where main holds the releases beside the default branch develop, main alone builds into a live dist/', () => {
 	const root = packageRepo('develop');
 	withOrigin(root, 'develop', 'develop', 'main', 'release/1.0.0');
