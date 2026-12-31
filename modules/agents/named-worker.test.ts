@@ -203,7 +203,7 @@ test('a request session gives the work of its thread to one, which the thread no
 	assert.match((await request(infra, receiver, ['worker', id, '--name', 'x', '--branch', 'feat/x', ...work], '', host)).error ?? '', /--name starts a worker with no branch/);
 	const gave = await request(infra, receiver, ['worker', id, '--name', 'why-slow', ...work], '', host);
 	assert.equal(gave.error, undefined);
-	assert.deepEqual(calls, [['start', repo.main, 'infra', 'worker', namedWorkerPrompt('infra', { thread: id }, 'why-slow')]]);
+	assert.deepEqual(calls, [['start', repo.main, 'infra', 'worker', namedWorkerPrompt('infra', { thread: id }, 'why-slow', { isPart: true })]]);
 	const { header } = readRecord(repo.main, 'why-slow', base)!;
 	const own = sessions.at(-1)!.id;
 	assert.deepEqual([header.thread, header.starter, header.branch, header.session], [id, undefined, undefined, named(own)]);

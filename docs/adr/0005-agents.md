@@ -942,3 +942,56 @@ take the cards and the records from the one session that the Operator talks to.
 
 The price is a worker for a change of one line, with its worktree and its session. That was
 the rule since 2026-12-12 already.
+
+## Amendment 2026-12-31: a part asks its owner
+
+An owner starts the parts of its work and gets their results, but each part asked the
+Operator in its own session. When an orchestrator and two of its workers met the same
+matter, the Operator read three questions about it, and only one session could use the
+answer. The Operator said yes on 2026-12-30 to the statement that a part asks its owner,
+and that only the owner asks the Operator.
+
+**A part has an owner as long as that one can answer.** The owner is the session that
+started the worker or sent the request. It counts while it lives and its own work goes on.
+A part whose owner has ended asks the Operator again, since no one else is there. booster
+knows all of this from its sessions, and it uses the same rule to bring a result to its owner, so
+kalfa reads the owner from booster (`owner` in `booster list -json`) and keeps no rule of
+its own beside that. An older booster has no such field, and another host has none either.
+There nothing is refused, and a question at the end of a turn reaches the Operator as each
+such question does.
+
+**The question goes at the end of the turn.** booster reads the last text of each turn, and
+gives the question of a part to its owner as a prompt. A question that the harness asks
+with a tool of its own does not come that way: it stands in the window of the part and
+waits for the Operator. So that tool is refused in a session with an owner, before it
+asks, and the refusal says what to do. A permission that the harness asks for itself
+stays with the Operator, since no agent may answer it.
+
+**The question tool is an event of its own.** `tool.before` was there already, for the tools
+of MCP servers. It belongs to the payment guard, where a fault refuses the call. Here a
+fault has to let the question through, because a question that reaches the wrong reader is
+better than one that reaches no one. So `question.before` is new, and only the roles that
+can be a part pay for it with a start of Node. In a session of Claude Code it is the tool
+`AskUserQuestion`; the approval of a plan has another tool and is not touched. A harness
+that does not raise the event has the words of the first prompt alone.
+
+**The yes of the Operator does not travel.** An owner can pass on what the Operator said, but
+the check of the harness does not take a yes from an agent, and it is right not to. A
+release, an install or another step that needs that yes is therefore done by the
+owner, in the session where the Operator gave it. The part prepares the step and names
+the command.
+
+**Autonomous work has the same way.** A part decides what it can and asks its owner the
+rest, which answers with its own recommendation. The Operator is not asked in either
+session.
+
+**The idle guard lets the words between the two through.** booster tells an owner that a
+part asks, or that it stopped with its work open, with two prompts that begin with
+`booster part <id> asks: ` and `booster part <id> stopped: `. A request session can be an
+owner, and there a prompt after an hour was held for a person to send it again, whom that
+session does not have. The two pass now as the results of workers do. The answer of an
+owner has no such beginning, so a request session that has an owner takes every prompt.
+
+The price is a question that can take two steps to the Operator, from the part to the
+owner and from there to them, and an owner that wakes with its whole context for a
+question which it then only passes on.

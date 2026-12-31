@@ -38,6 +38,8 @@ export interface HostAgentSession {
 	shell?: boolean;
 	/** None where the host does not say it. */
 	doing?: Doing;
+	/** The host's id of the session that this one asks in place of the user, since it leads the work that this one is a part of. Only booster says it; none for one that asks the user. */
+	owner?: string;
 	/** Its agent's program does not run now, and the host keeps its place for the user. In booster it sleeps: a prompt wakes it. */
 	ended?: boolean;
 }
@@ -90,8 +92,8 @@ export function endSession(host: AgentHost, id: string, work: EndedWork, holds =
 	return true;
 }
 
-/** Whether kalfa typed `prompt` into the session through its host: a request thread's nudge, the first prompt of a worker or an orchestrator, or the result of a worker for an orchestrator. One with a result's id is of an older kalfa, and can still wait in the host's queue. Another session's work waits on it. */
-export const isAgentPrompt = (prompt: string): boolean => /^kalfa (request \S+|worker|worker result|orchestrator): /.test(prompt) || !!resultOfPrompt(prompt);
+/** Whether a program typed `prompt` into the session for another one, whose work waits on it: kalfa through its host (a request thread's nudge, the first prompt of a worker or an orchestrator, the result of a worker for its owner), or booster itself, which tells an owner that a part of its work asks or stopped. One with a result's id is of an older kalfa, and can still wait in the host's queue. */
+export const isAgentPrompt = (prompt: string): boolean => /^(kalfa (request \S+|worker|worker result|orchestrator)|booster part \S+ (asks|stopped)): /.test(prompt) || !!resultOfPrompt(prompt);
 
 const isRole = (value: unknown): value is Role => ROLES.some((role) => role === value);
 
@@ -107,6 +109,7 @@ interface BoosterSession {
 	kalfaAgent?: unknown;
 	kalfaRole?: unknown;
 	status?: { state?: unknown; background?: unknown };
+	owner?: { session?: unknown } | null;
 	stopped?: unknown;
 }
 
@@ -119,12 +122,13 @@ function doingOf({ status }: BoosterSession): Doing | undefined {
 
 function sessionOf(session: BoosterSession): HostAgentSession[] {
 	const { id, dir, name: given, title, workName, brief, kind, kalfaAgent: agent, kalfaRole: role, stopped } = session;
+	const owner = session.owner?.session;
 	if (typeof id !== 'string' || typeof dir !== 'string') return [];
 	const doing = doingOf(session);
 	const isText = (each: unknown): each is string => typeof each === 'string' && !!each.trim();
 	const name = [given, workName, title].find(isText);
 	const task = brief?.task;
-	return [{ id, dir, ...(name && { name }), ...(isText(task) && { task }), agent: typeof agent === 'string' && agent ? agent : undefined, role: isRole(role) ? role : undefined, shell: kind === 'shell', ...(doing && { doing }), ...(stopped ? { ended: true } : {}) }];
+	return [{ id, dir, ...(name && { name }), ...(isText(task) && { task }), agent: typeof agent === 'string' && agent ? agent : undefined, role: isRole(role) ? role : undefined, shell: kind === 'shell', ...(doing && { doing }), ...(isText(owner) && { owner }), ...(stopped ? { ended: true } : {}) }];
 }
 
 /** booster's status for a wrong command line, also for a command it does not know; its whole usage text is on stderr then. */

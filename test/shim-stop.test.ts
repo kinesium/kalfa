@@ -74,7 +74,7 @@ const run = (command: string, how: Call) => call('Bash', { command }, how);
 test('a command and a tool that are not on the list start no Node', () => {
 	const long = 'echo lorem ipsum order create '.repeat(2_000);
 	for (const bash of bashes) {
-		for (const command of ['ls -la', 'npm test', 'git commit -m "order create"', 'shopctl order list', 'shopctl renew', 'curl https://example.com', 'curl https://api.shop.example/', long]) {
+		for (const command of ['ls -la', 'npm test', 'git commit -m "order create"', 'shopctl order list', 'shopctl renew', 'curl https://example.com', 'curl https://api.shop.example/', 'nice -n 5 npm test', 'ls | xargs rm', 'find . -exec rm {} +', 'ssh host uptime', long]) {
 			const expected = command.includes('api.shop.example') ? 1 : 0;
 			assert.deepEqual(run(command, { bash }), { status: 0, stdout: '', stderr: '', starts: expected }, `${bash}: ${command.slice(0, 60)}`);
 		}
@@ -84,7 +84,7 @@ test('a command and a tool that are not on the list start no Node', () => {
 
 test('one that is on the list starts Node once, and what Node says goes to the harness as it is', () => {
 	for (const bash of bashes)
-		for (const [tool, input] of [['Bash', { command: BUY }], ['Monitor', { command: `cd /x\n${BUY}` }], [TOOL, { plan: 'small' }], ['Bash', { command: `${'echo a; '.repeat(4_000)}${BUY}` }]] as const) {
+		for (const [tool, input] of [['Bash', { command: BUY }], ['Monitor', { command: `cd /x\n${BUY}` }], ['Bash', { command: `nice -n 5 ${BUY}` }], ['Bash', { command: 'echo create | xargs shopctl order' }], ['Bash', { command: 'find . -exec shopctl order {} +' }], [TOOL, { plan: 'small' }], ['Bash', { command: `${'echo a; '.repeat(4_000)}${BUY}` }]] as const) {
 			assert.deepEqual(call(tool, input, { bash }), { status: 0, stdout: '', stderr: '', starts: 1 });
 			assert.deepEqual(call(tool, input, { bash, node: 'denies' }), { status: 0, stdout: ANSWER, stderr: 'a note\n', starts: 1 });
 			assert.equal(call(tool, input, { bash, node: 'echoes' }).stdout, JSON.stringify({ session_id: 's', tool_name: tool, tool_input: input }), 'Node gets the whole payload');

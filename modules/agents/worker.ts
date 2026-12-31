@@ -138,7 +138,7 @@ function startOnBranch(source: WorkSource, agent: Agent, order: BranchOrder, dep
 	}
 	let session: string;
 	try {
-		session = deps.host.start(worktree.path, agent.name, 'worker', workerPrompt(agent.name, source, task, order.branch, wordsOf(order, earlier?.record)));
+		session = deps.host.start(worktree.path, agent.name, 'worker', workerPrompt(agent.name, source, task, order.branch, wordsOf(order, earlier?.record, deps.env)));
 	} catch (error) {
 		const why = `${deps.host.name} could not start the worker session: ${(error as Error).message}. Task ${task} and its worktree stay, so the same command can run again`;
 		throw error instanceof UnknownRole ? new Refusal('old-host', why) : new Refusal('not-started', why, { task });

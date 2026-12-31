@@ -22,6 +22,7 @@ import { DELEGATE_LINE, GUARDED_LINE, mainSessionLine, requestSessionLine, sessi
 import { requestShortId } from '../../src/core/short-id.ts';
 import { RENUDGE_MS, renudgeDue } from './nudge.ts';
 import { applyVerb, readThread, takeAnswerBack, type Thread, threadPath, writeThread } from './threads.ts';
+import { requestPartLine } from './owner.ts';
 import { workerPrompt } from './worker.ts';
 import { putRecord } from '../../test/task-fixtures.ts';
 import { kalfaModules, raise } from '../../test/fakes.ts';
@@ -44,7 +45,7 @@ test('a request of a worker goes through its states in a request session of its 
 	assert.match(asked.out, /^Thread a-database-for-the-app: Agent work asks Agent infra \(hop 1\)\.$/m);
 	assert.match(asked.out, /started request session new2 of Agent infra for the thread, with the nudge/);
 	const id = 'a-database-for-the-app';
-	assert.deepEqual(calls.shift(), ['start', infra, 'infra', 'request', `kalfa request ${id}: Agent work asks Agent infra: "A database for the app". Read it (kalfa agents request show ${id}), then take it at once: kalfa agents request take ${id}.`]);
+	assert.deepEqual(calls.shift(), ['start', infra, 'infra', 'request', `kalfa request ${id}: Agent work asks Agent infra: "A database for the app". Read it (kalfa agents request show ${id}), then take it at once: kalfa agents request take ${id}. ${requestPartLine(id)}`]);
 	const opened = readThread([memoryHome(base)], id);
 	assert.equal(opened.status, 'open');
 	assert.match(asked.out, /^Do not wait in this turn: the answer comes as a later prompt\.$/m);

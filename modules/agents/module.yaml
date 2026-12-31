@@ -6,6 +6,7 @@ about: >
   It gives the work to worker sessions, and work with several parts to an orchestrator session.
   Where a session host starts workers, a change of a repository's file, a commit, a merge and a push are refused in a main session.
   An Agent asks another one for a change of a repository that it does not own, in a request thread that both sides read.
+  A session whose work is a part of another one's asks that one, and only the owner of the whole asks you.
   A result starts no turn in a session you talk to: it waits there, and your next prompt brings it. An orchestrator gets it as a prompt and goes on by itself.
 recommended: hosted
 why: It gives work to sessions of its own, which a session host such as Casterm or booster has to start.
@@ -19,6 +20,8 @@ needs:
     without: a main session is told to give its work away, and nothing refuses it a commit, a merge or a push; an agent can release a request itself
   - capability: file-block
     without: a main session is refused a commit, a merge and a push, but no change of a file in a repository
+  - capability: question-block
+    without: a session whose work is a part of another one's is told to ask that one, and nothing refuses it a question to you
   - capability: turn-stop
     without: a prompt that an older kalfa queued for a result starts a second turn when the user writes before it
 events:
@@ -35,6 +38,8 @@ events:
     in-role: { main: 'commit|merge|rebase|cherry-pick|revert|push|create|new|([^[:alnum:]]|\\[nrt])am' }
     on-failure: block
   file.before: { in-role: { main: '.' } }
+  # The sessions that booster can name an owner for.
+  question.before: { in-role: { worker: '.', orchestrator: '.', request: '.' } }
 approvals:
   allow:
     - kalfa agents list*

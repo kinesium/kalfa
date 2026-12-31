@@ -42,6 +42,12 @@ This one refuses it, because a wrong refusal costs a question and a wrong pass c
 Two payments in one line, a loop, a pipe and a word that an expansion makes are refused without a question, since the user would say yes to something that the line does not say.
 An expansion is free in a header of `curl` and in an assignment before the program, because a secret stands there and may not be written out.
 
+**A command behind a program that runs it is read from a closed list of such programs.**
+Agents put `nice`, `caffeinate` or `xargs` before a long step by habit, so a payment behind one is a mistake that happens and no attack.
+Taking every word of a line for a program that may run was rejected, since a commit message or a search in plain words would then be a payment.
+Of most programs the guard does not know which options take a value, so it tries both readings, and a wrong one costs a question at most.
+What `xargs` adds to a command cannot be shown to the user, so nothing is asked there.
+
 `terraform apply` buys what its providers sell, so the guard reads the lock file of the folder.
 It lets an apply through when each provider is one known to be free, and refuses with any other provider and where it can read none.
 A list of the providers that cost money was rejected: a new one would pass.
@@ -67,5 +73,5 @@ The host is asked last, after every other handler, so no yes is spent on a call 
 ## What it does not catch
 
 It stops a mistake and no attack.
-A way to pay that is not on the list, a cost that comes later, a program outside an agent's session, an amount that the agent named wrongly and an agent that means to get round it all get through, and [the contract](../contract.md#a-step-that-can-cause-a-payment) names the cases.
+A way to pay that is not on the list, a file that changes between the yes and the step, a cost that comes later, a program outside an agent's session, an amount that the agent named wrongly and an agent that means to get round it all get through, and [the contract](../contract.md#a-step-that-can-cause-a-payment) names the cases.
 What holds there is outside of kalfa: no agent has a key that can buy, and the user unlocks one for each purchase.

@@ -7,6 +7,7 @@ export const CAPABILITIES = {
 	'command-block': 'a hook can stop a shell command before it runs',
 	'file-block': 'a hook can stop a change of a file that the agent makes with a tool of the harness',
 	'tool-block': 'a hook can stop a tool of a MCP server before it runs',
+	'question-block': 'a hook can stop a question to the user that the agent asks with a tool of the harness',
 	transcript: 'a hook can read the session transcript',
 	'task-list': 'the harness shows a live task list',
 	'status-line': 'the harness runs a command for its status line',

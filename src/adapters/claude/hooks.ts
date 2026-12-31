@@ -7,6 +7,9 @@ export const FILE_TOOLS = ['Edit', 'Write', 'NotebookEdit'] as const;
 /** The tools of Claude Code that run a shell command, each in its `command`; that of PowerShell reads no line of a POSIX shell. */
 export const SHELL_TOOLS = ['Bash', 'Monitor'] as const;
 
+/** The tool of Claude Code that asks the user a question. The approval of a plan has a tool of its own. */
+export const QUESTION_TOOL = 'AskUserQuestion';
+
 /** The Claude Code hook (and tool matcher) that raises each Core event. */
 export const CLAUDE_HOOKS: Partial<Record<CoreEventName, { hook: string; matcher?: string }>> = {
 	'session.start': { hook: 'SessionStart' },
@@ -15,6 +18,7 @@ export const CLAUDE_HOOKS: Partial<Record<CoreEventName, { hook: string; matcher
 	'file.before': { hook: 'PreToolUse', matcher: FILE_TOOLS.join('|') },
 	// A matcher without the `.*` would be the name of one tool.
 	'tool.before': { hook: 'PreToolUse', matcher: '^mcp__.*' },
+	'question.before': { hook: 'PreToolUse', matcher: QUESTION_TOOL },
 	'tool.after': { hook: 'PostToolUse' },
 	'compact.before': { hook: 'PreCompact' },
 	'compact.after': { hook: 'PostCompact' },

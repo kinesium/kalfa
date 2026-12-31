@@ -111,7 +111,7 @@ export function startNamed(kind: NamedKind, agent: Agent, order: NamedOrder, dep
 	const { goal, doneWhen, kind: workKind, mode, plan, card, after, earlier: cardBefore } = order;
 	const make = () => (earlier ? reuse(main, earlier.record, source, env) : `Task ${task} started: ${startTask(loadProject(main)!, task, { goal, doneWhen: doneWhen || undefined, kind: workKind, mode, plan, after, earlier: cardBefore, live: liveOf(order), named: true, ...source, ...(role === 'orchestrator' && { parts: [] }) }, env)}`);
 	const note = card ? card.claim(make) : make();
-	const session = startSession(main, task, wordsOf(order, earlier?.record), agent, kind, host);
+	const session = startSession(main, task, wordsOf(order, earlier?.record, env), agent, kind, host);
 	const held = sessionHere(host.name, session, env);
 	writeLine(env, held, { task, repo: main });
 	nameSession(main, task, held, env);

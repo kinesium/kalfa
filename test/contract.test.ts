@@ -63,6 +63,7 @@ test('what a main session alone is refused is in the resources of a main session
 	const [main, worker] = [await events('main'), await events('worker')];
 	assert.deepEqual(main['file.before'], { matches: '(?:.)' });
 	assert.equal(worker['file.before'], undefined);
+	assert.deepEqual([main['question.before'], worker['question.before']], [undefined, { matches: '(?:.)' }], 'only work that a session started can be a part');
 	for (const [conditions, isRaised] of [[main, true], [worker, false]] as const) assert.equal(new RegExp(conditions['command.before'].matches, 'u').test('{"command":"git push"}'), isRaised);
 	const { out } = await kalfa(['setup', 'event'], JSON.stringify({ ...SAID, cwd, event: 'file.before', path: 'a.ts', tool: 'edit' }), session('main'));
 	assert.match(JSON.parse(out).error, /path: an absolute path/);

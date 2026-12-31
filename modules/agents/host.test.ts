@@ -20,6 +20,12 @@ test('a session is idle when its turn has ended and nothing runs on, asks while 
 	assert.deepEqual(doing({ status: { state: 'idle' }, stopped: true }), ['idle', true]);
 });
 
+test('a session has the owner that booster names, and none where the field is missing or not as it should be', () => {
+	const owner = (more: object) => boosterAgentHost(() => JSON.stringify([{ id: 's', dir: '/r', ...more }])).sessions()[0]!.owner;
+	assert.equal(owner({ owner: { session: 'o1', question: 'Which one?' } }), 'o1');
+	for (const more of [{}, { owner: null }, { owner: {} }, { owner: { session: '' } }, { owner: { session: 5 } }, { owner: 'o1' }, { owner: ['o1'] }]) assert.equal(owner(more), undefined, JSON.stringify(more));
+});
+
 test('a prompt for an agent that is ready is typed or refused, and one of an older booster goes the plain way', () => {
 	const runs: string[][] = [];
 	const host = (error?: Error) =>

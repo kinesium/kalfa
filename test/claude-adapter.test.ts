@@ -21,9 +21,10 @@ const expected: Record<string, CoreEvent | undefined> = {
 	'session.start': { ...common, name: 'session.start', source: 'startup' },
 	'prompt.submit': { ...common, name: 'prompt.submit', prompt: 'Run the shell command `echo hi` with the Bash tool, then reply with the single word: done.' },
 	'command.before': { ...common, name: 'command.before', command: 'echo hi', tool: 'Bash', call: 'toolu_fixture' },
-	// The recorded call is one of the shell; the tools that change a file and those of MCP servers have tests of their own below.
+	// The recorded call is one of the shell; the tools that change a file, those of MCP servers and the one that asks a question have tests of their own below.
 	'file.before': undefined,
 	'tool.before': undefined,
+	'question.before': undefined,
 	'tool.after': { ...common, name: 'tool.after', tool: 'Bash', durationMs: 350 },
 	'compact.before': { ...common, name: 'compact.before', trigger: 'manual' },
 	'compact.after': { ...common, name: 'compact.after', trigger: 'manual', summary: 'The fixture summary.' },
@@ -66,6 +67,11 @@ for (const version of versions) {
 			assert.deepEqual(claudeAdapter.toEvent('tool.before', { ...preToolUse, tool_name: 'mcp__any_server__create_order', tool_input: input }), { ...common, name: 'tool.before', tool: 'mcp__any_server__create_order', input, call: 'toolu_fixture' });
 			assert.equal(claudeAdapter.toEvent('tool.before', { ...preToolUse, tool_name: 'Read', tool_input: { file_path: '/x' } }), undefined);
 		});
+		test('the tool that asks the user a question raises question.before, and no other tool does', () => {
+			const said = (tool_name: string) => claudeAdapter.toEvent('question.before', { ...preToolUse, tool_name, tool_input: { questions: [{ question: 'Which one?' }] } });
+			assert.deepEqual(said('AskUserQuestion'), { ...common, name: 'question.before', tool: 'AskUserQuestion' });
+			for (const tool of ['ExitPlanMode', 'Bash', 'mcp__any__AskUserQuestion']) assert.equal(said(tool), undefined, tool);
+		});
 		test('a hook from a subagent marks the event', () => {
 			assert.equal(claudeAdapter.toEvent('command.before', { ...preToolUse, agent_id: 'a1' })?.subagent, true);
 			assert.equal(claudeAdapter.toEvent('command.before', preToolUse)?.subagent, undefined);
@@ -106,13 +112,15 @@ test('context becomes additionalContext, notices a systemMessage', () => {
 	});
 });
 
-test('a block on a command, or on a change of a file, is a deny with the reasons', () => {
+test('a block on a command, on a change of a file, or on a question, is a deny with the reasons', () => {
 	assert.deepEqual(json(expected['command.before']!, { block: ['no push', 'no force'], context: ['ignored'] }), {
 		hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'no push\n\nno force' },
 	});
-	assert.deepEqual(json({ ...common, name: 'file.before', path: '/a.ts', tool: 'Edit' }, { block: ['not here'] }), {
-		hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'not here' },
-	});
+	for (const event of [{ ...common, name: 'file.before', path: '/a.ts', tool: 'Edit' }, { ...common, name: 'question.before', tool: 'AskUserQuestion' }] as const) {
+		assert.deepEqual(json(event, { block: ['not here'] }), {
+			hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'not here' },
+		});
+	}
 });
 
 test('a block on a prompt is a block decision', () => {
