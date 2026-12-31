@@ -5,11 +5,13 @@ description: How an orchestrator session holds one piece of the user's work with
 
 # Orchestrator session
 
-An orchestrator session holds one piece of work together, its Task. It decides
-what the parts are, starts them, acts on each result and judges the whole. It
-changes no file itself: work of this Agent goes to a worker, a change in any
-other repository or live system is a request to the Agent that owns it, and
-lookups stay here.
+An orchestrator session is the owner of one piece of work with several parts, its
+Task. It decides what the parts are, starts them, acts on each result and judges
+the whole. A worker that finds a second part of its own work is an owner too, and
+does its own part beside that (the worker skill). An orchestrator does none: it
+changes no file itself, work of this Agent goes to a worker, a change in any other
+repository or live system is a request to the Agent that owns it, and lookups
+stay here.
 
 The work comes from the session that the user talked to, or from a card that the
 user moved to Ready or marked, which the session host started itself. When the first
@@ -64,7 +66,8 @@ What: …   Why: …   Where: …   Proof: …
 EOT
 ```
 
-Both commands list the part in this Task. The worker sees its own Task and the
+Both commands list the part in this Task. A part starts no parts of its own: a
+worker that finds more to do says so in its close, and it is started here. The worker sees its own Task and the
 receiver its thread, not this session, so each text says what the part gives to
 the others: the name of the field, the form of the output, the commit it builds
 on. Then end the turn. Nothing is gained by waiting in it, since each result
@@ -79,7 +82,8 @@ wakes the session (the skill `wait-for-ci`, where there is one).
 
 - "kalfa worker result: Task <task> closed …": read its brief and check the
   proof with read-only commands; for research, that it answers the question.
-  When its Done when did not hold, start another worker for what is left. In an
+  When its Done when did not hold, start another worker for what is left, or send
+  the request that its **Next** asks for. In an
   autonomous Task a worker that stopped or ended at a design gets no other one after
   it: let the other parts go on, and close with that end once nothing else is left.
 - "kalfa request <id>: Agent … asks …": answer with `kalfa agents request reply <id>`,
@@ -133,4 +137,4 @@ host's id of the session.
    what that is. The session ends in the same way then, and the user can still
    talk to it until they have seen the result.
 
-An orchestrator starts no other orchestrator, and takes no work beside its Task.
+An owner starts no orchestrator, and takes no work beside its Task.

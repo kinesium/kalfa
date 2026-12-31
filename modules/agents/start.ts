@@ -59,6 +59,8 @@ export interface WorkWords {
 	card?: Pick<Card, 'id' | 'ready'>;
 	after?: After;
 	earlier?: Earlier;
+	/** The Task has parts already, which its worker leads. */
+	leads?: boolean;
 	hostText?: string;
 }
 
@@ -126,13 +128,13 @@ export const withHostText = (sentences: readonly string[], { hostText }: WorkWor
 export const liveOf = ({ hostText }: Work): Live | undefined => (hostText ? withPart(noLive(), 'Notes', `The session host said at the start:\n\n${hostText.length > HOST_TEXT_IN_TASK ? `${hostText.slice(0, HOST_TEXT_IN_TASK)} …` : hostText}`) : undefined);
 
 /** The sentences of a first prompt that name the Note that the work comes from, the Task that it goes on from and its kind, and say how autonomous work goes; none of what the Task does not have. */
-export const workLines = ({ kind, mode, card, after, earlier }: WorkWords, role: TaskRole, onBranch: boolean): string[] => [
+export const workLines = ({ kind, mode, card, after, earlier, leads }: WorkWords, role: TaskRole, onBranch: boolean): string[] => [
 	...(card ? [`Read also its Note, which has the user's words: kalfa planner note show ${card.id}.`] : []),
 	...(card ? readyLines(card) : []),
 	...afterLines(after, onBranch),
 	...earlierLines(earlier),
 	...(kind ? [`The kind of this work is ${kind}.`] : []),
-	...autonomousLines(mode, role),
+	...autonomousLines(mode, role, leads),
 ];
 
 /** The words of the Task `before`, which goes on, or else of the new work. */
@@ -140,7 +142,7 @@ export const wordsOf = (order: Work, before: TaskRecord | undefined): WorkWords 
 	const { card, hostText } = order;
 	const { kind, mode } = before?.header ?? order;
 	// A card in Ready is guided, also where its Task began autonomous.
-	return { kind, mode: card?.ready ? undefined : mode, card, after: before ? afterOf(before) : order.after, earlier: before ? earlierOf(before) : order.earlier, hostText };
+	return { kind, mode: card?.ready ? undefined : mode, card, after: before ? afterOf(before) : order.after, earlier: before ? earlierOf(before) : order.earlier, leads: !!before?.header.parts?.length, hostText };
 };
 
 /** Refuses a start with no goal or finish line where no earlier one made the Task, which `what` names. The owner of a card in Ready writes the finish line itself. */

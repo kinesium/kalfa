@@ -13,7 +13,7 @@ import { currentBranch } from '../../src/core/git.ts';
 import { sessionHere } from '../../src/core/host-session.ts';
 import { readLine } from '../../src/core/line-of-work.ts';
 import { allHomes } from '../../src/core/memory/homes.ts';
-import { namedRole, openTaskOn } from '../../src/core/own-task.ts';
+import { isNamed, openTaskOn } from '../../src/core/own-task.ts';
 import { liveOrArchivedRecord } from '../../src/core/task-store.ts';
 import { isLive, isWorkedBy, scanThreads } from './threads.ts';
 
@@ -31,7 +31,7 @@ function isTaskOver(session: HostAgentSession, host: AgentHost, env: NodeJS.Proc
 	const record = root && liveOrArchivedRecord(root, line.task, env);
 	if (!root || !record || record.header.status === 'open') return false;
 	// A worker on a branch can have written last to another Task than its own.
-	const branch = hasCheckout && !namedRole(record) ? currentBranch(root) : undefined;
+	const branch = hasCheckout && !isNamed(record) ? currentBranch(root) : undefined;
 	return !branch || !openTaskOn(root, branch, env);
 }
 

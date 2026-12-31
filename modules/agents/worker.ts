@@ -9,16 +9,17 @@
 // Task with its source in the record (the thread, or the starting session), and
 // start the worker through the Agent host with the Task as its first prompt. The
 // Task's close reports to that source: in the thread, with a nudge to the
-// session on it, or to the starting session. An orchestrator gets the result as
-// a prompt. In a session the user talks to it waits for their next prompt
+// session on it, or to the starting session. An orchestrator, and a worker that
+// leads, gets the result as a prompt. In a session the user talks to it waits for their next prompt
 // (results.ts), and one that waits is reported. A done thread has no session, so
 // there the Agent's main sessions get the result. With the close the work of the
 // session is over, whatever came of the Task, and the host hears so once the
 // result is left: it keeps the session, so that the user can still talk to it,
 // until they have seen the result, and then ends it. A host from before this ends
 // it with its turn, so there one whose Done when does not hold stays open. A
-// worker starts no workers. An orchestrator's Task reports and ends its session
-// the same way (orchestrator.ts starts one).
+// worker that finds a second part starts it and leads its Task from then on
+// (leads.ts). An orchestrator's Task reports and ends its session the same way
+// (orchestrator.ts starts one).
 import { basename, dirname, join } from 'node:path';
 import { startTask } from '../planner/api.ts';
 import { taskWorktree, type TaskWorktreeDeps } from '../../src/cli/task-worktree.ts';
@@ -30,11 +31,12 @@ import { holdsCommit } from '../../src/core/git.ts';
 import { type HostSession, hostSessionOf, isElsewhere, sessionHere, sessionWords } from '../../src/core/host-session.ts';
 import { writeLine } from '../../src/core/line-of-work.ts';
 import { oneLine } from '../../src/core/one-line.ts';
-import { namedRole } from '../../src/core/own-task.ts';
+import { isNamed } from '../../src/core/own-task.ts';
 import { loadProject } from '../../src/core/project.ts';
 import { mainCheckout } from '../../src/core/private-dir.ts';
 import { samePath } from '../../src/core/same-path.ts';
 import { DONE_WHEN_PART, nextCardsOf, notCheckedOf, reasonOf, type TaskRecord, taskIdOf, verdictOf, verdictWords } from '../../src/core/task-record.ts';
+import { roleOfTask } from '../../src/core/task-role.ts';
 import { readRecord } from '../../src/core/task-store.ts';
 import { worktreePath } from '../../src/core/worktree.ts';
 import { goOnHere, heldTask, heldThread, sideHeldBy, taskHeldBy } from './elsewhere.ts';
@@ -89,8 +91,8 @@ export function namedWorkerPrompt(agent: string, source: WorkSource, task: strin
 /** The command that gives work of this source to a worker, up to the branch or the name. */
 const commandOf = (source: WorkSource): string => ('thread' in source ? `kalfa agents worker --for ${source.thread}` : 'kalfa agents worker');
 
-/** Whether the Task Record is one an earlier start for the same source made, on a branch; an orchestrator's Task has a starter too and is no worker's. */
-const isFrom = (record: TaskRecord, source: WorkSource): boolean => !namedRole(record) && ('thread' in source ? record.header.thread === source.thread : !!record.header.starter);
+/** Whether the Task Record is one an earlier start for the same source made, on a branch; one with a name has a starter too and is of another start. */
+const isFrom = (record: TaskRecord, source: WorkSource): boolean => !isNamed(record) && ('thread' in source ? record.header.thread === source.thread : !!record.header.starter);
 
 /** The Task of an earlier start for this source, so a start that failed after the Task is made can run again, and one that a session on another machine holds (`moves`) goes on here; `notes` say what is known of that one. */
 function earlierTask(root: string, task: string, source: WorkSource, branch: string, { env, here }: StartDeps): { record: TaskRecord; notes: string[]; moves: boolean } | undefined {
@@ -208,7 +210,7 @@ export function closeNudge(thread: Thread, record: TaskRecord, root: string): Nu
 	return nudgeTo(thread, 'receiver', `kalfa request ${thread.id}: the worker's Task ${record.id} closed (Done when ${verdictOf(record)}). Read its result (kalfa agents request show ${thread.id}; kalfa planner task show --brief --task ${record.id} in ${root})${next}`);
 }
 
-/** The prompt that tells a starting session the user does not talk to, an orchestrator, of its worker's result. */
+/** The prompt that tells a starting session the user does not talk to, an orchestrator or a worker that leads, of its worker's result. */
 export const resultPrompt = (record: TaskRecord, root: string): string =>
 	`kalfa worker result: Task ${record.id} closed (Done when ${verdictWords(record)}): ${oneLine(record.header.goal, GOAL_MAX)}. Read its result (kalfa planner task show --brief --task ${record.id} in ${root}), check its proof, then go on with the parts that waited for it, or give what is left to another worker.`;
 
@@ -216,15 +218,15 @@ export const resultPrompt = (record: TaskRecord, root: string): string =>
 const GOAL_MAX = 200;
 const ANSWER_MAX = 300;
 
-/** Who did the Task: an orchestrator's has parts. */
-const doerOf = (record: TaskRecord): TaskRole => (record.header.parts ? 'orchestrator' : 'worker');
+/** Who did the Task. */
+const doerOf = (record: TaskRecord, host: AgentHost | undefined, env: NodeJS.ProcessEnv): TaskRole => roleOfTask(record, env, () => host) ?? (record.header.parts ? 'orchestrator' : 'worker');
 
 /** How the session that started the worker or orchestrator reads a closed Task. The command names the main checkout, which holds the record, since the worktree can be gone by then. */
-export function resultOf(record: TaskRecord, root: string): { text: string; line: string } {
+export function resultOf(record: TaskRecord, root: string, host: AgentHost | undefined, env: NodeJS.ProcessEnv): { text: string; line: string } {
 	const goal = oneLine(record.header.goal, GOAL_MAX);
 	const show = `kalfa planner task show --brief --task ${record.id}, in ${mainCheckout(root)}`;
 	return {
-		text: [`Task ${record.id} closed by its ${doerOf(record)}: ${goal}`, `  Done when: ${oneLine(record.close?.get(DONE_WHEN_PART) ?? 'not answered', ANSWER_MAX)}`, ...leftLines(record).map((line) => `  ${line}`), `  Its record: ${show}`].join('\n'),
+		text: [`Task ${record.id} closed by its ${doerOf(record, host, env)}: ${goal}`, `  Done when: ${oneLine(record.close?.get(DONE_WHEN_PART) ?? 'not answered', ANSWER_MAX)}`, ...leftLines(record).map((line) => `  ${line}`), `  Its record: ${show}`].join('\n'),
 		line: `Task ${record.id} closed, Done when ${verdictWords(record)}: ${goal}`,
 	};
 }
@@ -248,7 +250,7 @@ export function reportResult(record: TaskRecord, starter: HostSession | undefine
 			host.prompt(goesOn.id, resultPrompt(record, root));
 			return { reached: true, line: `told session ${goesOn.id}, which started this work, of the result` };
 		}
-		return { reached: true, line: `the result of Task ${record.id} waits for ${leaveFor({ asked: starter, agent, ...resultOf(record, root) }, receiver, host, env)}` };
+		return { reached: true, line: `the result of Task ${record.id} waits for ${leaveFor({ asked: starter, agent, ...resultOf(record, root, host, env) }, receiver, host, env)}` };
 	} catch (error) {
 		return { reached: false, line: `the result of Task ${record.id} reached no session (${(error as Error).message}); its Task Record holds it` };
 	}

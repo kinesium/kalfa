@@ -351,8 +351,9 @@ new request session, and it does not hold back the start of a worker or the code
 of another machine in its checkout. A session that only sleeps while its work is
 open gets both, and the prompt wakes it. A Task that is opened again makes its
 session count again. A mark in the Task Record was rejected, since the status says
-it already and the format of a record would change for it. A worker starts no
-workers.
+it already and the format of a record would change for it. A worker started no
+workers until 2026-12-31; since then it can become the owner of work with parts
+([amendment](#amendment-2026-12-31-a-worker-that-finds-a-second-part-leads-its-task)).
 
 The worktree is built before the session starts (added 2026-12-13;
 `src/cli/task-worktree.ts`, also for `kalfa space open --task`), since the
@@ -690,8 +691,8 @@ want another one, and nothing tells the two apart yet.
 
 **A Task in work has the mode of its Note.** Its record says how it began, and the
 Note that names it says how it goes on, so the Operator can make the work guided
-from any machine. For a worker of an orchestrator the Note of the orchestrator's
-Task decides. A Task that no Note names any more is guided, since nobody has a yes
+from any machine. For a part of other work the Note of the Task that it is a part of
+decides. A Task that no Note names any more is guided, since nobody has a yes
 to it, while a Note that cannot be read changes nothing. The session learns it from
 the session host, to which the change gives the words to type, and otherwise at its
 next start, at a Section close or at its close. That close is the one of guided
@@ -720,8 +721,8 @@ builds on this, and this is its first step.
 checks the proof of a closed Task once at most, tells each result in a few lines,
 and starts a next step only where it has their yes.
 
-**Sessions that go on by themselves still get prompts**: an orchestrator its
-workers' results, a request session and a worker the answers and the nudges of
+**Sessions that go on by themselves still get prompts**: an owner its workers'
+results, a request session and a worker the answers and the nudges of
 their threads. Nobody writes there, so a result that waited would stop the work.
 The role alone decides this. A session with no role counts as the Operator's also in
 a folder that no Agent owns, where the session host can name an Agent for it; one
@@ -807,6 +808,52 @@ The price is that nobody looks at the work before its owner has it. The main ses
 could have seen that two cards belong together, or that one is done already. This is
 left to the Operator, who sees the cards side by side, and to the owner, who reads the
 repository first.
+
+## Amendment 2026-12-31: a worker that finds a second part leads its Task
+
+A worker often finds that its work needs a second part: a change that another Agent
+owns, or one in its own repository that has to be merged alone. It started no workers,
+so it had to stop and hand the rest back, or do both by itself. An orchestrator did not
+help, since that is chosen before the work starts, when the second part is not known.
+
+**A piece of work with parts has one owner.** That is the session whose Task lists the
+parts. It starts them, gets their results as prompts, acts on each, tests the whole and
+reports once. An orchestrator is the owner from the start and does no part itself. A
+worker becomes the owner with the first part that it starts. It keeps its session, its
+short id, its branch, its worktree and its role, so nothing that looks for it has to
+learn anything new, and it still does its own part. To make it an orchestrator at that
+moment was rejected: its Task has a branch with work on it, and a second session for the
+same work would have to learn what this one knows.
+
+**A part starts no parts.** A worker that an owner started, and one that does the work of
+a request thread, is refused a worker and a request before anything is made, with a text
+that sends it to its owner: the close of its Task says what else there is to do, and the
+owner starts it. So the work is one level deep, one session has the whole picture, and
+the Operator reads one report. For a thread the owner is its request session. Until now a
+worker of a thread could ask another Agent by itself, and that request began a new chain,
+so the count of hops did not see it. The request session asks with the thread as the
+parent, and the chain stays whole.
+
+**The record says it with what it had.** The list of parts was the mark of an
+orchestrator. Now a Task with a branch and parts is that of a worker that leads. A worker
+with a name has no branch, as an orchestrator, and there the record does not tell the two
+apart. A new field would, but the header of a Task Record is strict, and a kalfa from
+before it on another machine would refuse the whole record. The session itself knows its
+role. Any other reader asks the session host for the role of the session that the record
+names, or takes the role that the other machine said it has. Where nobody can say it, it
+counts as an orchestrator's. The difference is small there, since neither of the two
+changes a file. A list is written with the first part and not before, so the Task of a
+worker with none reads as it always did.
+
+**It ends its turn while a part runs.** Its Task stays open, in guided and in autonomous
+work, and the result wakes it. After a `/clear` or a compaction its session start names
+the parts with their state and says that its own part is still its own. The parts of an
+autonomous Task are autonomous, by the Note of the owner's Task. A close with an open part
+is not refused, as for an orchestrator: the result of that part then goes to the main
+sessions of the Agent.
+
+`kalfa planner task list --json` gives the parts of each Task with their state, so that
+booster can show them under their owner without a command for each Task.
 
 ## Amendment 2026-12-31: an Agent has several main sessions
 
