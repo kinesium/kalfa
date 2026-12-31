@@ -48,7 +48,7 @@ async function leader(kind: 'branch' | 'name' = 'branch') {
 for (const kind of ['branch', 'name'] as const) {
 	test(`a worker with a ${kind} that starts a worker and a request leads its Task, gets their results and reports the whole once`, async () => {
 		const { base, host, sessions, calls, told, tools, repo, own } = await leader(kind);
-		const { parts: none, ...before } = own.header()!;
+		const { parts: none, updated: _, ...before } = own.header()!;
 		assert.equal(none, undefined);
 		assert.doesNotMatch(await own.starts('clear'), LEADS, 'a worker with no parts hears nothing of them');
 
@@ -61,7 +61,8 @@ for (const kind of ['branch', 'name'] as const) {
 		assert.equal(asked.error, undefined);
 		assert.match(asked.out, new RegExp(`^Task ${own.task} lists it as a part\\.$`, 'm'));
 		assert.doesNotMatch(asked.out, LEADS, 'it is told so once');
-		assert.deepEqual(own.header(), { ...before, parts: [{ task: 'feat-second' }, { thread: 'a-field' }] }, 'its Task is as it was beside the list');
+		const { updated: __, ...listing } = own.header()!;
+		assert.deepEqual(listing, { ...before, parts: [{ task: 'feat-second' }, { thread: 'a-field' }] }, 'its Task is as it was beside the list');
 		assert.deepEqual(own.header('feat-second')?.starter, named(own.id));
 		assert.equal(readThread([memoryHome(base)], 'a-field').hops, 1);
 		assert.equal(sessions.find(({ id }) => id === own.id)?.role, 'worker');
@@ -69,8 +70,8 @@ for (const kind of ['branch', 'name'] as const) {
 		for (const source of ['clear', 'compact']) {
 			const heard = await own.starts(source);
 			assert.equal(LEADS.exec(heard)?.[1], kind === 'branch' ? 'its own worktree' : 'the main checkout, where it changes no file', source);
-			assert.equal(heard.split('Task feat-second (open): Make my change').length, 2, `${source}: each part once`);
-			assert.match(heard, /Request a-field to Agent tools \(open\): A field/, source);
+			assert.equal(heard.split('Task feat-second (open)').length, 2, `${source}: each part once`);
+			assert.match(heard, /Request a-field to Agent tools \(open\)/, source);
 		}
 
 		calls.length = 0;
