@@ -105,7 +105,7 @@ Other forms are shared as well, and the check does not see them:
 The merge of `release/<number>` into `main` starts `.github/workflows/release.yml`.
 It goes on only when `main` has the same files as the release commit, both results are good on that commit, and the number is that of `package.json` and has no tag.
 Then it makes the tag `v<number>` and starts itself again at the tag, where it proves the same, builds the package, tries it, signs it and publishes it.
-A tag that someone makes starts nothing.
+A tag that someone makes at a commit with this workflow file starts nothing. At a commit with another one it can ([what is a rule for people](#what-is-a-rule-for-people)).
 
 When a run fails on the way, it is repeated on GitHub with "Re-run failed jobs".
 The whole run again is refused at `main` once the tag is there.
@@ -121,3 +121,14 @@ git fetch origin main
 git push origin <commit of main>:refs/tags/v<number>
 gh workflow run release.yml --repo kinesium/kalfa --ref v<number>
 ```
+
+## What is a rule for people
+
+GitHub blocks a merge into `main` until the CI and both results are good, also for an administrator, and the pipeline publishes nothing but the merge of a release pull request.
+Since 0.4.0 GitHub also locks the files and the tag of a release that is out.
+The rest of the specification is kept by the people and agents with write access, and nothing stops one who does not keep it:
+
+- **The approval.** Neither GitHub nor the pipeline looks for it. `main` asks for no approving review, since agents work under the login of a maintainer and GitHub lets nobody approve their own pull request. The comment that names the approval is a record of it and no proof.
+- **The two results.** The pipeline reads the newest state of each on the release commit, and not who wrote it or when. So it does not see whether the checks and the review ran, whether the reviewer wrote some of the changes, or whether both came after the approval.
+- **A tag made by hand.** GitHub runs the workflow file of the commit that has the tag. Up to 0.3.1 that file started at a tag, without the approval and the results. So a tag with a new number still publishes when it is on a commit whose file is that old one, or one that was changed to do so, and `gh release create` publishes files without any pipeline. Nobody uses either way, and a maintainer makes a tag by hand only in the case above.
+- **The releases before 0.4.0.** They came out before GitHub locked releases here, so their files and tags can still be changed, and nobody does.
