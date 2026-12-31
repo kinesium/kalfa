@@ -167,11 +167,26 @@ test('a finished session that still lives in a checkout is in no way of the code
 	const opened = openThread({ id: 'a-field', home: two.home, summary: 'A field', from: { agent: 'infra' }, to: 'app', text: 'x', at: new Date().toISOString() });
 	writeThread({ ...opened, status: 'done', taker: here('asked') }, 'a thread');
 	const at = (id: string, more: Partial<HostAgentSession> = {}): HostAgentSession => ({ id, dir: two.app, role: 'orchestrator', doing: 'idle', ...more });
-	const finished = [at('done'), at('asked', { role: 'request', ended: true })];
-	const refused = await picks(two, ['main'], { sessions: [...finished, at('turn', { doing: 'working' }), at('open')] });
-	assert.equal(refused.err, `booster session turn (orchestrator) and booster session open (orchestrator) work in ${two.app}, so nothing was changed there; end them first`);
+	task(two, two.app, 'no-line', { status: 'closed', closed: '2026-12-30', parts: [], session: here('lost') });
+	task(two, two.app, 'no-line-open', { parts: [], session: here('held') });
+	const finished = [at('done'), at('lost', { ended: true }), at('asked', { role: 'request', ended: true })];
+	const refused = await picks(two, ['main'], { sessions: [...finished, at('turn', { doing: 'working' }), at('open'), at('held')] });
+	assert.equal(refused.err, `booster session turn (orchestrator) and booster session open (orchestrator) and booster session held (orchestrator) work in ${two.app}, so nothing was changed there; end them first`);
 	assert.equal((await picks(two, ['main'], { sessions: finished })).err, '');
 	assert.equal(read(two.app, 'a.txt'), 'edited on main\n');
+});
+
+test('a finished worker whose line of work is gone is in no way of the code of its branch, and one whose Task is open is', async () => {
+	const { one, two } = await twoPlaces();
+	const [there, tree] = [one.worktree('feat/x'), two.worktree('feat/x')];
+	write(there, { 'a.txt': 'edited on feat/x\n' });
+	await one.turn(there);
+	const sessions: HostAgentSession[] = [{ id: 'old', dir: tree, role: 'worker', doing: 'idle', ended: true }];
+	task(two, two.app, 'feat-x', { branch: 'feat/x' });
+	assert.match((await picks(two, ['feat/x'], { sessions })).err, /^booster session old \(worker\) works in .*feat-x, so nothing was changed there/);
+	task(two, two.app, 'feat-x', { branch: 'feat/x', status: 'closed', closed: '2026-12-30' });
+	assert.equal((await picks(two, ['feat/x'], { sessions })).err, '');
+	assert.equal(read(tree, 'a.txt'), 'edited on feat/x\n');
 });
 
 test('a host that does not say where its sessions work is a reason to change no checkout that is there', async () => {

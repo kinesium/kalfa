@@ -4,17 +4,24 @@
 // Such a session does no more work: a result or a nudge for it goes where that of
 // a session that has ended goes, and it stands in the way of no other work. The
 // records say it, so a Task that is opened again makes its session count again.
+// Its line of work names the Task of a session, and is gone 14 days after its last
+// write; the records, the branch and the folder of its worktree name it then.
 // A session whose Task is not known counts as one at work.
 import { existsSync } from 'node:fs';
 import type { AgentHost, HostAgentSession } from '../../src/core/agent-host.ts';
 import { agentNamed, readRegistries } from '../../src/core/agents.ts';
 import { KalfaError } from '../../src/core/errors.ts';
 import { currentBranch } from '../../src/core/git.ts';
-import { sessionHere } from '../../src/core/host-session.ts';
+import { sameSession, sessionHere } from '../../src/core/host-session.ts';
 import { readLine } from '../../src/core/line-of-work.ts';
 import { allHomes } from '../../src/core/memory/homes.ts';
 import { isNamed, openTaskOn } from '../../src/core/own-task.ts';
-import { liveOrArchivedRecord } from '../../src/core/task-store.ts';
+import { mainCheckout } from '../../src/core/private-dir.ts';
+import { repoRootOf } from '../../src/core/project.ts';
+import { samePath } from '../../src/core/same-path.ts';
+import { taskBranches } from '../../src/core/task-record.ts';
+import { liveAndArchivedRecords, liveOrArchivedRecord } from '../../src/core/task-store.ts';
+import { worktreePath } from '../../src/core/worktree.ts';
 import { isLive, isWorkedBy, scanThreads } from './threads.ts';
 
 /** The checkout of the Agent's repository, for a worker whose own worktree is gone. */
@@ -23,9 +30,21 @@ function storeOf({ agent: name }: HostAgentSession, host: AgentHost, env: NodeJS
 	return store ? host.folderOf(store) : undefined;
 }
 
+function isOverWithoutLine(session: HostAgentSession, host: AgentHost, env: NodeJS.ProcessEnv): boolean {
+	const root = existsSync(session.dir) ? repoRootOf(session.dir) : storeOf(session, host, env);
+	if (!root) return false;
+	const main = mainCheckout(root);
+	const branch = session.role === 'worker' && !samePath(root, main) ? currentBranch(root) : undefined;
+	const named = sessionHere(host.name, session.id, env);
+	const own = liveAndArchivedRecords(root, env).filter(
+		({ id, header }) => sameSession(header.session, named) || (branch !== undefined && taskBranches(header).includes(branch)) || samePath(worktreePath(main, id), session.dir),
+	);
+	return own.length > 0 && own.every(({ header }) => header.status !== 'open');
+}
+
 function isTaskOver(session: HostAgentSession, host: AgentHost, env: NodeJS.ProcessEnv): boolean {
 	const line = readLine(env, sessionHere(host.name, session.id, env));
-	if (!line) return false;
+	if (!line) return isOverWithoutLine(session, host, env);
 	const hasCheckout = existsSync(line.repo);
 	const root = hasCheckout ? line.repo : storeOf(session, host, env);
 	const record = root && liveOrArchivedRecord(root, line.task, env);

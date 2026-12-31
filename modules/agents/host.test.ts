@@ -17,7 +17,20 @@ test('a session is idle when its turn has ended and nothing runs on, asks while 
 	assert.deepEqual(doing({ status: { state: 'waiting', detail: 'a question' } }), ['asking', undefined]);
 	for (const state of ['starting', 'working', 'one of a newer booster']) assert.deepEqual(doing({ status: { state } }), ['working', undefined]);
 	assert.deepEqual(doing({}), [undefined, undefined], 'an older booster does not say it');
-	assert.deepEqual(doing({ status: { state: 'idle' }, stopped: true }), ['idle', true]);
+	assert.deepEqual(doing({ status: { state: 'idle' }, stopped: { at: '2026-12-31T12:00:00Z', asleep: true } }), ['idle', true]);
+});
+
+test('a prompt wakes a session that sleeps and each conversation; another one whose program ended needs the user', () => {
+	const rests = (more: object) => {
+		const [session] = boosterAgentHost(() => JSON.stringify([{ id: 's', dir: '/r', kind: 'claude', kalfaRole: 'worker', ...more }])).sessions();
+		return [session!.ended, session!.needsUser];
+	};
+	const at = '2026-12-31T12:00:00Z';
+	assert.deepEqual(rests({}), [undefined, undefined]);
+	assert.deepEqual(rests({ stopped: null }), [undefined, undefined]);
+	assert.deepEqual(rests({ stopped: { at, asleep: true } }), [true, undefined]);
+	assert.deepEqual(rests({ stopped: { at, why: 'no login' } }), [true, true]);
+	assert.deepEqual(rests({ stopped: { at }, kalfaRole: 'conversation' }), [true, undefined]);
 });
 
 test('a session has the owner that booster names, and none where the field is missing or not as it should be', () => {

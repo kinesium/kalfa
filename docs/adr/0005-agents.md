@@ -350,7 +350,12 @@ that has ended. A late result goes to the Agent's main session and a nudge to a
 new request session, and it does not hold back the start of a worker or the code
 of another machine in its checkout. A session that only sleeps while its work is
 open gets both, and the prompt wakes it. A Task that is opened again makes its
-session count again. A mark in the Task Record was rejected, since the status says
+session count again. The line of work names the Task of a session, and it is
+gone 14 days after its last write, while booster can keep the session for 30. The
+Task is then the one whose record names the session, or the one of the branch and
+the folder of its worktree. `kalfa agents find` says of a session that is kept
+whether it sleeps, so that a prompt wakes it, or needs the Operator to start its
+program again. A mark in the Task Record was rejected, since the status says
 it already and the format of a record would change for it. A worker started no
 workers until 2026-12-31; since then it can become the owner of work with parts
 ([amendment](#amendment-2026-12-31-a-worker-that-finds-a-second-part-leads-its-task)).
