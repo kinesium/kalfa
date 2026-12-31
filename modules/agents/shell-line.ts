@@ -1,0 +1,272 @@
+// The commands that a shell line runs, read as the shell reads it: quotes over
+// several lines, the body of a heredoc, a comment and a substitution are what
+// they are there, so a text that only names a command is no command. Nothing is
+// run or expanded. A word that an expansion can change is not `sure`, and what
+// cannot be read ends the reading: the commands before it stay, and the rest
+// counts as not there. A command in a script, in `bash -c "…"`, in `eval`, or in
+// a `$(…)` inside the body of a heredoc is not seen.
+//
+// The reader in modules/guardrails/shell-rule.ts is another one on purpose: it
+// looks for forms that skip the push check, and takes each line of a text for a
+// command rather than miss one.
+
+export interface Word {
+	text: string;
+	/** The command gets this very text. */
+	sure: boolean;
+}
+
+/** What ends a command, which says whether the next one runs after it. A new line is a `;`. */
+export type End = '&&' | '||' | '|' | '&' | ';';
+
+export interface ShellCommand {
+	words: Word[];
+	/** What runs for it in a shell of its own: a subshell, or a substitution in one of its words. */
+	inner: ShellCommand[][];
+	end: End;
+}
+
+class Unreadable extends Error {}
+
+const REDIRECT = /^(?:&>>|&>|<<<|<<-|<<|<>|<&|<\(|>\(|>>|>\||>&|<|>)/;
+
+class Reader {
+	readonly #text: string;
+	readonly #home: string | undefined;
+	#at = 0;
+	/** The heredocs whose bodies begin after this line. */
+	#bodies: { end: string; tabs: boolean }[] = [];
+
+	constructor(text: string, home: string | undefined) {
+		this.#text = text;
+		this.#home = home;
+	}
+
+	commands(): ShellCommand[] {
+		const commands: ShellCommand[] = [];
+		try {
+			this.#list(commands);
+		} catch (error) {
+			if (!(error instanceof Unreadable)) throw error;
+		}
+		return commands;
+	}
+
+	#is(text: string): boolean {
+		return this.#text.startsWith(text, this.#at);
+	}
+
+	/** Reads commands into `commands`, up to the end, or as a `nested` list up to its closing parenthesis. */
+	#list(commands: ShellCommand[], nested = false): void {
+		let [words, inner]: [Word[], ShellCommand[][]] = [[], []];
+		const close = (end: End, length: number) => {
+			if (words.length || inner.length) commands.push({ words, inner, end });
+			[words, inner] = [[], []];
+			this.#at += length;
+		};
+		while (this.#at < this.#text.length) {
+			const char = this.#text[this.#at]!;
+			if (char === '\n') {
+				close(';', 1);
+				this.#skipBodies();
+			} else if (/\s/.test(char)) this.#at++;
+			else if (this.#is('\\\n')) this.#at += 2;
+			else if (char === '#') this.#at = this.#lineEnd();
+			else if (char === ')') {
+				close(';', 1);
+				if (nested) return;
+			} else if (this.#is('((')) {
+				this.#skipParentheses();
+				words.push({ text: '((', sure: false });
+			} else if (char === '(') {
+				// After a word it is a function, a pattern of a `case` or no shell at all.
+				if (words.length) throw new Unreadable();
+				this.#at++;
+				inner.push(this.#nested());
+			} else if (REDIRECT.test(this.#text.slice(this.#at, this.#at + 3))) this.#redirect(words, inner);
+			else if (this.#is('&&')) close('&&', 2);
+			else if (this.#is('||')) close('||', 2);
+			else if (char === '|') close('|', this.#is('|&') ? 2 : 1);
+			else if (char === '&') close('&', 1);
+			else if (char === ';') close(';', 1);
+			else {
+				const word = this.#word(inner);
+				const isDescriptor = /^\d+$/.test(word.text) && /[<>]/.test(this.#text[this.#at] ?? '');
+				if (!isDescriptor) words.push(word);
+				if (words[0]?.text === 'function') throw new Unreadable();
+			}
+		}
+		if (nested) throw new Unreadable();
+		close(';', 0);
+	}
+
+	#nested(): ShellCommand[] {
+		const commands: ShellCommand[] = [];
+		this.#list(commands, true);
+		return commands;
+	}
+
+	#lineEnd(): number {
+		const end = this.#text.indexOf('\n', this.#at);
+		return end < 0 ? this.#text.length : end;
+	}
+
+	#skipBodies(): void {
+		for (const { end, tabs } of this.#bodies) {
+			while (this.#at < this.#text.length) {
+				const line = this.#text.slice(this.#at, this.#lineEnd());
+				this.#at = Math.min(this.#lineEnd() + 1, this.#text.length);
+				if ((tabs ? line.replace(/^\t+/, '') : line) === end) break;
+			}
+		}
+		this.#bodies = [];
+	}
+
+	#redirect(words: Word[], inner: ShellCommand[][]): void {
+		const [operator] = REDIRECT.exec(this.#text.slice(this.#at, this.#at + 3))!;
+		this.#at += operator.length;
+		if (operator.endsWith('(')) {
+			inner.push(this.#nested());
+			words.push({ text: operator, sure: false });
+			return;
+		}
+		while (/[ \t]/.test(this.#text[this.#at] ?? '')) this.#at++;
+		const target = this.#word(inner);
+		if (operator === '<<' || operator === '<<-') this.#bodies.push({ end: target.text, tabs: operator === '<<-' });
+	}
+
+	#word(inner: ShellCommand[][]): Word {
+		const start = this.#at;
+		let [text, sure] = ['', true];
+		while (this.#at < this.#text.length) {
+			const char = this.#text[this.#at]!;
+			if (/[\s;&|<>)]/.test(char)) break;
+			if (char === "'") text += this.#through("'");
+			else if (char === '"') {
+				const quoted = this.#doubleQuoted(inner);
+				text += quoted.text;
+				sure &&= quoted.sure;
+			} else if (char === '\\') {
+				if (!this.#is('\\\n')) text += this.#text[this.#at + 1] ?? '';
+				this.#at += 2;
+			} else if (char === '$' || char === '`') {
+				const kept = this.#expansion(inner, false);
+				text += kept ?? '';
+				sure &&= kept !== undefined;
+			} else if (char === '(') {
+				// `name()` is a function, whose body does not run here; any other one is an array or a pattern.
+				if (/^\(\s*\)/.test(this.#text.slice(this.#at))) throw new Unreadable();
+				this.#skipParentheses();
+				sure = false;
+			} else if (char === '~' && this.#at === start) {
+				this.#at++;
+				const isOwn = this.#home !== undefined && /^(?:[/\s;&|)]|$)/.test(this.#text.slice(this.#at, this.#at + 1));
+				text += isOwn ? this.#home : '~';
+				sure &&= isOwn;
+			} else {
+				if (/[*?[{]/.test(char)) sure = false;
+				text += char;
+				this.#at++;
+			}
+		}
+		return { text, sure };
+	}
+
+	/** The text from the character here up to the next `end`, and the place after it. */
+	#through(end: string): string {
+		const from = this.#at + 1;
+		const to = this.#text.indexOf(end, from);
+		if (to < 0) throw new Unreadable();
+		this.#at = to + 1;
+		return this.#text.slice(from, to);
+	}
+
+	#doubleQuoted(inner: ShellCommand[][]): Word {
+		let [text, sure] = ['', true];
+		this.#at++;
+		while (this.#at < this.#text.length) {
+			const char = this.#text[this.#at]!;
+			if (char === '"') {
+				this.#at++;
+				return { text, sure };
+			}
+			if (char === '\\') {
+				const next = this.#text[this.#at + 1] ?? '';
+				if (next !== '\n') text += /[$`"\\]/.test(next) ? next : `\\${next}`;
+				this.#at += 2;
+			} else if (char === '$' || char === '`') {
+				const kept = this.#expansion(inner, true);
+				text += kept ?? '';
+				sure &&= kept !== undefined;
+			} else {
+				text += char;
+				this.#at++;
+			}
+		}
+		throw new Unreadable();
+	}
+
+	/** Passes a `$` or a backquote: the text that stays of it, or none for an expansion, whose commands go into `inner`. */
+	#expansion(inner: ShellCommand[][], quoted: boolean): string | undefined {
+		if (this.#text[this.#at] === '`') {
+			inner.push(new Reader(this.#backquoted(), this.#home).commands());
+			return undefined;
+		}
+		this.#at++;
+		const next = this.#text[this.#at] ?? '';
+		if (this.#is('((')) this.#skipParentheses();
+		else if (next === '(') {
+			this.#at++;
+			inner.push(this.#nested());
+		} else if (next === '{') this.#skipBraces();
+		else if (!quoted && next === "'") this.#skipEscaped("'");
+		else if (!quoted && next === '"') return '';
+		else if (!/[\w?@*#!$-]/.test(next)) return '$';
+		return undefined;
+	}
+
+	#backquoted(): string {
+		const from = this.#at + 1;
+		this.#skipEscaped('`');
+		return this.#text.slice(from, this.#at - 1).replace(/\\([`\\$])/g, '$1');
+	}
+
+	/** Goes past the quote `end` that closes the one here, over what a backslash escapes. */
+	#skipEscaped(end: string): void {
+		for (let at = this.#at + 1; at < this.#text.length; at++) {
+			if (this.#text[at] === '\\') at++;
+			else if (this.#text[at] === end) {
+				this.#at = at + 1;
+				return;
+			}
+		}
+		throw new Unreadable();
+	}
+
+	/** Goes past a pair and all in it, where quotes hide what they hold. */
+	#skipPair(open: string, close: string): void {
+		for (let depth = 0; this.#at < this.#text.length; ) {
+			const char = this.#text[this.#at]!;
+			if (char === '\\') this.#at += 2;
+			else if (char === "'") this.#through("'");
+			else if (char === '"') this.#skipEscaped('"');
+			else {
+				this.#at++;
+				if (char === open) depth++;
+				else if (char === close && --depth === 0) return;
+			}
+		}
+		throw new Unreadable();
+	}
+
+	#skipParentheses(): void {
+		this.#skipPair('(', ')');
+	}
+
+	#skipBraces(): void {
+		this.#skipPair('{', '}');
+	}
+}
+
+/** The commands of the shell line `text`; `home` is what a `~` stands for. */
+export const shellCommands = (text: string, home?: string): ShellCommand[] => new Reader(text.replace(/\r\n/g, '\n'), home).commands();

@@ -4,9 +4,10 @@
 // and a main session (or one with no role) learns that each thread has its own
 // session, so it works none unless the user asks, and that it is the
 // user's first interface, which gives its work to workers
-// (src/core/delegation.ts); a main session also which others of its Agent live
-// (other-mains.ts). An orchestrator session
-// gets its way of working and no list: its Task names its parts. The report of
+// (src/core/delegation.ts); a main session also what it is refused
+// (main-guard.ts), and which others of its Agent live (other-mains.ts). An
+// orchestrator session gets its way of working and no list: its Task names its
+// parts. The report of
 // the Task close of a worker, in its thread with a nudge to the thread's own
 // session, or to the session that started it, and of an orchestrator, and the
 // word to the session host that the work of such a session is over; the results
@@ -65,6 +66,10 @@ export const mainSessionLine = (agent: string, hasOthers = false): string =>
 /** How a session that gives its work away works: an Agent's main session, or one with no role, where the session host starts workers. */
 export const DELEGATE_LINE =
 	'This session is the user\'s first interface, so keep it free and do little work: answer what you know, research a little on the matter at hand, report on the work that goes on, keep memory, Tasks and requests. All else goes to a worker, whatever its kind (code, research, a plan, a design, an install): kalfa agents worker, in the user\'s words; the worker skill says how. Say which session has it and end your turn. A result starts no turn here: it waits, and the user\'s next prompt brings it as background. Act on their prompt first, then read the record, check its proof once at most, tell the user in a few lines, and start the next step only where it has their yes already, else ask.';
+
+/** What a main session that gives its work away is refused (main-guard.ts), so that it does not try. */
+export const GUARDED_LINE =
+	'Refused here, for its subagents too: a change of a file in a repository, git commit, merge, rebase, cherry-pick, revert, am and push, and gh pr create and merge.';
 
 /** How a request session works its thread; the request skill has the steps. */
 export const requestSessionLine = (agent: string): string =>
@@ -158,7 +163,8 @@ function agentStart(context: HandlerContext, hostOf: HostOf): HandlerResult | un
 	const own = scan.threads.filter((thread) => thread.home === agent.agent.home);
 	if (agent.role === 'request') return requestSessionStart(name, own, context);
 	const others = agent.role === 'main' ? otherMainsPart(name, context.env, hostOf) : undefined;
-	const lead = [...(agent.role === 'main' ? [mainSessionLine(name, !!others)] : []), ...(delegatesWork(context, hostOf) ? [DELEGATE_LINE] : []), ...(others ? [others.text] : [])];
+	const isMain = agent.role === 'main';
+	const lead = [...(isMain ? [mainSessionLine(name, !!others)] : []), ...(delegatesWork(context, hostOf) ? [DELEGATE_LINE, ...(isMain ? [GUARDED_LINE] : [])] : []), ...(others ? [others.text] : [])];
 	const gives = others ? [others] : [];
 	// Without a host that starts request sessions (Herdr), this list is the delivery.
 	const hosted = !!hostOf(context.env);

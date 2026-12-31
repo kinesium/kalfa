@@ -36,6 +36,8 @@ export interface EventSource {
 	contextCap?: number;
 	/** Where its Adapter writes rules; without it the session report is their place. */
 	rules?: RuleLayouts;
+	/** The harness's own folders on this machine. */
+	ownFolders?: readonly string[];
 }
 
 export interface EventRun {
@@ -102,8 +104,8 @@ export async function runEvent(event: CoreEvent, source: EventSource, { env, reg
 	const root = repoRootOf(event.cwd);
 	const project: Project | undefined = orNotice(() => loadProject(event.cwd), root ? { root, file: undefined } : undefined, notices);
 	const machine: Settings = orNotice(() => loadSettings(env), DEFAULT_SETTINGS, notices);
-	const { capabilities, duties, usage, contextCap, rules } = source;
-	const context: DispatchContext = { project, machine, env, capabilities, duties, usage, contextCap, rules, ...(homeSyncOf && { homeSync: () => homeSyncOf(env, machine) }) };
+	const { capabilities, duties, usage, contextCap, rules, ownFolders } = source;
+	const context: DispatchContext = { project, machine, env, capabilities, duties, usage, contextCap, rules, ownFolders, ...(homeSyncOf && { homeSync: () => homeSyncOf(env, machine) }) };
 
 	if (event.name === 'session.start') {
 		if (project && !event.subagent) notices.push(...orNotice(() => settle(project, env), [], notices));

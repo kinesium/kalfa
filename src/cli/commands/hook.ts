@@ -30,7 +30,7 @@ async function runHook(args: string[], io: Io, adapters: ReadonlyMap<string, Ada
 	const event = adapter.toEvent(name, payload);
 	if (!event) return 0;
 
-	const source: EventSource = { name: adapter.name, capabilities: adapter.capabilities, usage: adapter.usage, contextCap: adapter.contextCap, rules: { user: adapter.user?.rules, project: adapter.project?.rules } };
+	const source: EventSource = { name: adapter.name, capabilities: adapter.capabilities, usage: adapter.usage, contextCap: adapter.contextCap, rules: { user: adapter.user?.rules, project: adapter.project?.rules }, ownFolders: adapter.ownFolders?.(io.env) };
 	const result = await runEvent(event, source, { env: sessionEnv(io.env, adapter.name, event.sessionId), registry, homeSyncOf, writesTables: true });
 
 	const out = adapter.render(event, { ...result, notice: noticesOf(result) });

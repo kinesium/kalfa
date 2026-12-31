@@ -6,7 +6,8 @@
 // It has no imports but Node's own, so it works with any pi that has these events.
 import { spawn } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { homedir } from 'node:os';
+import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** What of pi's extension interface it uses. */
@@ -42,7 +43,7 @@ interface Answer {
 	wake: string[];
 }
 
-const SAID = { protocol: 1, harness: 'pi', can: ['context-injection', 'command-block', 'transcript', 'turn-end', 'compaction', 'skills'], does: ['context-renewal'] };
+const SAID = { protocol: 1, harness: 'pi', can: ['context-injection', 'command-block', 'file-block', 'transcript', 'turn-end', 'compaction', 'skills'], does: ['context-renewal'] };
 const NOTHING: Answer = { context: [], block: [], stop: [], notice: [], wake: [] };
 /** No answer in this time counts as none, so a kalfa that hangs does not hold the session. */
 const TIMEOUT_MS = 20_000;
@@ -86,6 +87,10 @@ function isOneOf(line: string, patterns: readonly string[]): boolean {
 	const tests = patterns.map((pattern) => new RegExp(`^${pattern.split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`, 's'));
 	return commandsIn(line).some((command) => tests.some((test) => test.test(command)));
 }
+
+/** The tools of pi that change a file, and the folder that is pi's own, for whose files nothing is asked. */
+const FILE_TOOLS: ReadonlySet<string> = new Set(['edit', 'write']);
+const ownFolder = (): string => resolve(process.env.PI_CODING_AGENT_DIR || join(homedir(), '.pi', 'agent'));
 
 export default function kalfa(pi: Pi): void {
 	/** What the session loads; asked once for each session. */
@@ -161,6 +166,12 @@ export default function kalfa(pi: Pi): void {
 	});
 
 	pi.on('tool_call', async ({ toolName, input }, context) => {
+		if (FILE_TOOLS.has(toolName)) {
+			const path = resolve(context.cwd, String(input.path).replace(/^~(?=\/|$)/, homedir()));
+			if (path.startsWith(ownFolder() + sep)) return undefined;
+			const { block } = await raise('file.before', { path, tool: toolName }, context);
+			return block.length ? { block: true, reason: block.join('\n') } : undefined;
+		}
 		if (toolName !== 'bash') return undefined;
 		const command = String(input.command);
 		const { ask: asks = [], deny = [] } = (await resources)?.commands ?? {};

@@ -30,6 +30,8 @@ export interface EventFields {
 	'prompt.submit': { prompt: string; typed?: boolean };
 	/** A shell command the agent is about to run. */
 	'command.before': { command: string };
+	/** A file the agent is about to change with a tool of the harness, not with a shell command; `path` is absolute. */
+	'file.before': { path: string; tool: string };
 	/** `durationMs`: how long the tool ran, without the wait for an approval. */
 	'tool.after': { tool: string; durationMs?: number };
 	/** The context is about to be summarised; `instructions`: what the user said it should keep. */
@@ -65,7 +67,7 @@ export type EventOf<Name extends EventName> = { [Each in Name]: EventBase & { na
 export interface Answer {
 	/** Text the agent reads; on `compact.before`, what the summary must keep. */
 	context?: string;
-	/** Stops the action, with the reason the agent reads. Honoured on `prompt.submit` and `command.before`. */
+	/** Stops the action, with the reason the agent reads. Honoured on `prompt.submit`, `command.before` and `file.before`. */
 	block?: string;
 	/** With `block` on `prompt.submit`: the prompt is answered by it and is not kept in the session. */
 	quiet?: boolean;
