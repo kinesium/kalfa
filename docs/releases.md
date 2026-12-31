@@ -42,6 +42,7 @@ npm run release:review -- <commit> bad "<one public sentence>"
 
 `release:checks` fetches the commit from GitHub into an empty folder and runs its own `check:macos` there, which takes about 20 minutes.
 It writes good only when every check passed and the CI of the commit is green, and bad when not.
+A CI that left a test group out, as it may in a pull request, is no proof for a release: unless another run on the commit left none out, the command writes nothing and says so.
 It ends with 0 after good, with 1 after bad, and with 2 when it wrote nothing, for example because the machine cannot run the checks.
 The lid of the Mac stays open until the command ends: it keeps an idle Mac awake, but a closed lid puts the Mac to sleep all the same, and tests with a time limit then fail without a fault.
 So a failure in a run in which the Mac slept writes nothing, and the checks run again; a pass stays good.

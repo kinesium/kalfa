@@ -51,6 +51,7 @@ export function urgentSentence(reason = ''): string {
 }
 
 interface CiRun {
+	id: number;
 	event: string;
 	head_sha: string;
 	run_number: number;
@@ -58,14 +59,21 @@ interface CiRun {
 	conclusion: string | null;
 }
 
-/** How the newest run of the CI for each event ended on this commit. */
-export function linuxCi(github: GitHub, commit: string): 'none' | 'running' | 'green' | 'red' {
+function leftNothingOut(github: GitHub, { id }: CiRun): boolean {
+	const { jobs } = github.get(`repos/${REPOSITORY}/actions/runs/${id}/jobs?per_page=100`) as { jobs: { name: string; conclusion: string | null }[] };
+	const judging = jobs.filter(({ name }) => name !== 'changes');
+	return judging.length > 0 && judging.every(({ conclusion }) => conclusion === 'success');
+}
+
+/** How the newest run of the CI for each event ended on this commit; green only when one of them ran every test group. */
+export function linuxCi(github: GitHub, commit: string): 'none' | 'running' | 'green' | 'incomplete' | 'red' {
 	const { workflow_runs: all } = github.get(`repos/${REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${commit}&per_page=100`) as { workflow_runs: CiRun[] };
 	const ofCommit = all.filter(({ head_sha }) => head_sha === commit).toSorted((a, b) => a.run_number - b.run_number);
 	const newest = [...new Map(ofCommit.map((run) => [run.event, run])).values()];
 	if (newest.length === 0) return 'none';
 	if (newest.some(({ status, conclusion }) => status === 'completed' && conclusion !== 'success')) return 'red';
-	return newest.every(({ status }) => status === 'completed') ? 'green' : 'running';
+	if (newest.some(({ status }) => status !== 'completed')) return 'running';
+	return newest.some((run) => leftNothingOut(github, run)) ? 'green' : 'incomplete';
 }
 
 /** Writes the result for this commit, and says so. */

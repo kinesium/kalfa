@@ -6,7 +6,8 @@
 //
 // The commit comes from GitHub into an empty folder, and its own check:macos runs
 // there, so neither this checkout nor its version of the checks has a part in the
-// result. It is good when all of them passed and the CI of the commit is green.
+// result. It is good when all of them passed and the CI of the commit is green
+// and left no test group out.
 // Exit 0: good is written, 1: bad is written, 2: nothing is written.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -17,6 +18,13 @@ import { command, fullCommit, type GitHub, gh, linuxCi, REPOSITORY, writeResult 
 import { ownTerminal, type Terminal, writeUrgentResult } from './release-urgent.ts';
 
 const USAGE = 'usage: npm run release:checks -- <full commit id> [--urgent "<reason>"]';
+
+function linuxCiOfRelease(github: GitHub, commit: string): Exclude<ReturnType<typeof linuxCi>, 'none' | 'incomplete'> {
+	const ci = linuxCi(github, commit);
+	if (ci === 'none') throw new Error(`the CI has not run on ${commit}`);
+	if (ci === 'incomplete') throw new Error(`the Linux CI left tests out on ${commit}, so nobody knows whether they pass`);
+	return ci;
+}
 
 /** Runs the commit's own checks in a copy that holds nothing else; whether all of them passed. */
 function checksPass(commit: string, source: string): boolean {
@@ -78,18 +86,16 @@ export async function checks(args: readonly string[], { github, source, pause, l
 	};
 
 	const secondsAsleep = keepAwake();
-	const before = linuxCi(github, commit);
-	if (before === 'none') throw new Error(`the CI has not run on ${commit}`);
-	if (before === 'red') return write(false, 'The Linux CI is not green');
+	if (linuxCiOfRelease(github, commit) === 'red') return write(false, 'The Linux CI is not green');
 	if (!checksPass(commit, source)) {
 		const asleep = secondsAsleep();
 		if (asleep >= 1) throw new Error(`a check failed, but the Mac slept for ${Math.ceil(asleep / 60)} min during the run, so that proves nothing. Run the checks again, with the lid open`);
 		return write(false, 'A check on macOS failed');
 	}
-	let ci = linuxCi(github, commit);
+	let ci = linuxCiOfRelease(github, commit);
 	for (let left = looks; ci === 'running' && left > 0; left--) {
 		await sleep(pause);
-		ci = linuxCi(github, commit);
+		ci = linuxCiOfRelease(github, commit);
 	}
 	return ci === 'green' ? write(true, 'Every check passed on macOS and in the Linux CI') : write(false, 'The Linux CI is not green');
 }
