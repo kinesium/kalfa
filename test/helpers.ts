@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import type { Io } from '../src/cli/io.ts';
@@ -7,9 +7,27 @@ import { type Layer, writeRecords } from '../src/core/memory/home.ts';
 import type { RecordStatus, RecordType } from '../src/core/memory/record.ts';
 import { programsOnPath } from '../src/core/path-lookup.ts';
 
-/** By its real path, as git and `process.cwd()` give it: the temp folder of macOS is behind a symbolic link. */
+// Git goes by its defaults in every test, as in CI, and not by the settings of whoever runs them, whose hooks may refuse a commit.
+process.env.GIT_CONFIG_GLOBAL = '/dev/null';
+process.env.GIT_CONFIG_COUNT = '0';
+
+const tempDirs: string[] = [];
+
+process.on('exit', () => {
+	for (const dir of tempDirs) {
+		try {
+			rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+		} catch {
+			// A process that a test left running may still write there, which is not a fault of the test.
+		}
+	}
+});
+
+/** A folder that goes as the test file ends. By its real path, as git and `process.cwd()` give it: the temp folder of macOS is behind a symbolic link. */
 export function tempDir(): string {
-	return realpathSync(mkdtempSync(join(tmpdir(), 'kalfa-test-')));
+	const dir = realpathSync(mkdtempSync(join(tmpdir(), 'kalfa-test-')));
+	tempDirs.push(dir);
+	return dir;
 }
 
 /** Whether the file system finds a file by its name in another case, as the one of macOS does. */
