@@ -13,6 +13,22 @@ export interface Status {
 	description?: string;
 }
 
+export interface Run {
+	event: string;
+	head_sha: string;
+	run_number: number;
+	status: string;
+	conclusion: string | null;
+	leftOut?: readonly string[];
+}
+
+const GROUPS = ['unit', 'sync', 'built'];
+
+function jobsOf({ event, leftOut = [] }: Run): { name: string; conclusion: string }[] {
+	const ended = (name: string, ran = true) => ({ name, conclusion: ran ? 'success' : 'skipped' });
+	return [ended('changes', event === 'pull_request'), ...GROUPS.map((group) => ended(group, !leftOut.includes(group))), ended('test'), ended('leak-scan')];
+}
+
 export const good = (): Status[] => [
 	{ state: 'success', context: 'release/review' },
 	{ state: 'success', context: 'release/checks' },
@@ -25,7 +41,7 @@ export class StandIn implements GitHub {
 	versions: Record<string, unknown> = { [RELEASE]: '1.2.3', [OTHER]: '1.2.3' };
 	statuses: Record<string, Status[]> = { [RELEASE]: good() };
 	pulls = [{ merged_at: '2026-12-30T16:00:00Z' as string | null, merge_commit_sha: MERGE, base: { ref: 'main' }, head: { ref: 'release/1.2.3', sha: RELEASE, repo: { full_name: 'kinesium/kalfa' } } }];
-	runs = [{ event: 'push', head_sha: RELEASE, run_number: 1, status: 'completed', conclusion: 'success' as string | null }];
+	runs: Run[] = [{ event: 'push', head_sha: RELEASE, run_number: 1, status: 'completed', conclusion: 'success' }];
 
 	get(path: string): unknown {
 		const { pathname, searchParams } = new URL(path, 'https://github.example/');
@@ -43,7 +59,10 @@ export class StandIn implements GitHub {
 			return at in this.versions ? { content: Buffer.from(JSON.stringify({ version: this.versions[at] })).toString('base64') } : undefined;
 		}
 		if (asked === 'pulls') return this.pulls.filter(({ head }) => `kinesium:${head.ref}` === searchParams.get('head'));
-		if (asked === 'actions/workflows/ci.yml/runs') return { workflow_runs: this.runs };
+		if (asked === 'actions/workflows/ci.yml/runs') return { workflow_runs: this.runs.map((run) => ({ id: run.run_number, ...run })) };
+		const [, id] = /^actions\/runs\/(\d+)\/jobs$/.exec(asked) ?? [];
+		const run = this.runs.find(({ run_number }) => run_number === Number(id));
+		if (run) return { jobs: jobsOf(run) };
 		throw new Error(`the stand-in does not know ${path}`);
 	}
 

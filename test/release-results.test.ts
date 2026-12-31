@@ -10,7 +10,7 @@ import { checks } from '../scripts/release-checks.ts';
 import { review } from '../scripts/release-review.ts';
 import type { Terminal } from '../scripts/release-urgent.ts';
 import { tempDir } from './helpers.ts';
-import { OTHER, RELEASE, StandIn } from './release-stand-in.ts';
+import { OTHER, RELEASE, type Run, StandIn } from './release-stand-in.ts';
 
 const awake = () => () => 0;
 const asleepFor = (seconds: number) => () => () => seconds;
@@ -45,11 +45,13 @@ function source(ending: string): { path: string; commit: string } {
 	return { path, commit: git('rev-parse', 'HEAD') };
 }
 
-async function judged(ending: string, ...ci: { status: string; conclusion: string | null; event?: string }[]) {
+type CiEnd = Pick<Run, 'status' | 'conclusion' | 'leftOut'> & Partial<Pick<Run, 'event'>>;
+
+async function judged(ending: string, ...ci: CiEnd[]) {
 	return judgedOnMac(awake, ending, ...ci);
 }
 
-async function judgedOnMac(keepAwake: () => () => number, ending: string, ...ci: { status: string; conclusion: string | null; event?: string }[]) {
+async function judgedOnMac(keepAwake: () => () => number, ending: string, ...ci: CiEnd[]) {
 	const { path, commit } = source(ending);
 	const github = new StandIn();
 	github.statuses = {};
@@ -76,6 +78,38 @@ test('the checks are good only when those of the commit passed and its CI is gre
 	assert.deepEqual(await judged(PASS, red), bad('The Linux CI is not green'));
 	assert.deepEqual(await judged(PASS, green, { ...red, event: 'pull_request' }), bad('The Linux CI is not green'));
 	assert.deepEqual(await judged(PASS, running), bad('The Linux CI is not green'), 'a CI that does not end is not green');
+});
+
+test('a CI that left a test group out makes no good result, unless another run on the commit left none out', async () => {
+	const pull = { ...green, event: 'pull_request' };
+	for (const leftOut of [['sync'], ['unit', 'sync', 'built']]) {
+		const { path, commit } = source('process.exitCode = 2;');
+		const github = new StandIn();
+		github.statuses = {};
+		github.runs = [{ ...pull, leftOut, head_sha: commit, run_number: 1 }];
+		const around = { github, source: path, pause: 0, looks: 0, keepAwake: awake, terminal: noTerminal };
+		await assert.rejects(checks([commit], around), /the Linux CI left tests out/, 'it is said before the checks on macOS run');
+		assert.deepEqual(github.statuses, {});
+		assert.equal((await judged(PASS, { ...pull, leftOut }, green)).state, 'success');
+		assert.equal((await judged(PASS, { ...pull, leftOut }, red)).state, 'failure');
+	}
+	assert.equal((await judged(PASS, pull)).state, 'success');
+});
+
+test('a CI that ends during the checks on macOS and left a test group out writes no result', async () => {
+	class EndsAfterTheFirstLook extends StandIn {
+		override get(path: string): unknown {
+			const answer = super.get(path);
+			this.runs = this.runs.map((run) => ({ ...run, ...green }));
+			return answer;
+		}
+	}
+	const { path, commit } = source(PASS);
+	const github = new EndsAfterTheFirstLook();
+	github.statuses = {};
+	github.runs = [{ ...running, event: 'pull_request', head_sha: commit, run_number: 1, leftOut: ['sync'] }];
+	await assert.rejects(checks([commit], { github, source: path, pause: 0, looks: 2, keepAwake: awake, terminal: noTerminal }), /the Linux CI left tests out/);
+	assert.deepEqual(github.statuses, {});
 });
 
 test('checks that did not run, or a commit that GitHub or the CI does not know, write no result', async () => {
