@@ -176,7 +176,7 @@ const FREE = [
 	'# git push',
 	'ls # && git push',
 	'kalfa agents worker --branch fix/x "Fix it; then git commit && git push" --done-when "gh pr merge ran"',
-	'kalfa planner note add "Read this\ngit commit -m x\ngit push\nthe end"',
+	'kalfa planner note add --title "Read this\ngit commit -m x\ngit push\nthe end"',
 	"kalfa agents worker --name x 'It\\'",
 	"kalfa planner section close a <<'EOF'\n**Done:** it's in\ngit commit -m x\n**Next:** git push\nEOF",
 	'kalfa agents request new --to infra --summary x <<EOF\ngit push\nEOF',
@@ -227,7 +227,7 @@ test('through the Dispatcher a main session of the host is refused both, and the
 	const blocks = async (event: object) => (await dispatch({ ...said({ cwd }), ...event } as never, modules, context)).block.length;
 	assert.equal(await blocks({ name: 'file.before', path: join(cwd, 'modules/agents/module.ts'), tool: 'Write' }), 1);
 	assert.equal(await blocks({ name: 'command.before', command: 'git commit -m x' }), 1);
-	assert.equal(await blocks({ name: 'command.before', command: 'kalfa planner note add "git commit it"' }), 0);
+	assert.equal(await blocks({ name: 'command.before', command: 'kalfa planner note add --title "git commit it"' }), 0);
 	assert.equal(await blocks({ name: 'command.before', command: "kalfa memory add --id x <<'EOF'\ngit push\nEOF" }), 0);
 });
 
