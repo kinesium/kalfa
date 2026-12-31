@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { contractHost } from '../../src/contract/host.ts';
 import { type AgentHost, boosterAgentHost, type HostAgentSession } from '../../src/core/agent-host.ts';
+import { KalfaError } from '../../src/core/errors.ts';
 import { memoryHome } from '../../src/core/memory/homes.ts';
 import { readRecord } from '../../src/core/task-store.ts';
 import { waitingResults } from '../../src/core/waiting-results.ts';
@@ -65,7 +66,7 @@ const booster = (knows: boolean): Kind => ({
 	close: (id) => ['close', '-idle', id],
 });
 
-const contract = (knows: boolean): Kind => ({
+const contract = (knows: boolean, isLate = false): Kind => ({
 	name: knows ? 'a host of the contract' : 'a host of the contract that has no retire',
 	knows,
 	host: (setup, asked) => ({
@@ -75,6 +76,7 @@ const contract = (knows: boolean): Kind => ({
 				if (verb === 'sessions') return JSON.stringify({ sessions: setup.sessions.map(({ id, dir, agent, role, shell, ended }) => ({ id, cwd: dir, agent, role, kind: shell ? 'shell' : 'agent', ended })) });
 				asked.push({ what: [verb, document], kept: waitingResults(setup.base).length });
 				if (!knows && verb === 'retire') return JSON.stringify({ error: 'no verb retire' });
+				if (isLate && verb === 'retire') throw new KalfaError('lagoon retire: spawnSync lagoon ETIMEDOUT');
 				if (verb !== 'start') return JSON.stringify(verb === 'prompt' ? { taken: true } : {});
 				const { cwd, env } = document as { cwd: string; env: Record<string, string> };
 				return JSON.stringify({ id: startIn(setup, cwd, env.KALFA_AGENT!, env.KALFA_AGENT_ROLE as HostAgentSession['role']) });
@@ -162,6 +164,35 @@ for (const kind of KINDS) {
 		}
 	});
 }
+
+test('a host that gives no answer to retire gets no close after it, and each session of a request is still told', async () => {
+	const kind = contract(true, true);
+	const setup = ownMachine();
+	const { app, infra, base, sessions } = setup;
+	const asked: Asked[] = [];
+	const known = kind.host(setup, asked);
+	const host: AgentHost = { ...known, folderOf: (key) => (key === 'github.com/o/app' ? app : known.folderOf(key)) };
+	const ends = () => asked.filter(isEnd).map(({ what }) => what);
+
+	assert.equal((await worker(infra, asAgent(kind.env(setup, 'i1'), 'main'), ownArgs(), host)).error, undefined);
+	const own = sessions.at(-1)!.id;
+	const record = closeRecord(setup, 'feat-own', 'holds — merged');
+	const said = await taskCloseHandler(() => host)({ name: 'task.close', task: 'feat-own', record, session: 's', cwd: setup.worktree } as never, handlerContext(setup.worktree, asAgent(kind.env(setup, own), 'worker')));
+	assert.deepEqual(ends(), [kind.task(own, 'merged')]);
+	assert.match(said?.context ?? '', /^this worker session stays open: lagoon retire: spawnSync lagoon ETIMEDOUT$/m);
+
+	sessions.push({ id: 'w1', dir: app, agent: 'work', role: 'main' });
+	assert.equal((await request(app, asAgent(kind.env(setup, 'w1'), 'main', 'work'), ['new', '--to', 'infra', '--summary', 'A field'], 'Please.', host)).error, undefined);
+	const thread = () => readThread([memoryHome(base)], 'a-field').sessions!;
+	const receiver = asAgent(kind.env(setup, thread().receiver!.id), 'request');
+	await request(infra, receiver, ['take', 'a-field'], '', host);
+	await request(infra, receiver, ['answer', 'a-field'], 'Done: abc123.', host);
+	asked.length = 0;
+	const { out } = await request(app, asAgent(kind.env(setup, 'w2'), 'request', 'work'), ['done', 'a-field'], '', host);
+	const both = [thread().asker!.id, thread().receiver!.id];
+	assert.deepEqual(ends(), both.map((id) => kind.request(id, 'a-field')));
+	for (const id of both) assert.match(out, new RegExp(`^request session ${id} stays open: lagoon retire: `, 'm'));
+});
 
 const TOOLS = ['--name', 'both-tools', 'Change both tools', '--done-when', 'both work'];
 

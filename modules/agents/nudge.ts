@@ -283,12 +283,18 @@ export function closeSessions(thread: Thread, host: AgentHost | undefined, env: 
 	try {
 		const live = host.sessions();
 		const ids = [...new Set(refs.map((ref) => ref.id))].filter((id) => live.some((s) => s.id === id && s.role === 'request'));
-		return ids.map((id) => {
-			endSession(host, id, { request: thread.id });
-			return `request session ${id} ends by itself, at the latest once the user has seen how the request ended`;
-		});
+		return ids.map((id) => endRequestSession(id, thread, host));
 	} catch (error) {
 		return [`the request sessions of '${thread.id}' stay open: ${(error as Error).message}`];
+	}
+}
+
+function endRequestSession(id: string, thread: Thread, host: AgentHost): string {
+	try {
+		endSession(host, id, { request: thread.id });
+		return `request session ${id} ends by itself, at the latest once the user has seen how the request ended`;
+	} catch (error) {
+		return `request session ${id} stays open: ${(error as Error).message}`;
 	}
 }
 

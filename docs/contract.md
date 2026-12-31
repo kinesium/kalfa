@@ -229,8 +229,11 @@ The program is one word on the PATH, or an absolute path.
   Until then it takes prompts, and kalfa sends it no more work.
 - A host without `retire` answers it with an error, and must not end the session.
   kalfa then sends `close` for a Task that holds and for a request, and nothing for a Task that does not hold, so that session stays open.
+  After no answer in 20 seconds, or one that cannot be read, it sends no `close`, since the host can still have taken the `retire`.
 - A verb that fails answers with `error` and an exit code other than 0.
-  With `start` that says that no session started. After no answer in 20 seconds, or one that cannot be read, the session can still come: the next start of the same work looks for it in `sessions` before it asks again.
+  With `start` that says that no session started. After no answer in 20 seconds, or one that cannot be read, the session can still come.
+  The next start of the same Task then looks for it in `sessions` for up to half a minute before it asks again: `kalfa agents worker` and `kalfa agents orchestrator`, with a Note or without one, and `kalfa agents continue`.
+  The start of a request session does not look, and asks again at once.
 
 A host can leave out a verb: it answers it with an error, and kalfa does without.
 A question can get a new field at any time, so read what you know and leave the rest.
