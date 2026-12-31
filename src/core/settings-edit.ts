@@ -8,12 +8,12 @@ import { dirname } from 'node:path';
 import { type Document, isScalar, isSeq, parseDocument } from 'yaml';
 import { KalfaError } from './errors.ts';
 import { standIn } from './module-names.ts';
-import { keysHeld, ONLY_READ } from './only-read-keys.ts';
+import { keysHeld, onlyReadKeys } from './only-read-keys.ts';
 import { type Settings, settingsFormat, settingsPath } from './settings.ts';
 import { parseVersioned, yamlText } from './versioned-file.ts';
 
 /** Makes the change, or with `dryRun` only checks it; returns the settings after it. */
-export function editSettings(env: NodeJS.ProcessEnv, change: (settings: Document) => void, { dryRun = false, onlyRead = ONLY_READ['config.yaml'] as readonly string[] } = {}): Settings {
+export function editSettings(env: NodeJS.ProcessEnv, change: (settings: Document) => void, { dryRun = false, onlyRead = onlyReadKeys('config.yaml') } = {}): Settings {
 	const path = settingsPath(env);
 	const known = existsSync(path);
 	const before = known ? readFileSync(path, 'utf8') : `schema: ${settingsFormat.current}\n`;

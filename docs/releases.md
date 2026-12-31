@@ -73,13 +73,16 @@ For the memory:
 
 For a key of `config.yaml`, `kalfa.yaml` or `module.yaml`, which a release refuses when it does not know it, and with it every command and hook in that place:
 
-1. The first change brings the key and all that reads it, and names it in `ONLY_READ` in `src/core/only-read-keys.ts`.
+1. The first change brings the key and all that reads it, and names it in `ONLY_READ` in `src/core/only-read-keys.ts`, with the number of the newest release, which refuses it.
    `node scripts/settings-keys.ts` writes the snapshot of the keys, `test/fixtures/settings-keys.json`, which a test holds to the schemas.
    While a key is in the list, no command of kalfa puts it into the machine settings.
 2. Once a release has the key in its snapshot, the second change takes it out of the list, and kalfa can write it.
 
 A key that a person writes by hand is read at once, also one in the list.
-On a machine that may go back to the release it has to wait for step 2 as well, and nothing checks that.
+On a machine that may go back to the release it has to wait for step 2 as well.
+There `kalfa setup doctor` names such a key and its file: in the machine settings, in the `kalfa.yaml` of the repository, and in the Modules that the user added.
+It does so on a dev build and on a try, and only while the number beside the key is that of the build, since a later release from `develop` reads the key.
+After an urgent release from `main`, which does not read it, the number is raised by hand.
 
 The CI holds every change to this with `node scripts/release-reads.ts`.
 It asks GitHub for the newest published release and for the snapshots in `test/fixtures/home-format` at its tag, and compares them with those of each number that kalfa writes.

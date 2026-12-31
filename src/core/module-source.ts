@@ -224,7 +224,7 @@ export function moduleFolders(dirs: readonly string[]): string[] {
 }
 
 /** The folder of the Module `moduleName` in `root`, or `root` when it is that Module; none where it has it not. */
-function moduleIn(root: string, moduleName: string): string | undefined {
+export function moduleIn(root: string, moduleName: string): string | undefined {
 	if (isModule(root)) return basename(root) === moduleName ? root : undefined;
 	const dir = join(root, moduleName);
 	return isModule(dir) ? dir : undefined;
