@@ -20,7 +20,7 @@ const LONG_AGO = '2026-01-01T00:00:00.000Z';
 const marksDir = ({ base }: Pick<Setup, 'base'>) => join(machineCacheDir(base), 'starts');
 
 /** The marks of the starts that have not come to their end. */
-export const marks = (setup: Pick<Setup, 'base'>) => readdirSync(marksDir(setup)).filter((name) => name.endsWith('.json'));
+export const marks = (setup: Pick<Setup, 'base'>) => readdirSync(marksDir(setup), { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.json'));
 
 /** Has the time pass in which the host can still make a session that it was asked for. */
 export const letPass = (setup: Pick<Setup, 'base'>) => {

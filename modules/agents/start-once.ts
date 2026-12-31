@@ -4,7 +4,8 @@
 // the host itself. The next call of the same start looks for that session before
 // it asks for one again. A start from a Note (note-start.ts) keeps in the mark also
 // which Task the card had before. `kalfa agents continue` has a note of its own
-// (continue-run.ts) and looks in the same way.
+// (continue-run.ts), a request session has a mark of its Agent (request-start.ts),
+// and both look in the same way.
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -34,12 +35,12 @@ const LOOK_AGAIN_MS = 200;
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-const startsDir = (env: NodeJS.ProcessEnv): string => join(machineCacheDir(env), 'starts');
+export const startsDir = (env: NodeJS.ProcessEnv): string => join(machineCacheDir(env), 'starts');
 
-/** Runs `work` with no other start from a Note or with a name beside it on this machine, so two at once make one Task and one session. */
-export async function alone<T>({ env, waitMs = OTHER_START_MS }: { env: NodeJS.ProcessEnv; waitMs?: number }, work: () => Promise<T>): Promise<T> {
+/** Runs `work` with no other start of its kind (`lock`) beside it on this machine, so two at once make one session: without a `lock` those from a Note or with a name, which make one Task too. */
+export async function alone<T>({ env, waitMs = OTHER_START_MS, lock: name = 'start.lock' }: { env: NodeJS.ProcessEnv; waitMs?: number; lock?: string }, work: () => Promise<T>): Promise<T> {
 	for (const end = Date.now() + waitMs; ; await pause(LOOK_AGAIN_MS)) {
-		const lock = tryFileLock(join(startsDir(env), 'start.lock'));
+		const lock = tryFileLock(join(startsDir(env), name));
 		if (lock) {
 			try {
 				return await work();
@@ -56,6 +57,24 @@ export async function lookSince<T>(at: string, look: () => T | undefined): Promi
 	for (const end = Date.parse(at) + ASKED_MS; ; await pause(LOOK_AGAIN_MS)) {
 		const found = look();
 		if (found || Date.now() >= end) return found;
+	}
+}
+
+/** The session host was asked for a session: when it was last known to be at it, and which ones lived before. */
+export const askedSchema = z.object({ at: z.iso.datetime({ offset: true }), others: z.array(z.string()) });
+type Asked = z.infer<typeof askedSchema>;
+
+/** Asks the host for a session, with a word to `mark` before that and after a fault, and `undefined` to it when the host says itself that it started none. */
+export function startMarked(host: AgentHost, order: Parameters<AgentHost['start']>, mark: (asked: Asked | undefined) => void): string {
+	const others = host.sessions().map(({ id }) => id);
+	const markAsked = () => mark({ at: new Date().toISOString(), others });
+	markAsked();
+	try {
+		return host.start(...order);
+	} catch (error) {
+		if (error instanceof HostRefused) mark(undefined);
+		else if (error instanceof KalfaError) markAsked();
+		throw error;
 	}
 }
 
@@ -85,8 +104,7 @@ export function spotOf(agent: Agent, role: TaskRole, where: Where, deps: Pick<St
 const markSchema = z.object({
 	/** The Task that the card had before. */
 	before: z.string().optional(),
-	/** The session host was asked for a session: when it was last known to be at it, and which ones lived before. */
-	asked: z.object({ at: z.iso.datetime({ offset: true }), others: z.array(z.string()) }).optional(),
+	asked: askedSchema.optional(),
 	/** For what it was asked. */
 	spot: spotSchema.optional(),
 });
@@ -124,21 +142,7 @@ export class StartMark {
 
 	/** The host that marks when it is asked for a session, and takes that back when it says itself that it started none. */
 	watch(host: AgentHost, mark: Mark, spot: Spot): AgentHost {
-		return {
-			...host,
-			start: (...order) => {
-				const others = host.sessions().map(({ id }) => id);
-				const markAsked = () => this.write({ ...mark, asked: { at: new Date().toISOString(), others }, spot });
-				markAsked();
-				try {
-					return host.start(...order);
-				} catch (error) {
-					if (error instanceof HostRefused) this.write(mark);
-					else if (error instanceof KalfaError) markAsked();
-					throw error;
-				}
-			},
-		};
+		return { ...host, start: (...order) => startMarked(host, order, (asked) => this.write(asked ? { ...mark, asked, spot } : mark)) };
 	}
 }
 

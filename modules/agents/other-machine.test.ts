@@ -5,11 +5,13 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import type { AgentHost } from '../../src/core/agent-host.ts';
 import { memoryHome } from '../../src/core/memory/homes.ts';
 import { hostTag } from '../../src/core/host-session.ts';
 import { readRecord } from '../../src/core/task-store.ts';
 import { waitingResults } from '../../src/core/waiting-results.ts';
 import { tempDir } from '../../test/helpers.ts';
+import { lateHost, marks, starts } from '../../test/late-fixtures.ts';
 import { cloned } from '../../test/space-fixtures.ts';
 import { fakeHost, inSession, machine, named, orchestrator, ownArgs, ownClose, ownMachine, request, worker } from '../../test/request-fixtures.ts';
 import { readThread, writeThread } from './threads.ts';
@@ -57,6 +59,20 @@ test("a session started here for a side is this machine's, and goes on with it a
 	assert.deepEqual(queue().taker, named('new0', 'two'));
 });
 
+test("a session that came too late for a side that goes on here has that side after the same command, and none starts beside it", async () => {
+	const { two, infra, folders, thread } = await takenThere();
+	const setup = fakeHost([], folders);
+	const late = lateHost(setup);
+	const goOn = (host: AgentHost) => request(infra, two, ['nudge', 'a-database', '--here'], '', host);
+	const first = await goOn(late.host);
+	assert.deepEqual([first.code, thread().taker], [1, named('new0')]);
+	late.show();
+	const again = await goOn(setup.host);
+	assert.match(again.out, /^request session new0 of Agent infra came late, /m);
+	assert.deepEqual([again.code, starts(setup), marks({ base: two })], [0, 1, []]);
+	assert.deepEqual([thread().taker, thread().sessions], [named('new0', 'two'), { receiver: named('new0', 'two') }]);
+});
+
 test("the end of a thread is left for no session here when another machine's asked, and closes only this machine's request sessions", async () => {
 	for (const [verb, text, side] of [['done', '', 'app'], ['drop', 'Not needed.', 'infra']] as const) {
 		const setup = await takenThere();
@@ -75,7 +91,7 @@ test("the result of a Task whose starting session is on another machine stays in
 	const setup = ownMachine();
 	const { closeIn, worker: own } = await ownClose(setup, setup.main, 'holds — merged as abc123');
 	const two = fromTwo(own);
-	const result = closeIn(two);
+	const result = await closeIn(two);
 	assert.match(result?.notice ?? '', /the result of Task feat-own is for booster session i1 on one, another machine, and nothing is sent there from here; its Task Record holds it/);
 	assert.deepEqual(setup.calls, [], 'no prompt, also not to the local session of the same id, and no close');
 	assert.deepEqual(waitingResults(two), []);

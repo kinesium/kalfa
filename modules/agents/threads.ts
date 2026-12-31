@@ -171,6 +171,16 @@ export function writeThread(thread: Thread, message: string): void {
 	commitHome(thread.home, { write: [{ path: threadPath(thread.home, thread.id), text: renderThread(thread) }] }, message);
 }
 
+/** Writes in the thread, as it is now, the request sessions that kalfa started for its sides, and when a nudge reached its receiver. */
+export function writeReached({ home, id }: Pick<Thread, 'home' | 'id'>, { sessions, nudged }: Pick<Thread, 'sessions' | 'nudged'>, message: string): Thread {
+	return withHomeLock(home, () => {
+		const current = readThread([home], id);
+		const next: Thread = { ...current, ...(sessions && { sessions: { ...current.sessions, ...sessions } }), ...(nudged && { nudged }) };
+		writeThread(next, message);
+		return next;
+	});
+}
+
 /** A new id from the summary, unique in the homes the session reads. */
 export function newThreadId(homes: readonly string[], summary: string): string {
 	const base = slugOf(summary) || 'request';

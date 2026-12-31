@@ -47,6 +47,7 @@ import { addAgent, changeAgent, removeAgent } from './registry.ts';
 import { closeSessions, type DeliveryDeps, deliverAll, deliveryLine, goOnNudge, leaveEnds, nudgesOf, recordDeliveries, renudgeDue, takeNudge } from './nudge.ts';
 import { type LedTask, listPart, partsList, taskPart } from './leads.ts';
 import { startOrchestrator } from './orchestrator.ts';
+import { endMark } from './request-start.ts';
 import { applyVerb, checkWritable, heldBy, isFromConversation, isLive, newThreadId, noteStep, openThread, readThread, type SessionRef, type Side, scanThreads, takeAnswerBack, type Thread, type Verb, writeThread } from './threads.ts';
 import { requestDetailJson, requestJson, threadDetail, threadItem, waitLine } from './view.ts';
 import { hostTextIn, isFromNoSession, type NoteCaller, type NoteOrder, type NoteStarted, startedJson, starterIn, startFromNote } from './note-start.ts';
@@ -178,8 +179,8 @@ async function create(args: string[], io: Io, hostOf: HostOf): Promise<number> {
 		say(io, `It is past ${thread.hops - 1} requests in a chain, so ${waitLine(thread)}.`);
 		return 0;
 	}
-	const deliveries = deliverAll(nudgesOf(thread, 'request', 'asker'), ctx.delivery());
-	for (const line of recordDeliveries(thread, deliveries, true, now()).lines) say(io, line);
+	const deliveries = await deliverAll(nudgesOf(thread, 'request', 'asker'), ctx.delivery());
+	for (const line of recordDeliveries(thread, deliveries, true, now(), io.env).lines) say(io, line);
 	if (ctx.isConversation) say(io, "Do not wait in this turn: each question, and the answer, waits here until the user's next prompt brings it; this conversation replies, checks the answer and says done.");
 	else say(io, ctx.withOperator() ? `Do not wait in this turn: a request session of Agent ${ctx.agent} answers its questions and checks the answer, and the end of the thread waits here until the user's next prompt brings it.` : 'Do not wait in this turn: the answer comes as a later prompt.');
 	return 0;
@@ -202,10 +203,10 @@ function act(verb: Exclude<Verb, 'request'>, hostOf: HostOf) {
 			return { thread, side, next };
 		});
 		say(io, `'${id}' is ${next.status} now.`);
-		const deliveries = deliverAll(nudgesOf(next, verb, side, thread), ctx.delivery());
-		const { thread: written, lines } = recordDeliveries(next, deliveries, verb === 'release', now());
+		const deliveries = await deliverAll(nudgesOf(next, verb, side, thread), ctx.delivery());
+		const { thread: written, lines } = recordDeliveries(next, deliveries, verb === 'release', now(), io.env);
 		for (const line of [...lines, ...tellConversation(written, ctx.delivery())]) say(io, line);
-		if (verb === 'done' || verb === 'drop') for (const line of [...leaveEnds(written, ctx.session, ctx.delivery()), ...closeSessions(written, ctx.host(), io.env)]) say(io, line);
+		if (verb === 'done' || verb === 'drop') for (const line of [...leaveEnds(written, ctx.session, ctx.delivery()), ...(await closeSessions(written, ctx.host(), io.env))]) say(io, line);
 		if (verb === 'take') {
 			say(io, '');
 			printDetail(io, threadDetail(next));
@@ -532,14 +533,14 @@ async function nudge(args: string[], io: Io, hostOf: HostOf): Promise<number> {
 		return 0;
 	}
 	for (const thread of due) {
-		const deliveries = deliverAll([takeNudge(thread)], ctx.delivery());
-		for (const line of recordDeliveries(thread, deliveries, true, now()).lines) say(io, `${thread.id}: ${line}`);
+		const deliveries = await deliverAll([takeNudge(thread)], ctx.delivery());
+		for (const line of recordDeliveries(thread, deliveries, true, now(), io.env).lines) say(io, `${thread.id}: ${line}`);
 	}
 	return 0;
 }
 
 /** One thread, by its id: the nudge to take it, or a request session here for the side that a session on another machine holds. */
-function nudgeOne(thread: Thread, here: boolean, ctx: Context, io: Io): number {
+async function nudgeOne(thread: Thread, here: boolean, ctx: Context, io: Io): Promise<number> {
 	if (!isLive(thread)) throw new KalfaError(`'${thread.id}' is ${thread.status}`);
 	if (thread.waits) throw new KalfaError(`'${thread.id}': ${waitLine(thread)}`);
 	const held = heldSide(thread, io.env);
@@ -552,12 +553,15 @@ function nudgeOne(thread: Thread, here: boolean, ctx: Context, io: Io): number {
 	const notes = held ? goOnHere(heldThread(thread, held.by, `kalfa agents request nudge ${thread.id} --here`), here, io.env) : [];
 	checkWritable(thread);
 	for (const line of notes) say(io, line);
-	const deliveries = deliverAll([held ? goOnNudge(thread, held.side) : takeNudge(thread, here)], ctx.delivery());
+	const deliveries = await deliverAll([held ? goOnNudge(thread, held.side) : takeNudge(thread, here)], ctx.delivery());
 	const [delivery] = deliveries;
-	if (!held) for (const line of recordDeliveries(thread, deliveries, true, now()).lines) say(io, line);
+	if (!held) for (const line of recordDeliveries(thread, deliveries, true, now(), io.env).lines) say(io, line);
 	else say(io, deliveryLine(delivery!));
 	// The end of a request goes to the session that asked for it, so this one has that now, when there is one.
-	if (held && delivery?.how === 'started') moveSide(thread, held.side, held.side === 'asker' && ctx.session ? ctx.session : delivery.session, delivery.session);
+	if (held && (delivery?.how === 'started' || delivery?.how === 'late')) {
+		moveSide(thread, held.side, held.side === 'asker' && ctx.session ? ctx.session : delivery.session, delivery.session);
+		endMark({ agent: delivery.agent, home: thread.home, thread: thread.id, side: held.side }, io.env);
+	}
 	return delivery?.how === 'none' ? 1 : 0;
 }
 
