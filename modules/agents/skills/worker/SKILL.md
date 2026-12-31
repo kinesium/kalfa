@@ -1,6 +1,6 @@
 ---
 name: worker
-description: Gives the user's work to worker sessions with kalfa agents worker, says what a main session does itself, checks the results, and says how a worker session works its one Task and talks with the user (ADR 0005). Use when the user asks a main session (or one with no role) for any work beyond a short answer, such as code, research, a diagnosis, a plan, a design or an install, or for a report on the work that goes on - or when a prompt starts with "kalfa worker:", "kalfa worker result" or "kalfa orchestrator result", or the result of a worker or an orchestrator comes as background with a prompt, or when the user names work by a short id such as m3e3. Also says when work with several parts gets an orchestrator session (kalfa agents orchestrator).
+description: Gives the user's work to worker sessions with kalfa agents worker, says what a main session does itself, checks the results, and says how a worker session works its one Task, starts and leads the parts of it that others do, and talks with the user (ADR 0005). Use when the user asks a main session (or one with no role) for any work beyond a short answer, such as code, research, a diagnosis, a plan, a design or an install, or for a report on the work that goes on - or when a prompt starts with "kalfa worker:", "kalfa worker result" or "kalfa orchestrator result", or the result of a worker or an orchestrator comes as background with a prompt, or when the user names work by a short id such as m3e3. Also says when work with several parts gets an orchestrator session (kalfa agents orchestrator).
 ---
 
 # Worker sessions
@@ -127,7 +127,8 @@ One change in one repository is one worker, and several that do not depend on
 each other are several workers. Work that needs someone to act on each result,
 and to test the parts together, gets an orchestrator session: a change in
 several repositories, or several workers of one repository where one needs the
-other's result. This session does not hold it: the turn of a result here is a
+other's result. When only one part is known yet, start a worker: should it find a
+second one, it leads the whole itself. This session does not hold it: the turn of a result here is a
 short check, and the session stays free for the user.
 
 ```sh
@@ -179,9 +180,9 @@ Agent's main session gets it. The end of a request that this session sent comes
 in the same way (the request skill). When the user asks how work stands, look at
 its Task: do not wait for the result.
 
-An orchestrator session goes on by itself, so it gets a worker's result as the
-prompt "kalfa worker result: Task <task> closed (Done when …)"; the orchestrator
-skill says how it goes on.
+An owner goes on by itself, so it gets a worker's result as the prompt "kalfa
+worker result: Task <task> closed (Done when …)". The orchestrator skill says how
+an orchestrator goes on, and "Lead the parts of your Task" below how a worker does.
 
 With the close of its Task the work of a worker or an orchestrator is over,
 whether the Done when holds or not. The session host tells the user the first 300
@@ -202,7 +203,7 @@ with `kalfa planner task close` when its Done when holds or cannot hold. The clo
 reports the result; do the Cleanup in the same turn, start no new work, then end
 it. The session ends by itself, at the latest once the user has seen the result.
 When the Done when does not hold, say in your last text what is left: the user can
-still talk to this session until then. A worker starts no workers.
+still talk to this session until then.
 
 When the first prompt says that the Task is autonomous, that prompt goes before this
 skill. Ask the user nothing: where a choice is open, take your own recommendation and
@@ -246,8 +247,49 @@ notes go to the scratch folder, where the harness gives the session one (Claude
 Code does), else to a new folder under the system's temporary one. The result is
 the answer, so write it whole into the Task Record: what was found, the proof,
 and what follows from it. When the work turns out to need a change of a file,
-say so in the close, with what to change, and the session that started this one
-gives it to a worker with a branch.
+start a worker with a branch for it, as a part (below). A worker that starts no
+parts says in the close what to change, and its owner gives it out.
+
+### Lead the parts of your Task
+
+A worker that finds a second part of its work starts it, and is the owner of the
+whole from then on. A part is work without which the Done when of this Task
+cannot hold, and that can be merged and proved alone: a change in a repository
+or a live system of another Agent, or a second change in this repository. What
+the Task does not need is no part. It becomes a Note.
+
+```sh
+kalfa agents worker --branch <type>/<name> "<goal>" --done-when "<finish line>"
+kalfa agents request new --to <agent> --summary "<one line>"   # the request on stdin
+```
+
+Both list the part in this Task, and `--name` and `--note` work here too. The
+one who does the part sees its own Task or thread and not this session, so the
+text says what the part gives to the rest: the name of the field, the form of
+the output, the commit it builds on. Two changes in the same files are one part.
+
+This session stays what it was, with its branch, its worktree and its short id,
+and still does its own part itself. Beside that it does what an owner does:
+
+- It does not wait for a part in a turn. It goes on with its own part, and ends
+  the turn with the Task open when nothing else is left, in guided and in
+  autonomous work.
+- "kalfa worker result: Task <task> closed …" and "kalfa request <id>: …" come
+  as prompts. Act on each as the orchestrator skill says under "Act on a result".
+- After a `/clear` or a compaction the session start names the parts with their
+  state, and `kalfa planner task show --brief` does so at any time.
+- Once each part has ended, test the whole against the Done when line, from the
+  merged commits, and close the Task with the commit of each part in the proof.
+- The workers of an autonomous Task are autonomous too, with no option for it.
+  When one of them stopped or ended at a design, let the others go on, and close
+  with that end once nothing else is left.
+
+A part starts no parts, so that each piece of work has one owner. The commands
+refuse it in a worker that an orchestrator or another worker started, and in one
+that does the work of a request thread. Such a worker tells its owner in the
+close of its Task what else there is to do: under **Next:**, and as "not met"
+where its own work cannot end without it. The close reaches the owner at once,
+and the owner starts the rest.
 
 ### Talk with the user
 

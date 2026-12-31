@@ -34,10 +34,18 @@ its chain; if the session works on more than one, name the one it serves with
 `--for <id>`. The fourth request in a chain waits for the user; tell the user
 its id, never release it.
 
-An orchestrator session asks for the parts of its work that other Agents own.
-Each request becomes a part of its Task and is the first of its chain, and the
+An owner asks for the parts of its work that other Agents own: an orchestrator
+session, or a worker, which leads its Task from the first part that it starts.
+Each request becomes a part of that Task and is the first of its chain, and the
 questions and answers come to that session as prompts. What changes later is a
-reply in the same thread, not a new request (the orchestrator skill).
+reply in the same thread, not a new request (the orchestrator and the worker
+skill).
+
+A part starts no parts, so a worker that another owner started sends no request:
+it says in the close of its Task what it needs from which Agent, and its owner
+asks. The owner of a thread's work is its request session. It asks with `--for
+<id>` what a worker of the thread needs from another Agent, so the chain of
+requests stays whole.
 
 ## In a conversation
 
