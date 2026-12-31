@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { versionsFolder } from '../src/core/builds/folder.ts';
 import { isRunning, readBuilds } from '../src/core/builds/state.ts';
 import { buildsWorld, type World } from './builds-fixtures.ts';
+import { pathOf } from './helpers.ts';
 
 const versions = ({ env }: World): string[] => readdirSync(versionsFolder(env)).filter((name) => name !== 'current').sort();
 const dev = (commit: string): string => `dev-${commit.slice(0, 12)}`;
@@ -74,6 +75,21 @@ test('a kalfa outside the folder of versions is blocked, since the same moment w
 	assert.deepEqual([first.state, first.block?.kind, first.live], ['blocked', 'not-installed', undefined]);
 	assert.match(first.block!['way-out']!, /install a release first/);
 	assert.equal((await world.update()).block?.since, first.block?.since);
+});
+
+test('without jq the machine is blocked and the commit has not fallen, so with jq the same one goes live', async () => {
+	const world = buildsWorld();
+	const commit = world.commit('none');
+	const { PATH } = world.env;
+	world.env.PATH = pathOf('git', 'npm', 'tar', 'gzip', 'sh', 'bash');
+	const without = await world.update();
+	assert.deepEqual([without.state, without.block?.kind, without.fell, without.live?.kind], ['blocked', 'program', undefined, 'release']);
+	assert.equal(without.block?.reason, 'a dev build needs jq, which is not on PATH');
+	assert.match((await world.say()).err, /needs jq/);
+	assert.deepEqual(readBuilds(world.env).fallen, []);
+	world.env.PATH = PATH;
+	const after = await world.update();
+	assert.deepEqual([after.state, after.live?.commit, after.block], ['newest', commit, undefined]);
 });
 
 test('a source copy that a killed run left broken is made again', async () => {

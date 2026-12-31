@@ -22,3 +22,9 @@ export const programsOnPath = (env: NodeJS.ProcessEnv, program: string): string[
 		.filter(isExecutable);
 
 export const onPath = (env: NodeJS.ProcessEnv, program: string): boolean => programsOnPath(env, program).length > 0;
+
+/** The words for those of `programs` that are not on PATH; none when all are. */
+export function missingOnPath(env: NodeJS.ProcessEnv, programs: readonly string[]): string | undefined {
+	const missing = programs.filter((program) => !onPath(env, program));
+	return missing.length ? `${missing.join(' and ')}, which ${missing.length > 1 ? 'are' : 'is'} not on PATH` : undefined;
+}
