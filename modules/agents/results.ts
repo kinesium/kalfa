@@ -99,13 +99,15 @@ export interface Left {
 	text: string;
 	/** What ended and how, then the rest, in one short line: the host's notice shows only its start. */
 	line: string;
+	/** The project key of the closed Task; the end of a request has none. */
+	repository?: string;
 }
 
 /** Tells the host of a result that was left, under the Agent and the session it is kept for; returns why the user gets no notice. */
-export function noticeFailure({ asked, agent, line }: Left, host: AgentHost | undefined): string | undefined {
+export function noticeFailure({ asked, agent, line, repository }: Left, host: AgentHost | undefined): string | undefined {
 	if (!host) return NO_HOST;
 	try {
-		host.resultWaits(agent === CONVERSATION ? undefined : agent, asked?.host === host.name ? asked.id : undefined, line);
+		host.resultWaits(agent === CONVERSATION ? undefined : agent, asked?.host === host.name ? asked.id : undefined, line, repository);
 		return undefined;
 	} catch (error) {
 		return (error as Error).message;

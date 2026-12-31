@@ -197,13 +197,14 @@ The program is one word on the PATH, or an absolute path.
 | `prompt` | `id`, `text`, `when`: `ready` or `queued` | `taken`: whether the agent takes it; with `ready` and an agent that cannot take it now, `false` and `why` |
 | `close` | `id`, once its turn has ended; `task` and `result`: what it worked on, and a line on it that the user should still see | |
 | `retire` | `id`, whose work is over: `task` and `result`, its closed Task and a line on what came of it, or `request`, its request thread that is done or dropped | |
-| `notify` | `text`, and where it belongs to one `session` or `agent` | |
+| `notify` | `text`, and where it belongs to one `session` or `agent`; `repository`, the project key of the closed Task that it reports | |
 | `payment` | `session`, `call`, `step`: [the question about a payment](#the-question-about-a-payment) | `allowed`, and where it is `false`, `why` and `ask` |
 
 - `start` sets the variables of `env` in the new session: `KALFA_AGENT` and `KALFA_AGENT_ROLE` are among them.
   Without `harness` it starts the one that the host uses.
 - `sessions` gives back in `agent` and `role` what `start` was given in these two.
 - `queued` keeps the prompt until the agent can take it.
+- `repository` tells two Tasks with one id apart, since an Agent can have several repositories. The end of a request has none.
 - `retire` comes after the `notify` of the result, also for a Task whose finish line does not hold; `result` says so then.
   Keep the session until the user has seen the report, asleep if you like, and then end it, never before its turn has ended.
   Until then it takes prompts, and kalfa sends it no more work.
@@ -213,6 +214,7 @@ The program is one word on the PATH, or an absolute path.
   With `start` that says that no session started. After no answer in 20 seconds, or one that cannot be read, the session can still come: a start from a Note looks for it in `sessions` before it asks again.
 
 A host can leave out a verb: it answers it with an error, and kalfa does without.
+A question can get a new field at any time, so read what you know and leave the rest.
 booster and Herdr came before this contract, and kalfa translates for them.
 
 ### The question about a payment
