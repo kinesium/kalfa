@@ -243,7 +243,11 @@ class Reader {
 		} else if (next === '{') this.#skipBraces();
 		else if (!quoted && next === "'") this.#skipEscaped("'");
 		else if (!quoted && next === '"') return '';
-		else if (!/[\w?@*#!$-]/.test(next)) return '$';
+		else {
+			const [name] = /^(?:[a-z_]\w*|[\d?@*#!$-])/i.exec(this.#text.slice(this.#at, this.#at + 256)) ?? [];
+			if (!name) return '$';
+			this.#at += name.length;
+		}
 		return undefined;
 	}
 
