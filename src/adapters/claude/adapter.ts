@@ -8,7 +8,7 @@ import type { Capability } from '../../core/capabilities.ts';
 import { KalfaError } from '../../core/errors.ts';
 import { contextText, type CoreEvent, type CoreEventName, type DispatchResult, STOPPING_EVENTS } from '../../core/events.ts';
 import type { Adapter, HookOutput, SessionStart } from '../adapter.ts';
-import { CLAUDE_HOOKS, FILE_TOOLS } from './hooks.ts';
+import { CLAUDE_HOOKS, FILE_TOOLS, SHELL_TOOLS } from './hooks.ts';
 import { claudeProject } from './project.ts';
 import { claudeSkills } from './skills.ts';
 import { claudeUsage } from './transcript.ts';
@@ -16,7 +16,7 @@ import { claudeUser } from './user.ts';
 
 export { CLAUDE_HOOKS };
 
-const SHELL_TOOL = 'Bash';
+const MCP_TOOL = /^mcp__/;
 /** Claude Code reads at most this much PreCompact output as summary instructions. */
 const COMPACT_INSTRUCTIONS_MAX = 10_000;
 
@@ -32,8 +32,9 @@ const base = z.looseObject({
 const payloads = {
 	'session.start': base.extend({ source: z.enum(['startup', 'resume', 'clear', 'compact', 'fork']) }),
 	'prompt.submit': base.extend({ prompt: z.string() }),
-	'command.before': base.extend({ tool_name: z.string(), tool_input: z.looseObject({ command: z.string().optional() }) }),
+	'command.before': base.extend({ tool_name: z.string(), tool_use_id: z.string().optional(), tool_input: z.looseObject({ command: z.string().optional() }) }),
 	'file.before': base.extend({ tool_name: z.string(), tool_input: z.looseObject({ file_path: z.string().optional(), notebook_path: z.string().optional() }) }),
+	'tool.before': base.extend({ tool_name: z.string(), tool_use_id: z.string().optional(), tool_input: z.looseObject({}).default({}) }),
 	'tool.after': base.extend({ tool_name: z.string(), duration_ms: z.number().optional() }),
 	'compact.before': base.extend({ trigger: z.string(), custom_instructions: z.string().nullish() }),
 	'compact.after': base.extend({ trigger: z.string(), compact_summary: z.string() }),
@@ -58,15 +59,19 @@ function toEvent(name: CoreEventName, payload: unknown): CoreEvent | undefined {
 		case 'prompt.submit':
 			return { ...common, name, prompt: parse(payloads[name], payload, hook).prompt };
 		case 'command.before': {
-			const { tool_name, tool_input } = parse(payloads[name], payload, hook);
-			if (tool_name !== SHELL_TOOL || tool_input.command === undefined) return undefined;
-			return { ...common, name, command: tool_input.command };
+			const { tool_name, tool_input, tool_use_id } = parse(payloads[name], payload, hook);
+			if (!(SHELL_TOOLS as readonly string[]).includes(tool_name) || tool_input.command === undefined) return undefined;
+			return { ...common, name, command: tool_input.command, tool: tool_name, ...(tool_use_id && { call: tool_use_id }) };
 		}
 		case 'file.before': {
 			const { tool_name, tool_input } = parse(payloads[name], payload, hook);
 			const path = tool_input.notebook_path ?? tool_input.file_path;
 			if (!(FILE_TOOLS as readonly string[]).includes(tool_name) || path === undefined) return undefined;
 			return { ...common, name, path, tool: tool_name };
+		}
+		case 'tool.before': {
+			const { tool_name, tool_input, tool_use_id } = parse(payloads[name], payload, hook);
+			return MCP_TOOL.test(tool_name) ? { ...common, name, tool: tool_name, input: tool_input, ...(tool_use_id && { call: tool_use_id }) } : undefined;
 		}
 		case 'tool.after': {
 			const { tool_name, duration_ms } = parse(payloads[name], payload, hook);
@@ -107,7 +112,7 @@ function render(event: CoreEvent, result: DispatchResult): HookOutput {
 	const block = result.block.join('\n\n');
 	if (result.notice.length) output.systemMessage = result.notice.join('\n');
 
-	if ((event.name === 'command.before' || event.name === 'file.before') && block) {
+	if (CLAUDE_HOOKS[event.name]?.hook === 'PreToolUse' && block) {
 		output.hookSpecificOutput = { hookEventName, permissionDecision: 'deny', permissionDecisionReason: block };
 	} else if (event.name !== 'compact.after') {
 		if (event.name === 'prompt.submit' && block) Object.assign(output, { decision: 'block', reason: block });
@@ -125,7 +130,7 @@ const sessionArgs = ({ name, prompt, model }: SessionStart) => ['-n', name, ...(
 
 export const claudeAdapter: Adapter = {
 	name: 'claude',
-	capabilities: new Set<Capability>(['context-injection', 'command-block', 'file-block', 'transcript', 'task-list', 'status-line', 'background-agent', 'usage', 'turn-stop', 'turn-end', 'compaction', 'instruction-file', 'path-rules', 'skills']),
+	capabilities: new Set<Capability>(['context-injection', 'command-block', 'file-block', 'tool-block', 'transcript', 'task-list', 'status-line', 'background-agent', 'usage', 'turn-stop', 'turn-end', 'compaction', 'instruction-file', 'path-rules', 'skills']),
 	// Claude Code sets CLAUDECODE=1 for the commands it runs.
 	detect: (env) => env.CLAUDECODE === '1',
 	// Not portable: Claude Code gives its commands the session id; another harness may not.

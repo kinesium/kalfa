@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
+import { paymentSteps } from './payments/steps.ts';
 import { PRIVATE_DIR } from './private-dir.ts';
 import { readVersioned, type VersionedFormat } from './versioned-file.ts';
 
@@ -32,6 +33,8 @@ const projectFileSchema = z.strictObject({
 	plans: z.array(repoGlob).default([]),
 	/** Per Module, its own settings; each Module checks its part. */
 	settings: z.record(moduleName, z.unknown()).default({}),
+	/** Steps that can cause a payment in this repository (payments/steps.ts). They only add to kalfa's own and to the user's. */
+	payments: paymentSteps.optional(),
 	/** `kalfa setup doctor`'s skill references: `ignore` names the ones that are not skills, e.g. a URL path like `/callback`. */
 	'skill-refs': z.strictObject({ ignore: z.array(z.string().min(1)).default([]) }).optional(),
 });

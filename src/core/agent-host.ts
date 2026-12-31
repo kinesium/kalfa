@@ -7,12 +7,15 @@
 // result waits for a session (waiting-results.ts). booster is one, and so is each
 // program that speaks the contract (src/contract/host.ts). Herdr knows no Agents,
 // so a session in Herdr gets its threads at its session start instead.
+import { execFileSync } from 'node:child_process';
+import { z } from 'zod';
 import { type Role, ROLES } from './agents.ts';
 import { type BoosterExec, boosterCli, boosterProjects, boosterWithin } from './booster.ts';
 import { HostRefused, KalfaError } from './errors.ts';
 import { contractHost, hostExec } from '../contract/host.ts';
-import { type HostName, hostNameOf, hostSessionOf } from './host-session.ts';
+import { boosterSession, contractSession, herdrSession, type HostName, hostNameOf, hostSessionOf } from './host-session.ts';
 import { projectKey } from './memory/home.ts';
+import { oneLine } from './one-line.ts';
 import { onPath } from './path-lookup.ts';
 import { HOST_ENV } from './session-env.ts';
 import { resultOfPrompt } from './waiting-results.ts';
@@ -232,3 +235,60 @@ export const hostWithin =
 	};
 
 export const agentHostOf: HostOf = hostWithin();
+
+/** A step of an agent that can cause a payment, as the user reads it: the same tool, folder and input are the same step. */
+export interface PaymentStep {
+	tool: string;
+	/** Where a shell command runs; a tool of a MCP server has no folder. */
+	cwd?: string;
+	input: Readonly<Record<string, unknown>>;
+}
+
+export interface PaymentQuestion {
+	/** The harness's id of the tool call. A call that asks again gets the same answer, and spends no second yes. */
+	call?: string;
+	step: PaymentStep;
+}
+
+/**
+ * What the host of this session says of the step. `allowed`: the user typed a yes to the question for it, and that yes is
+ * spent now. `ask`: how the agent asks the user; without it there is nothing to ask now. `none`: why there is no answer.
+ */
+export type PaymentAnswer = { allowed: true } | { allowed: false; why?: string; ask?: string } | { none: string };
+
+const line = z.string().transform((text) => oneLine(text, 1_000));
+const paymentAnswer = z.union([z.looseObject({ allowed: z.literal(true) }), z.looseObject({ allowed: z.literal(false), why: line.optional(), ask: line.optional() })]);
+
+/** The harness gives up a hook after ten seconds and lets the call run, so the answer comes well before that. */
+const PAYMENT_MS = 5_000;
+
+/** The program that carries the user's yes to this session. The one on the PATH is no host of a session that it did not start, and could not tell whose yes it is. */
+function paymentHost(env: NodeJS.ProcessEnv): { program: string; args: string[]; session: string } | undefined {
+	const booster = boosterSession(env);
+	if (booster) return { program: 'booster', args: ['payment', 'take'], session: booster.id };
+	const other = herdrSession(env) ? undefined : contractSession(env);
+	return other && { program: env[HOST_ENV]!, args: ['kalfa', 'payment'], session: other.id };
+}
+
+/** Asks the host of this session whether the user said yes to the step. Only a valid answer with the exit code 0 counts. */
+export function askPayment({ call, step }: PaymentQuestion, env: NodeJS.ProcessEnv, timeout = PAYMENT_MS): PaymentAnswer {
+	const host = paymentHost(env);
+	if (!host) return { none: 'no session host that can carry a yes started this session' };
+	const { program, args, session } = host;
+	const name = hostNameOf(program);
+	let text: string;
+	try {
+		text = execFileSync(program, args, { env, encoding: 'utf8', input: JSON.stringify({ protocol: 1, session, ...(call && { call }), step }), stdio: ['pipe', 'pipe', 'pipe'], timeout, killSignal: 'SIGKILL' });
+	} catch (error) {
+		const { status, code, stderr } = error as { status?: number | null; code?: string; stderr?: string };
+		if (code === 'ETIMEDOUT') return { none: `${name} gave no answer in ${timeout / 1000} seconds` };
+		if (code === 'ENOENT') return { none: `the program of ${name} is not there` };
+		if (status === BOOSTER_USAGE) return { none: `this ${name} does not know the question` };
+		return { none: `${name} did not answer: ${oneLine(stderr ?? '', 200) || `exit code ${status}`}` };
+	}
+	try {
+		return paymentAnswer.parse(JSON.parse(text));
+	} catch {
+		return { none: `the answer of ${name} cannot be read` };
+	}
+}

@@ -10,6 +10,7 @@ const FIELDS: { [Name in EventName]: EventFields[Name] } = {
 	'prompt.submit': { prompt: 'Make the login page load faster', typed: true },
 	'command.before': { command: 'git status' },
 	'file.before': { path: '/none/login.ts', tool: 'edit' },
+	'tool.before': { tool: 'mcp__tracker__find_issue', input: { id: 5 } },
 	'tool.after': { tool: 'bash', durationMs: 120 },
 	'compact.before': { trigger: 'auto' },
 	'compact.after': { trigger: 'auto', summary: 'The login page loads its fonts before the form; the fix is half done.' },
