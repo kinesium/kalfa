@@ -58,9 +58,6 @@ export const OWN_STEPS: PaymentSteps = paymentSteps.parse({
 	tools: [],
 });
 
-/** Programs that run the command behind a word of theirs, so that one is judged and not they. */
-export const PASS_ON: ReadonlyMap<string, string> = new Map([['kluster', 'exec']]);
-
 /** The providers of Terraform whose apply buys nothing, by their names in the registry; one that is not here can cost money. */
 export const FREE_PROVIDERS: ReadonlySet<string> = new Set([
 	'keycloak/keycloak',

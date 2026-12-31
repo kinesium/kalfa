@@ -120,6 +120,175 @@ test('a question can be asked for one payment with its values written out, and f
 	assert.match(found('shopctl order create --plan $PLAN')!.unaskable!, /expansion/);
 });
 
+/** One payment behind each program of the list that runs a command, with all of it in the line. */
+const BEHIND = [
+	...['command', 'exec', 'builtin', 'nohup', 'env', 'sudo', 'doas', 'time', 'gtime', 'nice', 'gnice', 'ionice', 'caffeinate', 'setsid', 'stdbuf', 'gstdbuf', 'arch', 'unbuffer', 'chronic', 'systemd-run', 'systemd-inhibit', 'npx', 'bunx'].map((runner) => `${runner} ${BUY}`),
+	`nice -n 5 ${BUY}`,
+	`nice -n5 ${BUY}`,
+	`nice --adjustment 5 -- ${BUY}`,
+	`/usr/bin/nice -5 ${BUY}`,
+	`/usr/bin/env -i PLAN=small ${BUY}`,
+	`time -p ${BUY}`,
+	`caffeinate -i ${BUY}`,
+	`caffeinate -dims -t 3600 ${BUY}`,
+	`cd /work/shop && caffeinate -i ${BUY}`,
+	`stdbuf -oL -e 0 ${BUY}`,
+	`doas -u me ${BUY}`,
+	`arch -arch x86_64 ${BUY}`,
+	`timeout 300 taskset -c 10,11 ${BUY}`,
+	`gtimeout -k 5 300 ${BUY}`,
+	`chrt -b 0 ${BUY}`,
+	`flock -n /run/shop.lock ${BUY}`,
+	`flock /run/shop.lock -c "${BUY}"`,
+	`script -q /dev/null ${BUY}`,
+	`script -qc "${BUY}" /dev/null`,
+	`su - me -c "${BUY}"`,
+	`sudo -E nice -n 5 env -u PLAN ${BUY}`,
+	`nice -n 5 bash -c 'cd /work && ${BUY}'`,
+	`TOKEN=$SHOP_TOKEN nice ${BUY}`,
+	`eval "${BUY}"`,
+	`eval ${BUY}`,
+	`eval 'nice -n 5 ${BUY}'`,
+	`ssh host "${BUY}"`,
+	`ssh host ${BUY}`,
+	`ssh -i key -p22 me@host "cd /work && ${BUY}"`,
+	`ssh -tt -o BatchMode=yes host -- sudo ${BUY}`,
+	`docker exec -it shop ${BUY}`,
+	`docker run --rm -e SHOP_TOKEN shop:1 ${BUY}`,
+	`docker compose exec shop ${BUY}`,
+	`podman run --rm shop:1 sh -c "${BUY}"`,
+	`kubectl exec -n shop deploy/shop -c web -- ${BUY}`,
+	`kluster exec -- nice ${BUY}`,
+	`op run -- ${BUY}`,
+	`op run --env-file=.env --no-masking -- ${BUY}`,
+	`doppler run -c prod -- ${BUY}`,
+	`doppler run --command "${BUY}"`,
+	`infisical run --command="${BUY}"`,
+	`direnv exec . ${BUY}`,
+	`aws-vault exec shop -- ${BUY}`,
+	`chamber exec shop -- ${BUY}`,
+	`mise exec node@24 -- ${BUY}`,
+	`mise x -- ${BUY}`,
+	`npx -y -p shop ${BUY}`,
+	`npx -c "${BUY}"`,
+	`npm exec -- ${BUY}`,
+	...['npx', 'mise exec --', 'flock /run/shop.lock', 'script -q /dev/null'].map((runner) => `${runner} ${BUY} -c small`),
+	`pnpm exec ${BUY}`,
+	`yarn exec ${BUY}`,
+	`bun x ${BUY}`,
+	`nix shell nixpkgs#shop -c ${BUY}`,
+	`nix develop --command ${BUY}`,
+	`nix-shell -p shop --run "${BUY}"`,
+	`bash <<'EOF'\n${BUY}\nEOF`,
+	`bash -s -- x <<EOF\n${BUY}\nEOF`,
+	`sudo sh -e <<-'EOF'\n\t${BUY}\n\tEOF`,
+	`bash <<< "${BUY}"`,
+	`ssh host <<'EOF'\n${BUY}\nEOF`,
+	`ssh host 'bash -s' <<'EOF'\n${BUY}\nEOF`,
+	`kubectl exec -i shop -- sh <<'EOF'\n${BUY}\nEOF`,
+];
+
+/** One behind such a program for which no question is asked: the line does not show all of it, or it can run more than once. */
+const BEHIND_NOT_ASKED = [
+	`xargs ${BUY}`,
+	'xargs buyall',
+	`echo small | xargs -n 1 -P 4 ${BUY}`,
+	'echo create | xargs shopctl order',
+	'echo order create | xargs shopctl',
+	'cat verbs | gxargs -0 nice -n 5 shopctl order',
+	'xargs -a verbs sudo -E shopctl order',
+	'cat verbs | sudo -E xargs shopctl order',
+	'xargs -I{} shopctl order {} --plan small',
+	"xargs -I '{}' shopctl order '{}'",
+	'xargs -I % shopctl order %',
+	"xargs -J % sh -c 'shopctl order \"%\"'",
+	'xargs --replace=VERB shopctl order VERB',
+	`xargs sh -c '${BUY} --note "$1"' _`,
+	`xargs -I{} ssh {} "${BUY}"`,
+	`parallel ${BUY} ::: a b`,
+	`parallel -j 2 "shopctl order {}" ::: create`,
+	`watch ${BUY}`,
+	`gwatch -n 5 "${BUY}"`,
+	`find . -name '*.plan' -exec ${BUY} {} \\;`,
+	`find . -type f -exec grep -q x {} \\; -exec shopctl order {} +`,
+	`gfind . -execdir sh -c '${BUY}' \\;`,
+	`fd -e plan -x ${BUY}`,
+	`nice -n 5 ${BUY} | tee log`,
+	`nice -n 5 ${BUY} && caffeinate -i ${BUY}`,
+	'nice -n 5 shopctl order create --plan $PLAN',
+	`nice -n $N ${BUY}`,
+	`nice $OPTIONS ${BUY}`,
+	`$SUDO ${BUY}`,
+	`ssh $HOST "${BUY}"`,
+	'ssh host "shopctl order create --plan $PLAN"',
+	'ssh host "shopctl order $VERB"',
+	'ssh host "shopctl $VERB"',
+	`ssh host "${BUY}; ${BUY}"`,
+	`eval "${BUY} && ${BUY}"`,
+	'eval "shopctl order $VERB"',
+	`eval "$(op signin)" && ${BUY}`,
+	'bash -c "shopctl order $VERB"',
+	`op run -- sh -c '${BUY} --token "$SHOP_TOKEN"'`,
+	`echo "${BUY}" | sh`,
+	`echo -e "ls\\n${BUY}" | bash -s`,
+	`printf '%s\\n' "${BUY}" | ssh host`,
+	`printf '${BUY}\\n' | sudo sh`,
+	`cat <<'EOF' | bash\n${BUY}\nEOF`,
+	`bash <<EOF\nshopctl order create --plan $PLAN\nEOF`,
+	`bash <<'EOF'\nset -e\n${BUY}\nEOF`,
+	`ssh host <<'EOF'\ncd /work\n${BUY}\nEOF`,
+	`x=$(echo "${BUY}" | sh)`,
+];
+
+/** What such a program runs is no payment, or only names one. */
+const BEHIND_FREE = [
+	'nice -n 5 shopctl order list',
+	`nice -n 5 echo ${BUY}`,
+	`caffeinate -i grep -rn "${BUY}" docs`,
+	`sudo -u me git commit -m "shop: ${BUY}"`,
+	'nice shopctl order create --help',
+	`eval "echo ${BUY}"`,
+	'eval "$(op signin)"',
+	'eval "$COMMAND"',
+	`ssh host "grep -rn '${BUY}' docs"`,
+	'ssh host shopctl order list',
+	'ssh -L 8080:localhost:80 host',
+	`op run -- kalfa planner note add --title "${BUY}"`,
+	'cat ids | xargs shopctl order show',
+	'cat ids | xargs -I{} shopctl order cancel {}',
+	`xargs grep -n "${BUY}"`,
+	'find . -name shopctl -exec shopctl order show {} \\;',
+	`find . -name "${BUY}"`,
+	`watch -n 5 'shopctl order list | grep create'`,
+	`docker run --rm shop:1 echo "${BUY}"`,
+	`docker build -t shop:1 --label "${BUY}" .`,
+	`kubectl exec shop -- cat "${BUY}"`,
+	`npm run shop -- "${BUY}"`,
+	`echo "${BUY}" | cat`,
+	`echo "${BUY}" | tee plan.md`,
+	`echo "${BUY}" | sh plan.sh`,
+	`echo "${BUY}" | ssh host 'cat > plan.md'`,
+	`cat <<'EOF' | kalfa agents request new --to shop --summary x\n${BUY}\nEOF`,
+	`bash plan.sh <<'EOF'\n${BUY}\nEOF`,
+	`bash -c 'cat > plan.md' <<'EOF'\n${BUY}\nEOF`,
+	`bash <<'EOF'\necho "${BUY}"\nEOF`,
+	`bash <<'EOF'\ncat > plan.md <<'END'\n${BUY}\nEND\nEOF`,
+	`ssh host <<'EOF'\nshopctl order list\nEOF`,
+];
+
+test('a payment behind a program that runs it, or in the text that a shell reads, is found, and a question is asked where the line shows all of it', () => {
+	assert.deepEqual(BEHIND.filter((line) => !found(line) || found(line)?.unaskable).map((line) => [line, found(line)]), []);
+	assert.deepEqual(BEHIND_NOT_ASKED.filter((line) => !found(line)?.unaskable), []);
+	assert.deepEqual(BEHIND_FREE.filter((line) => found(line)), []);
+	for (const line of [`xargs ${BUY}`, `watch ${BUY}`, `find . -exec ${BUY} \\;`]) assert.match(found(line)!.unaskable!, /more than once or with words that the line does not show/, line);
+});
+
+test('an entry for a program that hands a command on still counts, once', () => {
+	const own = joinSteps(steps, paymentSteps.parse({ commands: [{ program: 'npx', words: ['shop-cli', 'buy'], buys: 'x' }, { program: 'ssh', words: ['shop', 'buy'], buys: 'x' }] }));
+	for (const line of ['npx shop-cli buy', 'ssh shop buy', `npx ${BUY}`]) assert.deepEqual(Object.keys(paymentIn(line, '/repo', '/home/me', own) ?? {}), ['name', 'buys'], line);
+	assert.equal(found('kluster exec -- kluster node remove x --apply --allow-unexpected')?.unaskable, undefined);
+});
+
 const curl = (rest: string) => `curl ${rest}`;
 const ORDERS = 'https://api.shop.example/v1/orders';
 const REQUESTS = [
@@ -239,14 +408,16 @@ test('an apply of Terraform is a payment unless the lock file of its folder name
 	assert.equal(pays('cd login && terraform apply'), false);
 	assert.equal(pays('terraform -chdir=login apply -auto-approve'), false);
 	assert.equal(pays('cd cloud && terraform -chdir=../login apply'), false);
+	assert.equal(pays('cd login && nice terraform apply'), false);
+	for (const line of ['cd login && ssh host terraform apply', 'cd login && docker run --rm infra:1 terraform apply', 'cd cloud && nice terraform apply']) assert.equal(pays(line), true, line);
 	for (const line of ['cd cloud && terraform apply', 'terraform -chdir=cloud apply', 'terraform -chdir=new apply', 'terraform -chdir=empty apply', 'terraform -chdir=gone apply', 'terraform -chdir=$DIR apply', 'cd "$DIR" && terraform apply', 'cd login; cd ../cloud; terraform apply'])
 		assert.equal(pays(line), true, line);
 });
 
 test('the pattern of the shim matches each payment, and no other call of a program that buys or of one that does not', () => {
-	const all = [...ASKED, ...NOT_ASKED, ...[...REQUESTS, ...REQUESTS_NOT_ASKED].map(curl), ...OWN.filter(([, pays]) => pays).map(([line]) => line)];
+	const all = [...ASKED, ...NOT_ASKED, ...BEHIND, ...BEHIND_NOT_ASKED, ...[...REQUESTS, ...REQUESTS_NOT_ASKED].map(curl), ...OWN.filter(([, pays]) => pays).map(([line]) => line)];
 	assert.deepEqual(all.filter((line) => !mayPay(line, steps)), []);
-	const others = ['ls -la', 'npm test', 'shopctl order list', 'shopctl renew', 'kluster status', 'kluster up', 'hcloud server list', 'terraform plan', 'git commit -m "order create"', 'curl https://example.com'];
+	const others = ['ls -la', 'npm test', 'shopctl order list', 'shopctl renew', 'kluster status', 'kluster up', 'hcloud server list', 'terraform plan', 'git commit -m "order create"', 'curl https://example.com', 'nice -n 5 npm test', 'ls | xargs rm', 'find . -exec rm {} \\;', 'ssh host uptime'];
 	assert.deepEqual(others.filter((line) => mayPay(line, steps)), []);
 });
 

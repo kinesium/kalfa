@@ -7,6 +7,7 @@
 // first look: one pattern for all of them took bash 0.1 s for a command of 5 KB.
 import { toJavaScript } from '../../contract/pattern.ts';
 import type { StopFilter } from '../modules.ts';
+import { ADDERS } from './runners.ts';
 import type { PaymentCommand, PaymentSteps } from './steps.ts';
 
 /** What stands before a word in that text, where a new line or a tab is a backslash and a letter; and what can stand between two words. */
@@ -25,8 +26,10 @@ const orders = (words: readonly string[], flags: readonly string[]): string[][] 
 
 function programFilter(program: string, commands: readonly PaymentCommand[]): string {
 	const told = commands.flatMap(({ words, flags }) => orders(words.map(literally), flags.map(flagWords)).map((order) => order.join(GAP)));
-	// A word that an expansion makes can be any word.
-	return `${EDGE}${literally(program)}${told.includes('') ? END : `(${GAP}(${[...new Set(told)].join('|')})${END}|${END}.*[$\`])`}`;
+	const name = literally(program);
+	if (told.includes('')) return `${EDGE}${name}${END}`;
+	// A word that an expansion or `find` makes, and one that `xargs` adds, can be any word.
+	return `${EDGE}${name}(${GAP}(${[...new Set(told)].join('|')})${END}|${END}.*([$\`]|\\{\\}))|${EDGE}(${ADDERS.join('|')})${GAP}${name}${END}`;
 }
 
 const each = (names: readonly string[]): string[] => [...new Set(names)];
