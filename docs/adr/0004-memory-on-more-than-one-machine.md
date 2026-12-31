@@ -367,6 +367,11 @@ from before the number gets it without a step of its own. A test compares the
 formats with the snapshot of the current number, so a change that forgets to
 raise it fails there and not on another machine.
 
+Since 2026-12-30 kalfa has a second number, the highest one that it writes. It
+follows the one that it reads only after a release that reads the new form, so a
+machine that runs a build from `develop` can go back to the newest release, which
+still takes in the home ([how kalfa is released](../releases.md)).
+
 **A record can name its machine.** A fact about one machine's hardware, shell or
 network is true on that machine only, but worth finding from another. Such a
 record, Hub or rule carries a `machine:` field. The session start loads the

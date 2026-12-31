@@ -12,16 +12,19 @@ import { z } from 'zod';
 import { KalfaError } from '../errors.ts';
 
 /**
- * The newest format this kalfa knows: it reads and writes a home with this
- * number or an older one. Raise it with every change of a file format of the
+ * The newest format this kalfa knows: it reads a home with this number or an
+ * older one, and writes in it. Raise it with every change of a file format of the
  * home: records, Rule packs, Task Records, the Agent registry, request threads,
  * Notes and their topics. test/home-format.test.ts fails on a change without it;
  * a new kind of file in the home joins that test.
  *
  * The number that a home has is another thing (ADR 0006): home-raise.ts says
- * which one a write gives it.
+ * which one a write gives it, and WRITTEN_FORMAT how high that one can be.
  */
 export const HOME_FORMAT = 10;
+
+/** The highest number that this kalfa gives a home. The CI refuses one that the newest release does not read (scripts/release-reads.ts), so it follows HOME_FORMAT in a later change (docs/releases.md). */
+export const WRITTEN_FORMAT = 10;
 
 /** The first number of a home in which a Task Record can have a live part and more than one branch, and in which the name of a session can have any host. */
 export const LIVE_FORMAT = 10;
@@ -42,7 +45,7 @@ export const BEFORE_NOTES = 6;
  * The format of what the refs of a machine hold in the sync: its state and the
  * manifests of its Code bundles, with the number beside them, and the code in
  * refs of its own. It counts with the home's numbers, because an older kalfa
- * compares it with the one it knows. Raise it to HOME_FORMAT with a change of
+ * compares it with the one it knows. Raise it to WRITTEN_FORMAT with a change of
  * one of these files, and only then: the machines with an older kalfa cannot
  * read the state of this one afterwards.
  */
