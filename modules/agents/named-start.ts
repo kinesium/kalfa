@@ -11,7 +11,7 @@ import { Refusal } from '../../src/cli/refusal.ts';
 import { UnknownRole } from '../../src/core/agent-host.ts';
 import { type Agent, aRole, type TaskRole } from '../../src/core/agents.ts';
 import { KalfaError } from '../../src/core/errors.ts';
-import { sessionHere } from '../../src/core/host-session.ts';
+import { sameSession, sessionHere } from '../../src/core/host-session.ts';
 import { readLine, writeLine } from '../../src/core/line-of-work.ts';
 import { nameSession, namedRoles } from '../../src/core/own-task.ts';
 import { mainCheckout } from '../../src/core/private-dir.ts';
@@ -73,9 +73,12 @@ function earlierTask(main: string, task: string, { role, source, command }: Name
 }
 
 /** Refuses a second session of the kind on a Task that a live one has. */
-function refuseRunning(main: string, task: string, role: TaskRole, { host, env }: StartDeps): void {
+function refuseRunning(main: string, task: string, role: TaskRole, openRecord: TaskRecord | undefined, { host, env }: StartDeps): void {
 	const running = host.sessions().find((s) => {
-		const line = s.role === role ? readLine(env, sessionHere(host.name, s.id, env)) : undefined;
+		if (s.role !== role) return false;
+		const session = sessionHere(host.name, s.id, env);
+		if (sameSession(openRecord?.header.session, session)) return true;
+		const line = readLine(env, session);
 		return line?.task === task && samePath(mainCheckout(line.repo), main) && !isFinished(s, host, env);
 	});
 	if (running) throw new Refusal('name-taken', `${role} session ${running.id} already works on Task ${task}; give another --name for other work`);
@@ -107,7 +110,7 @@ export function startNamed(kind: NamedKind, agent: Agent, order: NamedOrder, dep
 	if (!task) throw new KalfaError(`--name '${order.name}' names no Task: give letters, digits or dashes`);
 	const earlier = earlierTask(main, task, kind, deps);
 	if (!earlier) requireWork(order, `'${task}' of ${aRole(role)}`);
-	refuseRunning(main, task, role, deps);
+	refuseRunning(main, task, role, earlier?.record, deps);
 	const { goal, doneWhen, kind: workKind, mode, plan, card, after, earlier: cardBefore } = order;
 	const make = () => (earlier ? reuse(main, earlier.record, source, env) : `Task ${task} started: ${startTask(loadProject(main)!, task, { goal, doneWhen: doneWhen || undefined, kind: workKind, mode, plan, after, earlier: cardBefore, live: liveOf(order), named: true, ...source, ...(role === 'orchestrator' && { parts: [] }) }, env)}`);
 	const note = card ? card.claim(make) : make();

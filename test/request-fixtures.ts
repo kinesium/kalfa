@@ -13,7 +13,7 @@ import type { AgentHost, HostAgentSession, HostOf } from '../src/core/agent-host
 import { registryPath } from '../src/core/agents.ts';
 import type { HostSession } from '../src/core/host-session.ts';
 import { KalfaError } from '../src/core/errors.ts';
-import { writeLine } from '../src/core/line-of-work.ts';
+import { readLine, writeLine } from '../src/core/line-of-work.ts';
 import { memoryHome } from '../src/core/memory/homes.ts';
 import type { Handler, HandlerContext } from '../src/core/modules.ts';
 import { loadProject } from '../src/core/project.ts';
@@ -77,6 +77,12 @@ export const promptsOf = (calls: readonly string[][]) => calls.flatMap((c) => (c
 
 /** Ends the session `id` in the fake host's list. */
 export const end = (sessions: HostAgentSession[], id: string) => sessions.splice(sessions.findIndex((s) => s.id === id), 1);
+
+/** Another session writes its line 15 days from now, which removes each older one. */
+export function loseLines({ base }: { base: NodeJS.ProcessEnv }, ids: readonly string[]): void {
+	writeLine(base, named('later'), { task: 'other', repo: '/nowhere' }, Date.now() + 15 * 86_400_000);
+	for (const id of ids) assert.equal(readLine(base, named(id)), undefined);
+}
 
 /** The environment of a booster session with the id `id`. */
 export const inSession = (base: NodeJS.ProcessEnv, id: string): NodeJS.ProcessEnv => ({ ...base, BOOSTER_SESSION_ID: id, BOOSTER_SOCKET: '/run/booster.sock' });

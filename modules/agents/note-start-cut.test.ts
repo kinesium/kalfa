@@ -10,7 +10,7 @@ import { readLine } from '../../src/core/line-of-work.ts';
 import { machineCacheDir } from '../../src/core/machine-paths.ts';
 import { earlierOf } from '../../src/core/task-after.ts';
 import { DONE, ready } from '../../test/card-fixtures.ts';
-import { agentEnv, cli, end, named, orchestrator, worker } from '../../test/request-fixtures.ts';
+import { agentEnv, cli, end, loseLines, named, orchestrator, worker } from '../../test/request-fixtures.ts';
 
 type Setup = Awaited<ReturnType<typeof ready>>;
 const CUT = new Error('the process ended');
@@ -88,6 +88,18 @@ test('after the session started: it is found, what the first run did not write i
 		assert.equal(readLine(base, sessionHere('booster', id, base))?.task, 'feat-own', what);
 		if (args[0] === '--name') assert.deepEqual(record('feat-own')!.header.session, named(id), what);
 		assert.deepEqual([calls.length, marks(setup)], [1, []], what);
+	}));
+});
+
+test('a session whose line of work is gone is found by the Task that names it, and gets the line back', async () => {
+	await Promise.all(KINDS.slice(1).map(async ([what, args, command]) => {
+		const setup = await ready();
+		await setup.byHost(args, { command });
+		const { id } = setup.sessions.at(-1)!;
+		loseLines(setup, [id]);
+		const { doc } = await setup.byHost(args, { command });
+		assert.deepEqual([doc!.how, doc!.session, setup.calls.length], ['here', named(id), 1], what);
+		assert.equal(readLine(setup.base, named(id))?.task, 'feat-own', what);
 	}));
 });
 

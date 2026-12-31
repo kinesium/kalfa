@@ -424,8 +424,10 @@ which outlives a `/clear` (built 2026-12-13; for a worker with a name too since
 2026-12-14). The line stays on that Task also when the session writes to another
 one, as an orchestrator does to the Task of one of its workers. The Task Record
 names that session as well, also after the close, so booster, which looks for a
-Task by its branch, can show this one at its session. A worktree and a branch for
-each orchestrator were rejected as for a worker with no file as its result.
+Task by its branch, can show this one at its session. A second start under the
+name finds the session there too, since its line can be gone while it lives. A
+worktree and a branch for each orchestrator were rejected as for a worker with no
+file as its result.
 
 An orchestrator is a role of its own (`orchestrator`), with its own text at the
 session start and the close rule of a worker, and only for work the Operator
