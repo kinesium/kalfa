@@ -90,8 +90,8 @@ export const gitEnv = (env: Record<string, string> = {}): NodeJS.ProcessEnv => (
 /** The arguments of every git here. */
 export const gitArgs = (args: readonly string[]): string[] => [...OPTIONS, ...args];
 
-/** What a git that started kalfa (a hook, an alias) says about its own repository does not hold for this one. */
-const inherited = (env: NodeJS.ProcessEnv) => Object.fromEntries(Object.entries(env).filter(([name]) => !name.startsWith('GIT_') || /^GIT_(?:CONFIG_(?:GLOBAL|SYSTEM|NOSYSTEM)|EXEC_PATH)$/.test(name)));
+/** What a git that started kalfa (a hook, an alias) says about its own repository does not hold for this one; which protocols it may use does. */
+const inherited = (env: NodeJS.ProcessEnv) => Object.fromEntries(Object.entries(env).filter(([name]) => !name.startsWith('GIT_') || /^GIT_(?:CONFIG_(?:GLOBAL|SYSTEM|NOSYSTEM)|EXEC_PATH|ALLOW_PROTOCOL)$/.test(name)));
 
 const MAX_OUTPUT = 256 * 1024 * 1024;
 
@@ -123,6 +123,9 @@ export function gitIn(cwd: string, env: Record<string, string> = {}): Git {
 		with: (more) => gitIn(cwd, { ...env, ...more }),
 	};
 }
+
+/** `git` for a fetch from a bundle, which is a file of this machine and no remote. */
+export const fromBundle = (git: Git): Git => git.with({ GIT_ALLOW_PROTOCOL: 'file' });
 
 /** The tracked files that are not as the last commit has them, as text. */
 export const changedTracked = (git: Git): string[] => git.paths(['status', '--porcelain', '-z', '--no-renames', '--untracked-files=no', '--ignore-submodules=dirty']).map((entry) => shownPath(entry.slice(3)));

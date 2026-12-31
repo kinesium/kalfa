@@ -12,7 +12,7 @@ import { freeLocks } from '../../src/core/memory/git-locks.ts';
 import { commitHandEdits, type HomeProblem, problemsIn } from '../../src/core/memory/home.ts';
 import { changeWithin, LOCK_WAIT_MS, tryFileLock } from '../../src/core/memory/home-lock.ts';
 import { twoHomes } from '../../src/core/memory/homes.ts';
-import type { Git } from './git-run.ts';
+import { fromBundle, type Git } from './git-run.ts';
 import { changesBetween, commitOf, commitsBeyond, contains, homeGit, moveLiveFiles } from './home-git.ts';
 import { type Deadline, timeLeft } from './limited-git.ts';
 import type { Fault } from './home-files.ts';
@@ -202,7 +202,7 @@ export async function importBundle(env: NodeJS.ProcessEnv, file: string): Promis
 	await alone(home, () => {
 		if (readStop(home)) throw new KalfaError('a merge waits for a person already; finish it first (kalfa sync now)');
 		const git = homeGit(home);
-		const { ok, said } = git.attempt(['fetch', '--quiet', '--no-tags', '--no-auto-gc', file, 'HEAD']);
+		const { ok, said } = fromBundle(git).attempt(['fetch', '--quiet', '--no-tags', '--no-auto-gc', file, 'HEAD']);
 		if (!ok) throw new KalfaError(`${file} is no bundle of a Shared home: ${said}`);
 		const commit = commitOf(git, 'FETCH_HEAD')!;
 		if (!git.ok(['merge-base', 'HEAD', commit])) throw new KalfaError(`the Shared home in ${file} has no beginning in common with the one on this machine, so nothing joins the two`);

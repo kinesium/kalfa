@@ -16,7 +16,7 @@ import { type BranchHere, hasAll, isJoined, isOf, refuseBoth, type Source } from
 import { type Code, type CodeBundle, EDITS_REF, gitBundlePath, hasCode, HEAD_REF, isSameCode } from './code-bundle.ts';
 import { codeNow } from './code-state.ts';
 import { CodeStop } from './code-stop.ts';
-import { changedTracked, type Git, gitIn, linesOf } from './git-run.ts';
+import { changedTracked, fromBundle, type Git, gitIn, linesOf } from './git-run.ts';
 import { contains } from './home-git.ts';
 import { keep } from './kept-code.ts';
 import { finishMove, gitDirOf, headOf, moveWorktree, named, stoppedWork } from './move-worktree.ts';
@@ -59,7 +59,7 @@ export function takeObjects(root: string, dir: string, bundle: CodeBundle): void
 	const file = resolve(gitBundlePath(dir));
 	const heads = Object.fromEntries(linesOf(git.run(['bundle', 'list-heads', file])).map((line) => line.split(' ').reverse()));
 	if (Object.entries(refs).some(([ref, commit]) => heads[ref] !== commit)) throw new KalfaError(`${file} does not hold the commits that its bundle.yaml names; run the same command again`);
-	git.run(['fetch', '--quiet', '--no-tags', '--no-write-fetch-head', '--no-recurse-submodules', file, ...Object.keys(refs)]);
+	fromBundle(git).run(['fetch', '--quiet', '--no-tags', '--no-write-fetch-head', '--no-recurse-submodules', file, ...Object.keys(refs)]);
 }
 
 /** Whether the bundle holds all that a branch at `tip` has, or went on from just that. */

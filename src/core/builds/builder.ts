@@ -12,6 +12,7 @@ import { Overran, run } from './program.ts';
 import { askForTips, build, DEVELOP, download, isBranchName, isIn, isSameKalfa, needPrograms, ownEnvironment } from './source.ts';
 import { asOnlyRun, type BuildsState, changeBuilds, type Fall, followedKind, type HarnessChanges, type Pause, readBuilds, type Step } from './state.ts';
 import { tryInEmptyHome, tryOnMemory } from './trial.ts';
+import { removeLeftFolders } from './work-folder.ts';
 
 export interface Builder {
 	env: NodeJS.ProcessEnv;
@@ -55,16 +56,17 @@ function readyBuild({ env, root }: Builder): Build {
 
 const doctorSchema = z.object({ harnesses: z.array(z.object({ name: z.string(), changes: z.array(z.string()) })) });
 
-interface Switched {
+interface Installed {
 	changes: HarnessChanges[];
-	/** Why its hooks and skills could not be put into the harnesses. */
+	/** Why the hooks and skills could not be put into the harnesses. */
 	failed?: string;
 }
 
-function switchTo(env: NodeJS.ProcessEnv, dir: string): Switched {
-	makeLive(env, dir);
+/** Puts the hooks and skills of the live build into the harnesses. */
+function installLive(env: NodeJS.ProcessEnv): Installed {
 	if (!existsSync(installStatePath(env))) return { changes: [] };
-	const kalfa = (...args: string[]) => run(programOf(currentLink(env)), args, { cwd: dir, env: ownEnvironment(env), limitMs: INSTALL_MS });
+	const live = currentLink(env);
+	const kalfa = (...args: string[]) => run(programOf(live), args, { cwd: live, env: ownEnvironment(env), limitMs: INSTALL_MS });
 	try {
 		const doctor = kalfa('setup', 'doctor', '--json');
 		const changes = doctor.ok ? doctorSchema.parse(JSON.parse(doctor.stdout)).harnesses.filter((harness) => harness.changes.length) : [];
@@ -75,30 +77,54 @@ function switchTo(env: NodeJS.ProcessEnv, dir: string): Switched {
 	}
 }
 
+function switchTo(env: NodeJS.ProcessEnv, dir: string): Installed {
+	makeLive(env, dir);
+	return installLive(env);
+}
+
 function noteLive(env: NodeJS.ProcessEnv, state: BuildsState, changes: HarnessChanges[]): void {
+	delete state.switching;
 	delete state.pause;
 	delete state.installed;
 	if (changes.length) state.installed = { live: liveBuild(env)!.name, harnesses: changes };
 }
 
 function goLive({ env }: Builder, live: Build, onTrial: string): void {
-	changeBuilds(env, (state) => {
+	let fault: string | undefined;
+	changeBuilds(env, (state, keep) => {
 		if (liveBuild(env)?.name !== live.name) throw new Paused({ state: 'waiting', reason: 'another build went live during the trial' });
 		const before = live.branch === undefined ? live : buildBefore(env, state.fallen);
 		const dir = acceptBuild(onTrial);
+		delete state.fell;
+		delete state.overran;
+		state.switching = true;
+		keep();
 		let { changes, failed } = switchTo(env, dir);
 		if (failed) {
 			// A machine on which the live build fails in the same way is the cause itself.
 			if (!switchTo(env, live.dir).failed) {
 				rmSync(dir, { recursive: true, force: true });
-				throw new Fell('install', failed);
+				delete state.switching;
+				fault = failed;
+				return;
 			}
 			({ changes } = switchTo(env, dir));
 		}
 		removeOldVersions(env, [live, before]);
 		noteLive(env, state, changes);
-		delete state.fell;
-		delete state.overran;
+	});
+	if (fault) throw new Fell('install', fault);
+}
+
+/** Ends the switch of a run that was killed in it. */
+function endSwitch({ env, tell }: Builder): void {
+	if (!readBuilds(env).switching) return;
+	changeBuilds(env, (state) => {
+		if (!state.switching) return;
+		const { changes, failed } = installLive(env);
+		if (failed) return tell(`a run was killed in its switch, and kalfa setup install fails now, so the next run does it again: ${failed}`);
+		noteLive(env, state, changes);
+		tell('a run was killed in its switch; its kalfa setup install is done now');
 	});
 }
 
@@ -182,11 +208,16 @@ function isStillTry(env: NodeJS.ProcessEnv, { dir, commit, branch }: Build, newe
 	return false;
 }
 
-/** Runs `work` as the only run on this machine; false while another one goes on. What stops it without a fault of a commit is noted. */
-function asRun(on: Builder, work: () => void): boolean {
+/** Runs `work` with the live build as the only run on this machine, after what a killed one left is put right; false while another one goes on. What stops it without a fault of a commit is noted. */
+function asRun(on: Builder, work: (live: Build) => void): boolean {
 	const ran = asOnlyRun(on.env, () => {
 		try {
-			withinLimit(Date.now() + RUN_MS, work);
+			withinLimit(Date.now() + RUN_MS, () => {
+				removeLeftFolders(on.env, on.tell);
+				const live = readyBuild(on);
+				endSwitch(on);
+				work(live);
+			});
 		} catch (error) {
 			if (error instanceof RefusedBuild || !(error instanceof KalfaError)) throw error;
 			const why = error instanceof Paused ? error.pause : ({ state: 'waiting', reason: error.message } as const);
@@ -200,8 +231,7 @@ function asRun(on: Builder, work: () => void): boolean {
 /** Brings kalfa to the newest develop; false while another run goes on. */
 export function bringNewest(on: Builder, { again = false } = {}): boolean {
 	const { env } = on;
-	return asRun(on, () => {
-		const live = readyBuild(on);
+	return asRun(on, (live) => {
 		const { newest, tips } = lookFor(env, live.branch === undefined ? [] : [live.branch]);
 		if (isStillTry(env, live, newest, tips)) return changeBuilds(env, (state) => void delete state.pause);
 		if (isSameKalfa(env, live.commit, newest)) return stand(env, 'newest');
@@ -217,8 +247,7 @@ export function bringNewest(on: Builder, { again = false } = {}): boolean {
 export function tryBranch(on: Builder, branch: string): void {
 	const { env } = on;
 	if (followedKind(env) === 'release') throw new RefusedBuild('follows-release', 'this machine follows the releases, so it makes no builds; kalfa setup update follow dev changes that');
-	const ran = asRun(on, () => {
-		const live = readyBuild(on);
+	const ran = asRun(on, (live) => {
 		if (!isBranchName(env, branch)) throw new RefusedBuild('no-branch', `'${branch}' is no name of a branch`);
 		const { newest, tips } = lookFor(env, [branch]);
 		const commit = tips.get(branch);
@@ -234,17 +263,19 @@ export function tryBranch(on: Builder, branch: string): void {
 /** Makes the version before the live one again. The commit that it leaves does not come back by itself. */
 export function goBack({ env, root, tell }: Builder): void {
 	if (!runsFromVersions(env, root)) throw new RefusedBuild('no-before', `kalfa runs from ${root} here, not from its folder of versions`);
-	changeBuilds(env, (state) => {
+	changeBuilds(env, (state, keep) => {
 		const live = liveBuild(env);
 		const before = live && buildBefore(env, state.fallen);
 		if (!live || !before) throw new RefusedBuild('no-before', 'there is no version before the live one');
-		const { changes, failed } = switchTo(env, before.dir);
-		if (failed) tell(`kalfa setup install of the version before failed: ${failed}`);
 		if (live.commit) addFall(state, { commit: live.commit, ...(live.branch !== undefined && { branch: live.branch }), at: now(), step: 'back', reason: 'taken back by hand' });
-		noteLive(env, state, changes);
 		delete state.standing;
 		if (state.newest && live.commit === state.newest) state.standing = { live: before.name, state: 'held' };
 		if (state.newest && before.commit === state.newest) state.standing = { live: before.name, state: 'newest' };
+		state.switching = true;
+		keep();
+		const { changes, failed } = switchTo(env, before.dir);
+		if (failed) tell(`kalfa setup install of the version before failed: ${failed}`);
+		noteLive(env, state, changes);
 	});
 }
 
