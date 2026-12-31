@@ -198,6 +198,7 @@ test("an orchestrator's Task goes on with its parts: each comes with the same co
 	// A part that comes first is told of its orchestrator when that one comes.
 	assert.equal((await two.continues(['part-y'])).err, '');
 	assert.deepEqual(two.record('part-y').header.starter, named('main', 'two'));
+	assert.doesNotMatch(promptsOf(two.calls).at(-1)!, /its owner/, 'no owner here yet, so it asks the user');
 	assert.equal(git(two.treeOf('feat-y'), 'rev-parse', 'HEAD'), git(two.app, 'rev-parse', 'origin/main'));
 	const whole = await two.continues(['whole']);
 	assert.equal(whole.err, '');
@@ -245,6 +246,7 @@ test("a worker's Task with parts goes on in a worker: where a name leaves its ro
 	assert.match(promptsOf(two.calls).at(-1)!, /^kalfa worker: .* These parts are still on another machine: part-y\. /);
 	assert.equal((await two.continues(['part-y'])).err, '');
 	assert.deepEqual(two.record('part-y').header.starter, lead.json.session, 'its record names no session, but the line of work of the worker does');
+	assert.match(promptsOf(two.calls).at(-1)!, /^kalfa worker: .* This work is a part, and the session that started it is its owner/);
 	const look = await two.continues(['look']);
 	assert.deepEqual([look.err, look.json.role, two.record('look').header.session], ['', 'worker', look.json.session]);
 	assert.match(promptsOf(two.calls).at(-1)!, /^kalfa worker: /);
