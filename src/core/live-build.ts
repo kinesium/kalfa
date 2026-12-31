@@ -11,12 +11,11 @@ import { existsSync } from 'node:fs';
 import { delimiter, isAbsolute, join, relative, sep } from 'node:path';
 import type { Adapter } from '../adapters/adapter.ts';
 import { KalfaError } from './errors.ts';
-import { branchesOf, currentBranch, defaultBranch } from './git.ts';
+import { currentBranch, defaultBranch, releaseBranch } from './git.ts';
 import { readSettings } from './install.ts';
 import { realPath } from './same-path.ts';
 
 export const ALLOW_LIVE_BUILD = 'KALFA_ALLOW_LIVE_BUILD';
-const RELEASES = 'main';
 
 /** One way the machine runs a file of a dist/ folder: what runs it, and the file. */
 export interface LiveUse {
@@ -43,8 +42,8 @@ export function liveUses(dist: string, env: NodeJS.ProcessEnv, adapters: Iterabl
 	return uses;
 }
 
-/** The branch that goes live at `root`: the one of the releases where origin has it, also beside another default branch (docs/releases.md), else the default branch. */
-const liveBranch = (root: string): string => (branchesOf(root).origin.has(RELEASES) ? RELEASES : defaultBranch(root));
+/** The branch that goes live at `root`. */
+const liveBranch = (root: string): string => releaseBranch(root) ?? defaultBranch(root);
 
 /** Whether a build of `branch` into a dist/ folder with these live uses may go on, where `live` is the branch that goes live. */
 export function buildVerdict(uses: readonly LiveUse[], branch: string | undefined, live: string, allowed: boolean): BuildVerdict {

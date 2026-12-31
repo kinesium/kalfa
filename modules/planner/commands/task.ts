@@ -8,7 +8,7 @@ import { localDay } from '../../../src/core/active-days.ts';
 import { KalfaError } from '../../../src/core/errors.ts';
 import { oneLine } from '../../../src/core/one-line.ts';
 import { parsePlan } from '../../../src/core/plans.ts';
-import { branchCommit, changedFiles, checkoutsByBranch, currentBranch, defaultBranch, headCommit } from '../../../src/core/git.ts';
+import { branchCommit, changedFiles, checkoutsByBranch, currentBranch, headCommit, isLongLived } from '../../../src/core/git.ts';
 import type { HomeSyncOf } from '../../../src/core/home-sync.ts';
 import type { HostSession } from '../../../src/core/host-session.ts';
 import { thisMachine } from '../../../src/core/machine-name.ts';
@@ -180,10 +180,10 @@ export function startTask(project: Project, id: string, task: NewTask, env: Node
 	return started.path;
 }
 
-/** The branch that is checked out, when it is one of its own: a Task that starts on the default branch has none yet. */
+/** The branch that is checked out, when it is one of its own: a Task that starts on a long-lived one has none yet. */
 function ownBranch(root: string): string[] {
 	const branch = currentBranch(root);
-	return branch && branch !== defaultBranch(root) ? [branch] : [];
+	return branch && !isLongLived(root, branch) ? [branch] : [];
 }
 
 /** The id of a new Task: the given one, else that of its first branch, else the words of its goal, with a number where one has them. */

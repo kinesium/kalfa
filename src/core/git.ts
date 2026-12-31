@@ -25,6 +25,14 @@ export function defaultBranch(root: string): string {
 	return first && [configured, 'master'].includes(first) ? first : 'main';
 }
 
+const RELEASES = 'main';
+
+/** The branch of the releases at `root`, also beside another default branch (docs/releases.md); none where origin does not have it. */
+export const releaseBranch = (root: string): string | undefined => (branchesOf(root).origin.has(RELEASES) ? RELEASES : undefined);
+
+/** Whether `branch` stays for good at `root`, so it is never the branch of one Task. */
+export const isLongLived = (root: string, branch: string): boolean => branch === defaultBranch(root) || branch === releaseBranch(root);
+
 /** The commit checked out at `root`, and how many commits up to it no remote branch known here has: all of them without a remote. `undefined` before the first commit or outside git. */
 export function headCommit(root: string): { commit: string; unpushed: number } | undefined {
 	const head = git(root, ['rev-parse', '--verify', '--quiet', 'HEAD^{commit}']);
