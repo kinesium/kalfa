@@ -4,11 +4,12 @@
 // once the program is: a wrong refusal costs a question, a wrong pass costs money.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type ShellCommand, readShell, type Word } from '../shell/line.ts';
-import { ASSIGNMENT, placedCommands, programAt, within, WRAPPERS } from '../shell/program.ts';
+import { asLine, readShell, type ShellCommand, type Word } from '../shell/line.ts';
+import { placedCommands, within } from '../shell/program.ts';
 import { mayPay } from './filter.ts';
-import { FREE_PROVIDERS, PASS_ON } from './own-steps.ts';
+import { FREE_PROVIDERS } from './own-steps.ts';
 import { isOneAddress, paidRequest, readCurl } from './request.ts';
+import { isOption, nameOf, type Run, runsOf, writtenBy } from './runners.ts';
 import type { PaymentCommand, PaymentSteps } from './steps.ts';
 
 /** What the line can buy. */
@@ -22,14 +23,13 @@ export interface Payment {
 
 const SEVERAL = 'the payment shares its line with something else, or a loop, a pipe, a substitution or a second address is in it';
 const EXPANDED = 'an expansion or a file of options makes a part of the payment, so the line does not show what is bought';
+const REPEATED = 'a program before the payment, such as xargs, find or watch, can run it more than once or with words that the line does not show';
 const UNREAD = 'kalfa cannot read the whole line';
 
-const SHELLS: ReadonlySet<string> = new Set(['sh', 'bash', 'zsh', 'dash']);
 const HELP: ReadonlySet<string> = new Set(['--help', '-help', '-h']);
 /** The values with which a flag is off. */
 const OFF: ReadonlySet<string> = new Set(['0', 'f', 'F', 'false', 'False', 'FALSE', 'none']);
 
-const isOption = ({ text }: Word): boolean => text.startsWith('-');
 /** Whether an expansion can make any word of it; `--env=$X` stays the option that it is. */
 const isOpen = ({ text, sure }: Word): boolean => !sure && !/^-[^=]+=/.test(text);
 const isNamed = ({ text }: Word, wanted: string): boolean => text === wanted || (wanted.includes('/') && text.replace(/\/$/, '').endsWith(`/${wanted}`));
@@ -70,101 +70,79 @@ function hasPaidProvider(args: readonly Word[], start: string | undefined): bool
 	return !providers.length || providers.some((name) => !FREE_PROVIDERS.has(name));
 }
 
-function isPayment({ words, flags, unless, 'by-provider': byProvider }: PaymentCommand, args: readonly Word[], dir: string | undefined): boolean {
-	if (!areNamed(args, words) || asksHelp(args)) return false;
-	if (!flags.every((flag) => hasFlag(args, flag, false)) || unless.some((flag) => hasFlag(args, flag, true))) return false;
-	return !byProvider || hasPaidProvider(args, dir);
+/** Why the line is not one command with its redirects written out; none when it is. A `cd <folder> &&` before it is free. */
+function sharing(commands: readonly ShellCommand[]): string | undefined {
+	const [first, second] = commands;
+	const moves = first?.end === '&&' && first.words.length === 2 && first.words[0]!.text === 'cd';
+	const step = moves ? second : first;
+	if (!step || commands.length > (moves ? 2 : 1) || step.end !== ';' || commands.some(({ inner }) => inner.length)) return SEVERAL;
+	return [...(moves ? first.words : []), ...commands.flatMap(({ redirects }) => redirects)].every(({ sure }) => sure) ? undefined : EXPANDED;
 }
 
-/** What a program runs that stands in its own words: the text after `sh -c`, or the command that it hands on. */
-function handedOn(program: string, args: readonly Word[]): { text: Word } | { words: readonly Word[] } | undefined {
-	if (SHELLS.has(program)) {
-		for (let at = 0; args[at] && /^[-+]/.test(args[at]!.text); at++) {
-			const { text } = args[at]!;
-			if (/^-[a-zA-Z]*c[a-zA-Z]*$/.test(text)) return args[at + 1] && { text: args[at + 1]! };
-			if (/^[-+][oO]$/.test(text)) at++;
-		}
-		return undefined;
-	}
-	const word = PASS_ON.get(program);
-	const at = word === undefined ? -1 : args.findIndex(({ text }) => text === word);
-	const separator = args.findIndex(({ text }) => text === '--');
-	return at < 0 ? undefined : { words: args.slice((separator < 0 ? at : separator) + 1) };
+/** Why the arguments do not show what is bought; none when they do. */
+function hiding(program: string, args: readonly Word[]): string | undefined {
+	if (program !== 'curl') return args.every(({ sure }) => sure) ? undefined : EXPANDED;
+	const { urls, headers, unclear } = readCurl(args);
+	if (unclear || args.some((word) => !word.sure && !headers.has(word))) return EXPANDED;
+	return urls.length === 1 && isOneAddress(urls[0]!) && !args.some(({ text }) => text === '--next' || text === '-:') ? undefined : SEVERAL;
 }
 
-/** Where the program can stand. Which options of a wrapper take a value is not known, so behind one it can be each word. */
-function programPlaces(words: readonly Word[]): number[] {
-	const at = programAt(words);
-	const isWrapped = words[at]?.text === 'timeout' || (isOption(words[at] ?? { text: '', sure: true }) && words.slice(0, at).some(({ text }) => WRAPPERS.has(text)));
-	return isWrapped ? words.map((_, place) => place).slice(at) : [at];
-}
-
-const nameOf = ({ text }: Word): string => text.split('/').at(-1)!;
+const because = (why: string | undefined, payment: Payment): Payment => (why === undefined ? payment : { ...payment, unaskable: why });
 
 class LineReader {
 	readonly #steps: PaymentSteps;
 	readonly #home: string | undefined;
+	/** The line runs on this machine, so its folders can be read. */
+	readonly #isHere: boolean;
 
-	constructor(steps: PaymentSteps, home: string | undefined) {
+	constructor(steps: PaymentSteps, home: string | undefined, isHere = true) {
 		this.#steps = steps;
 		this.#home = home;
+		this.#isHere = isHere;
 	}
 
-	*payments(text: string, dir: string | undefined): Generator<Payment> {
+	/** The payments in `text`, where `input` is what a shell or a program in it reads. */
+	*payments(text: string, dir: string | undefined, input?: Word): Generator<Payment> {
 		const { commands, unread } = readShell(text, this.#home);
-		for (const { command, dir: here } of placedCommands(commands, dir, this.#home)) yield* this.#in(command.words, here, text);
+		const why = unread ? UNREAD : sharing(commands);
+		for (const { command, dir: here, from } of placedCommands(commands, dir, this.#home)) {
+			const given = command.input ?? (from ? writtenBy(from) : input);
+			for (const payment of this.#in(command.words, here, text, given)) yield because(why, payment);
+		}
 		if (unread && mayPay(unread, this.#steps)) yield { name: 'a step in a line that cannot be read', buys: 'something, as its words say', unaskable: UNREAD };
 	}
 
-	*#in(words: readonly Word[], dir: string | undefined, line: string): Generator<Payment> {
-		for (const at of programPlaces(words)) {
-			const [program, ...args] = words.slice(at);
-			if (!program?.sure) continue;
-			const name = nameOf(program);
-			const on = handedOn(name, args);
-			if (on) {
-				yield* 'text' in on ? this.payments(on.text.text, dir) : this.#in(on.words, dir, line);
-				continue;
-			}
-			const step = this.#steps.commands.find((each) => each.program === name && isPayment(each, args, dir));
-			if (step) yield { name: [name, ...step.words, ...step.flags].join(' '), buys: step.buys };
-			const request = name === 'curl' ? paidRequest(readCurl(args), this.#steps.requests, line) : undefined;
-			if (request) yield { name: `a POST to ${request.url}`, buys: request.buys };
-		}
+	#in(words: readonly Word[], dir: string | undefined, line: string, input: Word | undefined): Payment[] {
+		const runs = [...runsOf(words, input)];
+		const paidBy = (handsOn: boolean) => runs.filter((run) => run.handsOn === handsOn).flatMap((run) => [...this.#run(run, dir, line, input)]);
+		const paid = paidBy(false);
+		return paid.length ? paid : paidBy(true);
 	}
 
-	/** Why the line is not one payment with its values written out; none when it is. A `cd <folder> &&` before it is free. */
-	unaskable(text: string): string | undefined {
-		const { commands, unread } = readShell(text, this.#home);
-		if (unread) return UNREAD;
-		const [first, second] = commands;
-		const moves = first?.end === '&&' && first.words.length === 2 && first.words[0]!.text === 'cd';
-		const step = moves ? second : first;
-		if (!step || commands.length > (moves ? 2 : 1) || step.end !== ';' || commands.some(({ inner }) => inner.length)) return SEVERAL;
-		const around = [...(moves ? first.words : []), ...commands.flatMap(({ redirects }) => redirects)];
-		return around.every(({ sure }) => sure) ? this.#hidden(step.words) : EXPANDED;
+	*#run({ what, isHidden, isRepeated, isElsewhere }: Run, dir: string | undefined, line: string, input: Word | undefined): Generator<Payment> {
+		const reader = isElsewhere ? new LineReader(this.#steps, this.#home, false) : this;
+		const why = isRepeated ? REPEATED : isHidden ? EXPANDED : undefined;
+		for (const payment of 'text' in what ? reader.payments(asLine(what.text), dir, input) : reader.#step(what.words, dir, line)) yield because(why, payment);
 	}
 
-	#hidden(words: readonly Word[]): string | undefined {
-		const at = programAt(words);
-		const [program, ...args] = words.slice(at);
-		// An assignment can hold a secret, which is not to be written out.
-		if (!program?.sure || words.slice(0, at).some(({ text, sure }) => !sure && !ASSIGNMENT.test(text))) return EXPANDED;
-		const on = handedOn(nameOf(program), args);
-		if (on && 'text' in on) return args.every(({ sure }) => sure) ? this.unaskable(on.text.text) : EXPANDED;
-		if (on) return args.slice(0, args.length - on.words.length).every(({ sure }) => sure) ? this.#hidden(on.words) : EXPANDED;
-		if (nameOf(program) !== 'curl') return args.every(({ sure }) => sure) ? undefined : EXPANDED;
-		const { urls, headers, unclear } = readCurl(args);
-		if (unclear || args.some((word) => !word.sure && !headers.has(word))) return EXPANDED;
-		return urls.length === 1 && isOneAddress(urls[0]!) && !args.some(({ text }) => text === '--next' || text === '-:') ? undefined : SEVERAL;
+	*#step([program, ...args]: readonly Word[], dir: string | undefined, line: string): Generator<Payment> {
+		const name = nameOf(program!);
+		const why = hiding(name, args);
+		const step = this.#steps.commands.find((each) => each.program === name && this.#isPayment(each, args, dir));
+		if (step) yield because(why, { name: [name, ...step.words, ...step.flags].join(' '), buys: step.buys });
+		const request = name === 'curl' ? paidRequest(readCurl(args), this.#steps.requests, line) : undefined;
+		if (request) yield because(why, { name: `a POST to ${request.url}`, buys: request.buys });
+	}
+
+	#isPayment({ words, flags, unless, 'by-provider': byProvider }: PaymentCommand, args: readonly Word[], dir: string | undefined): boolean {
+		if (!areNamed(args, words) || asksHelp(args)) return false;
+		if (!flags.every((flag) => hasFlag(args, flag, false)) || unless.some((flag) => hasFlag(args, flag, true))) return false;
+		return !byProvider || !this.#isHere || hasPaidProvider(args, dir);
 	}
 }
 
 /** The payment in the shell line `line`, run in the folder `cwd`; `home` is what a `~` stands for. */
 export function paymentIn(line: string, cwd: string, home: string | undefined, steps: PaymentSteps): Payment | undefined {
-	const reader = new LineReader(steps, home);
-	const [first, ...others] = reader.payments(line, cwd);
-	if (!first) return undefined;
-	const unaskable = first.unaskable ?? (others.length ? SEVERAL : reader.unaskable(line));
-	return { ...first, ...(unaskable && { unaskable }) };
+	const [first, ...others] = new LineReader(steps, home).payments(line, cwd);
+	return first && because(first.unaskable ?? (others.length ? SEVERAL : undefined), first);
 }

@@ -43,6 +43,8 @@ function moved({ words }: ShellCommand, before: ShellCommand | undefined, dir: s
 export interface PlacedCommand {
 	command: ShellCommand;
 	dir?: string;
+	/** The command whose output it reads through a pipe. */
+	from?: ShellCommand;
 }
 
 /** Each command that `commands` run when the line starts in the folder `start`, those inside a subshell or a substitution first. */
@@ -51,8 +53,8 @@ export function* placedCommands(commands: readonly ShellCommand[], start: string
 	let [dir, later] = [start, start];
 	for (const [at, command] of commands.entries()) {
 		for (const inner of command.inner) yield* placedCommands(inner, dir, home);
-		yield { command, ...(dir !== undefined && { dir }) };
 		const before = commands[at - 1];
+		yield { command, ...(dir !== undefined && { dir }), ...(before?.end === '|' && { from: before }) };
 		// In a pipe, and in the background, a command has a shell of its own.
 		const isApart = before?.end === '|' || command.end === '|' || command.end === '&';
 		const move = isApart ? undefined : moved(command, before, dir, home, branches);

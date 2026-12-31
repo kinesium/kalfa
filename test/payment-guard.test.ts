@@ -134,9 +134,23 @@ test('two payments in a line, a loop and a word that an expansion makes are refu
 	const env = inBooster(dir);
 	for (const command of [`${BUY} && ${BUY}`, `for p in a b; do shopctl order create --plan $p; done`, 'shopctl order create --plan $PLAN'])
 		assert.match((await run(command, { env })).refused ?? '', /No question can be asked for it like this: .*Give the payment a call of its own/, command);
-	const texts = [`kalfa agents request new --to shop --summary "${BUY}" <<'EOF'\n${BUY}\nEOF`, `kalfa agents worker --branch feat/x "Then: ${BUY}" --done-when "it ran"`, `cat > a.md <<EOF\n${BUY}\nEOF`, `booster payment ask p1 --what "${BUY}"`];
+	for (const command of [`xargs ${BUY}`, 'echo create | xargs shopctl order', `find . -name '*.plan' -exec ${BUY} \\;`, `echo "${BUY}" | sh`, 'ssh host "shopctl order create --plan $PLAN"'])
+		assert.match((await run(command, { env })).refused ?? '', /No question can be asked for it like this/, command);
+	const texts = [`echo "${BUY}" | cat`, `ssh host "echo '${BUY}'"`, `kalfa agents request new --to shop --summary "${BUY}" <<'EOF'\n${BUY}\nEOF`, `kalfa agents worker --branch feat/x "Then: ${BUY}" --done-when "it ran"`, `cat > a.md <<EOF\n${BUY}\nEOF`, `booster payment ask p1 --what "${BUY}"`];
 	for (const command of texts) assert.deepEqual((await run(command, { env })).out, {}, command);
 	assert.deepEqual(asked(), []);
+});
+
+test('a payment behind a program that runs it needs a yes to the whole step, and passes with it', async () => {
+	for (const command of [`nice -n 5 ${BUY}`, `caffeinate -i ${BUY}`, `op run -- ${BUY}`, `ssh host "${BUY}"`, `eval "${BUY}"`, `bash <<'EOF'\n${BUY}\nEOF`]) {
+		const { dir, yesTo, asked } = shopBooster();
+		const env = inBooster(dir);
+		yesTo(step(BUY));
+		assert.match((await run(command, { env })).refused ?? '', /The user typed no yes to this step/, `${command}: the yes was to another step`);
+		yesTo(step(command));
+		assert.deepEqual((await run(command, { env })).out, {}, command);
+		assert.deepEqual(asked().map((each) => each.step.input), [{ command }, { command }]);
+	}
 });
 
 test('the core is asked last, so a yes is not spent on a call that another guard refuses', async () => {
