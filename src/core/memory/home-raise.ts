@@ -15,7 +15,7 @@ import { basename, dirname, join } from 'node:path';
 import { parse } from 'yaml';
 import { KalfaError } from '../errors.ts';
 import { filesBelow } from '../files-below.ts';
-import { BEFORE_NOTES, FIRST_HOSTS, homeFormat, KINDS_FORMAT, LIVE_FORMAT, MODES_FORMAT, NOTES_FORMAT, parseKnown } from './home-format.ts';
+import { BEFORE_NOTES, FIRST_HOSTS, homeFormat, KINDS_FORMAT, LIVE_FORMAT, MODES_FORMAT, NOTES_FORMAT, parseKnown, WRITTEN_FORMAT } from './home-format.ts';
 
 /** The refs of the machines in a home, as they were at the last fetch; the sync brings them (modules/sync/machines.ts). */
 export const KNOWN_MACHINES = 'refs/remotes/kalfa/machines/';
@@ -160,9 +160,10 @@ const NOT_BEFORE: readonly [format: number, what: string, until: string][] = [
 	[KINDS_FORMAT, 'no kind of work', 'leave the kind out'],
 ];
 
-/** The number that a write gives a home, when the home has a lower one. Refused for what a home cannot hold that its old cards keep at a lower number. */
-export function raisedTo(home: string, folders: readonly WorkFolder[], brings: readonly Brought[]): number {
+/** The number that a write gives a home, when the home has a lower one. Refused for what a home cannot hold that its old cards keep at a lower number, and for a number above `written`, which only a home that has it already takes. */
+export function raisedTo(home: string, folders: readonly WorkFolder[], brings: readonly Brought[], written = WRITTEN_FORMAT): number {
 	const needed = neededBy(brings);
+	if (needed > written && needed > (homeFormat(home) ?? 0)) throw new KalfaError(`${home} was not changed: this needs its format ${needed}, which this kalfa reads and does not write yet (it writes up to ${written}), so that the newest release can read the home too; leave out what is new in it until a later kalfa writes it`);
 	if (!isHeld(home, folders, brings)) return needed;
 	const refused = NOT_BEFORE.find(([format]) => needed >= format);
 	if (refused) throw new KalfaError(`${home} takes ${refused[1]} yet: its cards and deferred items are in the form from before the Notes, which only their move ends (kalfa planner note migrate); ${refused[2]} until then`);
