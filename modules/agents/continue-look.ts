@@ -5,8 +5,9 @@
 // session host. The list and the click ask the same questions, so the list says
 // what the click would do. continue-run.ts does it.
 import { existsSync } from 'node:fs';
+import type { RefusalJson } from '../../src/cli/json.ts';
 import type { CodeThereJson, ContinueReason } from './json.ts';
-import { Refusal } from '../../src/cli/refusal.ts';
+import { Refusal, refusedJson } from '../../src/cli/refusal.ts';
 import type { AgentHost, Doing, HostAgentSession, HostOf } from '../../src/core/agent-host.ts';
 import { type Agent, ownersOf, readRegistry, TASK_ROLES, type TaskRole } from '../../src/core/agents.ts';
 import { KalfaError } from '../../src/core/errors.ts';
@@ -47,6 +48,8 @@ export interface AwayWork extends Work {
 	from: { machine: string; said?: OtherMachine; inWork?: SessionThere };
 	/** Its code there, for a Task with a branch, and the machine that has it. */
 	code?: CodeThereJson;
+	/** The one checkout there that `code` tells of. */
+	shown?: Pick<CodeThere, 'machine' | 'checkout'>;
 	codeOn: string;
 	/** The code that comes; more than one when no machine went on from another. */
 	offers: Offer[];
@@ -68,11 +71,26 @@ export interface View {
 	host(): { host: AgentHost; sessions: HostAgentSession[] };
 	/** The main checkout that the host has of the project. */
 	folderOf(project: string): string | undefined;
+	/** The host for what the sync asks of it, with the same sessions at each question; none where this machine has no host. */
+	hostOf: HostOf;
+	/** All that the other machines sent, and of it what no machine went on from. */
+	sent: Offer[];
 	offers: Offer[];
 	/** What another machine has of code that is not here. */
 	news: CodeThere[];
 	/** Whether the branch here has all of an offer's code, as right after a join that no look at the checkout has seen yet. */
 	isJoined(offer: Offer): boolean;
+}
+
+/** What `read` gives, or the refusal that it ends with. */
+export function orRefused<T>(read: () => T): { value?: T; refused?: RefusalJson } {
+	try {
+		return { value: read() };
+	} catch (error) {
+		const refused = refusedJson(error);
+		if (!refused) throw error;
+		return { refused };
+	}
 }
 
 function once<T>(make: () => T): () => T {
@@ -139,11 +157,13 @@ export function viewOf(env: NodeJS.ProcessEnv, hostOf: HostOf): View | undefined
 	const threads = once(() => scanThreads([home]).threads);
 	const agents = once(() => readRegistry(home));
 	const theHost = once(() => hostOf(env));
-	const sessions = once(() => agentSessions(theHost()!));
+	const listed = once(() => theHost()!.sessions());
+	const sessions = once(() => agentSessions({ ...theHost()!, sessions: listed }));
 	const folderOf = perKey((project) => {
 		const folder = asked(() => theHost()?.folderOf(project));
 		return folder && mainCheckout(folder);
 	});
+	const sent = offersOf(env, machines);
 	return {
 		env,
 		home,
@@ -157,7 +177,12 @@ export function viewOf(env: NodeJS.ProcessEnv, hostOf: HostOf): View | undefined
 			return { host, sessions: sessions() };
 		},
 		folderOf,
-		offers: newestOf(offersOf(env, machines)),
+		hostOf() {
+			const host = theHost();
+			return host && { ...host, sessions: listed };
+		},
+		sent,
+		offers: newestOf(sent),
 		news: codeThere(env, machines),
 		isJoined({ bundle, machine, checkout }) {
 			try {
@@ -190,17 +215,20 @@ export const inWorkOn = ({ record, project }: Pick<Work, 'record' | 'project'>, 
 const isCodeOf = ({ record, project }: Work, code: { project: string; branch?: string; task?: string } | undefined): boolean =>
 	!!code && code.project === project && ((code.branch !== undefined && taskBranches(record.header).includes(code.branch)) || code.task === record.id);
 
+/** The code of an offer, as a document says it. */
+export const comesJson = ({ about, bundle: { commits, edits, untracked, 'left-out': leftOut, made } }: Offer): CodeThereJson => ({ state: 'comes', commits, edits: !!edits, files: about?.files, untracked: untracked.names.length + untracked.more, leftOut: leftOut.length, made });
+
+/** The same of code that did not go out. */
+export const heldJson = ({ machine, about }: CodeThere): CodeThereJson => ({ state: 'held', why: about?.why ?? `kalfa sync away on ${machine} says why` });
+
 /** The code of the work that is on another machine and not here: what comes, or why none does. */
-function codeOf(work: Work, holder: string | undefined, { env, offers, news, machines, isJoined }: View): { offers: Offer[]; code?: CodeThereJson; machine?: string } {
+function codeOf(work: Work, holder: string | undefined, { env, offers, news, machines, isJoined }: View): Pick<AwayWork, 'offers' | 'code' | 'shown'> {
 	if (!taskBranches(work.record.header).length) return { offers: [] };
 	const own = offers.filter(({ machine, checkout, bundle }) => isCodeOf(work, bundle) && news.some((found) => found.machine === machine && found.checkout === checkout)).filter((offer) => !isJoined(offer));
 	const [first] = own;
-	if (first) {
-		const { machine, about, bundle: { commits, edits, untracked, 'left-out': leftOut, made } } = first;
-		return { offers: own, machine, code: { state: 'comes', commits, edits: !!edits, files: about?.files, untracked: untracked.names.length + untracked.more, leftOut: leftOut.length, made } };
-	}
+	if (first) return { offers: own, shown: first, code: comesJson(first) };
 	const held = news.find((found) => isCodeOf(work, found.held));
-	if (held) return { offers: [], machine: held.machine, code: { state: 'held', why: held.about?.why ?? `kalfa sync away on ${held.machine} says why` } };
+	if (held) return { offers: [], shown: held, code: heldJson(held) };
 	// What cannot be read does not say whose code it is, so it counts for the work that is there.
 	const there = machines.others.find(({ name }) => name === holder);
 	const unread = there?.problem ?? news.find(({ machine, problem }) => machine === holder && problem)?.problem;
@@ -219,10 +247,11 @@ export function awayOf(work: Work, view: View): AwayWork | undefined {
 	const named = holderOf(work, view);
 	const inWork = inWorkOn(work, view.machines);
 	const holder = named ? (isElsewhere(named, view.env) ? named.machine : undefined) : inWork.keys().next().value;
-	const { offers, code, machine: codeOn = holder } = codeOf(work, holder, view);
+	const { offers, code, shown } = codeOf(work, holder, view);
+	const codeOn = shown?.machine ?? holder;
 	if (!codeOn) return undefined;
 	const machine = holder ?? codeOn;
-	return { ...work, from: { machine, said: view.machines.others.find(({ name }) => name === machine), inWork: inWork.get(machine) }, code, codeOn, offers };
+	return { ...work, from: { machine, said: view.machines.others.find(({ name }) => name === machine), inWork: inWork.get(machine) }, code, shown, codeOn, offers };
 }
 
 /** Where the work goes on here, and who does it. */

@@ -11,37 +11,22 @@ import { join } from 'node:path';
 import type { Adapter } from '../../src/adapters/adapter.ts';
 import { buildNote } from '../../src/cli/task-worktree.ts';
 import { KalfaError } from '../../src/core/errors.ts';
-import { isShared } from '../../src/core/memory/homes.ts';
 import { type GitRun, prepareWorktree } from '../../src/core/worktree.ts';
 import { type AppliedCode, applyCodeBundle, checkBranch, goesOnFrom, missingBase, takeObjects } from './apply-bundle.ts';
 import { branchHere, type Source } from './both-went-on.ts';
 import { checkoutDir, noteCheckout, noteTurn } from './checkout-store.ts';
-import { type CodeBundle, gitBundlePath, hasCode, isSameCode } from './code-bundle.ts';
+import { type CodeBundle, gitBundlePath, hasCode } from './code-bundle.ts';
 import { CodeStop } from './code-stop.ts';
 import { gitIn } from './git-run.ts';
 import { commitOf, commitsBeyond, homeGit } from './home-git.ts';
 import { type Deadline, gitUntil } from './limited-git.ts';
-import { CODE, CODE_FILE, type CodeAbout, type Machines, MACHINES, readMachine } from './machines.ts';
+import { CODE, CODE_FILE, MACHINES, readMachine } from './machines.ts';
 import { named } from './move-worktree.ts';
 import { makeWorktree, PLAIN } from './new-worktree.ts';
+import type { Offer } from './offers.ts';
 import { RemoteHome } from './remote-home.ts';
 import { syncTarget } from './settings.ts';
 import { knownHostsPath, pickupDir } from './sync-folder.ts';
-
-/** A bundle of another machine. */
-export interface Offer {
-	machine: string;
-	checkout: string;
-	bundle: CodeBundle;
-	about?: CodeAbout;
-}
-
-/** The bundles that the other machines sent, of the Shared projects. */
-export const offersOf = (env: NodeJS.ProcessEnv, { others }: Machines): Offer[] =>
-	others.flatMap(({ name, code = [] }) => code.flatMap(({ checkout, bundle, about }) => (bundle && isShared(env, bundle.project) ? [{ machine: name, checkout, bundle, ...(about && { about }) }] : [])));
-
-/** The offers of `among` that no machine went on from: the newest of each line of work. */
-export const newestOf = (among: readonly Offer[]): Offer[] => among.filter(({ machine, bundle }) => !among.some((other) => other.bundle.from?.machine === machine && isSameCode(other.bundle.from, bundle)));
 
 export interface BringOptions {
 	env: NodeJS.ProcessEnv;

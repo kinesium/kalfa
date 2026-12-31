@@ -12,9 +12,10 @@ import { reasonLine } from './block-here.ts';
 import { type CheckoutState, storedCheckouts } from './checkout-store.ts';
 import { type CodeBundle, hasCode, isSameCode } from './code-bundle.ts';
 import { type Machines, machinesOf, type OtherCode, type OtherMachine } from './machines.ts';
+import { offersOf, pickupCommand } from './offers.ts';
 
-/** The unfinished code of one checkout, with the machine it is on. */
-export type CodeThere = OtherCode & { machine: string };
+/** The unfinished code of one checkout, with the machine it is on, and the command that brings it where it can come. */
+export type CodeThere = OtherCode & { machine: string; command?: string };
 
 /** What the last looks at the checkouts here found, of the Shared projects alone. */
 const statesHere = (env: NodeJS.ProcessEnv): CheckoutState[] => storedCheckouts(twoHomes(env)!.shared).flatMap(({ state }) => (state && isShared(env, state.project) ? [state] : []));
@@ -36,7 +37,11 @@ function isNews({ machine, checkout, bundle, held }: CodeThere, env: NodeJS.Proc
 export function codeThere(env: NodeJS.ProcessEnv, machines: Machines | undefined = machinesOf(env)): CodeThere[] {
 	if (!machines) return [];
 	const here = statesHere(env);
-	return machines.others.flatMap(({ name, code = [] }) => code.map((found) => ({ ...found, machine: name }))).filter((found) => isNews(found, env, here));
+	const offers = offersOf(env, machines);
+	return machines.others
+		.flatMap(({ name, code = [] }) => code.map((found): CodeThere => ({ ...found, machine: name })))
+		.filter((found) => isNews(found, env, here))
+		.map((found) => (found.bundle ? { ...found, command: pickupCommand({ machine: found.machine, bundle: found.bundle }, offers) } : found));
 }
 
 /** Whether a checkout here has just the code of the work that the machine last said it has: what `isOfWork` finds of its unfinished code, and of the code that it only took. */
@@ -46,7 +51,7 @@ export function isSameThere(env: NodeJS.ProcessEnv, { code = [], same = [] }: Ot
 }
 
 /** The branches that another machine has unfinished code of, for the lines on a Task whose branch is not here. */
-export const codeElsewhere = (there: readonly CodeThere[]): CodeElsewhere[] => there.flatMap(({ machine, bundle }) => (bundle && hasCode(bundle) ? [{ machine, project: bundle.project, branch: bundle.branch }] : []));
+export const codeElsewhere = (there: readonly CodeThere[]): CodeElsewhere[] => there.flatMap(({ machine, bundle, command }) => (bundle && command && hasCode(bundle) ? [{ machine, project: bundle.project, branch: bundle.branch, command }] : []));
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -66,10 +71,9 @@ function leftThere({ untracked, 'left-out': leftOut }: CodeBundle): string {
 }
 
 /** What another machine has of a checkout, in one line, with the command. */
-export function codeLine({ machine, bundle, held, about, problem }: CodeThere, now: Date): string {
+export function codeLine({ machine, bundle, held, about, problem, command }: CodeThere, now: Date): string {
 	if (held) return `Unfinished code on ${machine} that did not go out: ${placeWords(held)}${about?.why ? `: ${about.why}.` : `. kalfa sync away on ${machine} says why.`}`;
 	if (!bundle) return `Unfinished code on ${machine} cannot be read here: ${problem}`;
-	const command = `kalfa sync pickup ${bundle.branch}`;
 	if (!hasCode(bundle)) return `The work here on ${placeWords(bundle)} went on on ${machine}, and origin has all of it. To bring the checkout here up to it: ${command}`;
 	return `Unfinished code on ${machine}: ${placeWords(bundle)}: ${codeWords(bundle)}, as of ${ago(new Date(bundle.made), now)}${leftThere(bundle)}. To go on with it here: ${command}`;
 }

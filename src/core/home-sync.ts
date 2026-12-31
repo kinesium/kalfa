@@ -5,12 +5,14 @@
 // asks for it when the Task that it names is not here (task-arrival.ts).
 import type { Settings } from './settings.ts';
 
-/** Unfinished code on another of the user's machines, which `kalfa sync pickup <branch>` brings here. */
+/** Unfinished code on another of the user's machines. */
 export interface CodeElsewhere {
 	machine: string;
 	/** The key of its project. */
 	project: string;
 	branch: string;
+	/** What brings it here. */
+	command: string;
 }
 
 /** The sync of this machine in words, for a session start and `kalfa setup doctor`. */

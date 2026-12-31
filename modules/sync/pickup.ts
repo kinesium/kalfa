@@ -4,39 +4,32 @@
 // the start of a worker makes one. Nothing here is written over: what stands in
 // the way is named, and what the work went on from stays under a ref. A run that
 // was stopped at any point is finished by the same command.
-import { existsSync } from 'node:fs';
 import { parseCommandArgs, UsageError } from '../../src/cli/command.ts';
 import type { Io } from '../../src/cli/io.ts';
 import { plural, say } from '../../src/cli/output.ts';
-import { agentHostOf, type HostAgentSession, type HostOf } from '../../src/core/agent-host.ts';
+import { agentHostOf } from '../../src/core/agent-host.ts';
 import { KalfaError } from '../../src/core/errors.ts';
-import { checkoutsOf } from '../../src/core/git.ts';
-import { hostSessionOf } from '../../src/core/host-session.ts';
 import { tryFileLock } from '../../src/core/memory/home-lock.ts';
-import { projectKey } from '../../src/core/memory/home.ts';
 import { twoHomes } from '../../src/core/memory/homes.ts';
 import { ago } from '../../src/core/recap.ts';
-import { repoRootOf } from '../../src/core/project.ts';
-import { samePath } from '../../src/core/same-path.ts';
-import { taskBranches, taskIdOf } from '../../src/core/task-record.ts';
+import { taskBranches } from '../../src/core/task-record.ts';
 import { readRecord } from '../../src/core/task-store.ts';
-import { isFinished } from '../agents/api.ts';
 import { startApart } from './apart.ts';
-import { type Brought, bringCode, newestOf, type Offer, offersOf } from './bring-code.ts';
+import { type Brought, bringCode } from './bring-code.ts';
 import type { CodeBundle } from './code-bundle.ts';
-import { codeLine, codeThere, codeWords, placeWords } from './code-words.ts';
+import { codeLine, type CodeThere, codeThere, codeWords, placeWords } from './code-words.ts';
 import type { Run, SyncDeps } from './command.ts';
 import { KEPT_DAYS } from './kept-code.ts';
-import { type HeldCode, machineLine, machinesOf, thereWords } from './machines.ts';
+import { machineLine, machinesOf, thereWords } from './machines.ts';
 import { clearUnfinished } from './new-worktree.ts';
+import { isNamed, type Offer, offersOf } from './offers.ts';
+import { chooseOffer, placeFor } from './pickup-place.ts';
 import { RemoteHome } from './remote-home.ts';
 import { syncTarget } from './settings.ts';
 import { knownHostsPath, pickupLockPath } from './sync-folder.ts';
 
 /** How long the question to the remote for what is new may take; what is known here already does without an answer. */
 const ASK_MS = 15_000;
-
-const offerWords = ({ machine, bundle }: Offer, now: Date): string => `${machine} (as of ${ago(new Date(bundle.made), now)})`;
 
 /** Brings in what the machines say of themselves now. Without the remote the last known state is used, and that is said. */
 async function askMachines(io: Io, home: string): Promise<void> {
@@ -48,60 +41,6 @@ async function askMachines(io: Io, home: string): Promise<void> {
 		if (!(error instanceof KalfaError)) throw error;
 		io.err(`kalfa sync pickup: what the other machines have is told as of the last sync: ${error.message}`);
 	}
-}
-
-/** Whether the bundle is of the Task or the branch `name`. */
-const isOf = ({ branch, task }: CodeBundle, name: string): boolean => [branch, task, taskIdOf(branch)].includes(name);
-
-/**
- * The one bundle that `name` means: of the project of the command's folder when
- * it has one, and never one that another machine went on from. More than one
- * left is the user's choice. `untaken`: what is known of code that cannot come.
- */
-function choose(offers: readonly Offer[], name: string, project: string | undefined, untaken: readonly string[], now: Date): Offer {
-	const meant = offers.filter(({ bundle }) => isOf(bundle, name));
-	const here = meant.filter(({ bundle }) => bundle.project === project);
-	const among = here.length ? here : meant;
-	const left = newestOf(among);
-	const [first, second] = left;
-	if (!first) throw new KalfaError(`no other machine sent unfinished code of '${name}', as far as this machine knows; ${untaken.length ? untaken.join('\n') : 'kalfa sync pickup lists what there is'}`);
-	if (!second) return first;
-	const projects = new Set(left.map(({ bundle }) => bundle.project));
-	if (projects.size > 1) throw new KalfaError(`'${name}' is in more than one project: ${[...projects].join(', ')}; run the command in a checkout of the one you mean`);
-	const machines = new Set(left.map(({ machine }) => machine));
-	if (machines.size === 1) throw new KalfaError(`${first.machine} has unfinished code of '${name}' in more than one checkout: ${left.map(({ bundle }) => bundle.branch).join(', ')}; give the branch, or push the work there`);
-	throw new KalfaError(`more than one machine has unfinished code of '${name}': ${left.map((offer) => offerWords(offer, now)).join(', ')}; choose one with --from <machine>`);
-}
-
-/** The main checkout here that takes the code: the one whose repository has the branch checked out, else the one around the command, which comes first. */
-function mainFor({ bundle }: Offer, mains: readonly string[]): string {
-	const own = mains.filter((main) => projectKey(main) === bundle.project);
-	const main = own.find((root) => checkoutsOf(root).some(({ branch }) => branch === bundle.branch)) ?? own[0];
-	if (!main) throw new KalfaError(`no checkout of ${bundle.project} is known on this machine: clone it, then run this command in it`);
-	return main;
-}
-
-/** Refuses a checkout that a session works in: its files would change under it. The session that runs the command knows of it, and one that is finished works there no more. */
-function checkSessions(env: NodeJS.ProcessEnv, path: string, hostOf: HostOf): void {
-	const host = hostOf(env);
-	if (!host) return;
-	let sessions: HostAgentSession[];
-	try {
-		sessions = host.sessions();
-	} catch (error) {
-		if (!(error instanceof KalfaError)) throw error;
-		throw new KalfaError(`whether a session works in ${path} is not known, so nothing was changed there: ${error.message}`);
-	}
-	const own = hostSessionOf(env)?.id;
-	const busy = sessions.filter((session) => session.id !== own && !session.shell && samePath(repoRootOf(session.dir) ?? session.dir, path) && !isFinished(session, host, env));
-	if (busy.length) throw new KalfaError(`${busy.map(({ id, role }) => `${host.name} session ${id}${role ? ` (${role})` : ''}`).join(' and ')} ${busy.length === 1 ? 'works' : 'work'} in ${path}, so nothing was changed there; ${busy.length === 1 ? 'end it first, or run the command in it' : 'end them first'}`);
-}
-
-/** The checkout that is on the branch of the code already, which takes it; none when no one is. */
-function checkoutOn(env: NodeJS.ProcessEnv, main: string, { bundle: { branch } }: Offer, hostOf: HostOf): string | undefined {
-	const path = checkoutsOf(main).find((checkout) => checkout.branch === branch && existsSync(checkout.path))?.path;
-	if (path) checkSessions(env, path, hostOf);
-	return path;
 }
 
 /** How the work goes on: the Task of a worker in a session that starts for it, every other one in the worktree. */
@@ -139,52 +78,61 @@ function resultLines(env: NodeJS.ProcessEnv, { machine }: Offer, { bundle, path,
 	];
 }
 
-function listLines(env: NodeJS.ProcessEnv, from: string | undefined, now: Date): string[] {
-	const found = codeThere(env).filter(({ machine }) => !from || machine === from);
-	const lines = [...found.map((code) => codeLine(code, now)), ...unreadLines(env, from)];
-	return lines.length ? lines : [`${from ?? 'No other machine'} has ${from ? 'no ' : ''}unfinished code that is not here`];
+/** What the options leave of the code: that of one machine, of one project, or of both. */
+interface Only {
+	from?: string;
+	project?: string;
+}
+
+const isOn = (machine: string, { from }: Only): boolean => !from || machine === from;
+
+/** The code that is not here, with what cannot be read, which does not say its project. */
+const thereOf = (env: NodeJS.ProcessEnv, only: Only): CodeThere[] => codeThere(env).filter(({ machine, bundle, held, problem }) => isOn(machine, only) && (!only.project || problem !== undefined || (bundle ?? held)?.project === only.project));
+
+function listLines(env: NodeJS.ProcessEnv, only: Only, now: Date): string[] {
+	const { from, project } = only;
+	const lines = [...thereOf(env, only).map((code) => codeLine(code, now)), ...unreadLines(env, only)];
+	return lines.length ? lines : [`${from ?? 'No other machine'} has ${from ? 'no ' : ''}unfinished code${project ? ` of ${project}` : ''} that is not here`];
 }
 
 /** The machines whose state a kalfa of another version wrote, or that is broken: their code is not known here. */
-const unreadLines = (env: NodeJS.ProcessEnv, from: string | undefined): string[] => machinesOf(env)!.others.filter(({ name, state }) => !state && (!from || name === from)).map((machine) => machineLine(machine));
+const unreadLines = (env: NodeJS.ProcessEnv, only: Only): string[] => machinesOf(env)!.others.filter(({ name, state }) => !state && isOn(name, only)).map((machine) => machineLine(machine));
 
-/** Why another machine's code of `name` cannot come, for a name that no bundle has; what cannot be read does not say its name. */
-function untakenLines(env: NodeJS.ProcessEnv, name: string, from: string | undefined, now: Date): string[] {
-	const isOfName = ({ branch, task }: HeldCode) => [branch, task, branch && taskIdOf(branch)].includes(name);
-	const untaken = codeThere(env).filter(({ machine, held, problem }) => (!from || machine === from) && (problem || (held && isOfName(held))));
-	return [...untaken.map((code) => codeLine(code, now)), ...unreadLines(env, from)];
+/** That no bundle has the name, with why another machine's code of it cannot come; what cannot be read does not say its name. */
+function noneWords(env: NodeJS.ProcessEnv, name: string, only: Only, now: Date): string {
+	const untaken = [...thereOf(env, only).filter(({ held, problem }) => problem || (held && isNamed(held, name))).map((code) => codeLine(code, now)), ...unreadLines(env, only)];
+	return `no other machine sent unfinished code of '${name}'${only.project ? ` in ${only.project}` : ''}, as far as this machine knows; ${untaken.length ? untaken.join('\n') : 'kalfa sync pickup lists what there is'}`;
 }
 
-async function pickUp(io: Io, home: string, name: string, from: string | undefined, deps: SyncDeps): Promise<string[]> {
+async function pickUp(io: Io, home: string, name: string, only: Only, deps: SyncDeps): Promise<string[]> {
 	const now = new Date();
 	const { env } = io;
-	const offers = offersOf(env, machinesOf(env)!).filter(({ machine }) => !from || machine === from);
-	const offer = choose(offers, name, deps.project, untakenLines(env, name, from, now), now);
-	const main = mainFor(offer, deps.sharedCheckouts());
+	const offers = offersOf(env, machinesOf(env)!).filter(({ machine, bundle }) => isOn(machine, only) && (!only.project || bundle.project === only.project));
+	const offer = chooseOffer(offers, { name, around: deps.project, now, none: () => noneWords(env, name, only, now) });
 	clearUnfinished(home);
-	const path = checkoutOn(env, main, offer, deps.hostOf ?? agentHostOf);
+	const { main, path } = placeFor(offer, { env, mains: deps.sharedCheckouts(), hostOf: deps.hostOf ?? agentHostOf });
 	const brought = await bringCode(offer, { env, home, main, ...(path && { path }), adapters: deps.adapters ?? new Map(), now });
 	(deps.startSend ?? ((checkout) => startApart(env, 'now', checkout)))(brought.path);
 	return resultLines(env, offer, brought, now);
 }
 
 export const pickup: Run = async (args, io, deps) => {
-	const { values, positionals } = parseCommandArgs(args, { from: { type: 'string' } }, true);
+	const { values: only, positionals } = parseCommandArgs(args, { from: { type: 'string' }, project: { type: 'string' } }, true);
 	if (positionals.length > 1) throw new UsageError('give one Task or branch');
 	if (!machinesOf(io.env)) throw new KalfaError('this machine does not sync, so it knows no other one: kalfa sync init shows how it starts');
 	const home = twoHomes(io.env)!.shared;
 	await askMachines(io, home);
-	const { from } = values;
+	const { from } = only;
 	if (from && !machinesOf(io.env)!.others.some(({ name }) => name === from)) throw new KalfaError(`no other machine is named ${from} (kalfa sync machines)`);
 	const [name] = positionals;
 	if (!name) {
-		say(io, ...listLines(io.env, from, new Date()));
+		say(io, ...listLines(io.env, only, new Date()));
 		return 0;
 	}
 	const lock = tryFileLock(pickupLockPath(home));
 	if (!lock) throw new KalfaError('another kalfa sync pickup is at work on this machine; try again when it is done');
 	try {
-		say(io, ...(await pickUp(io, home, name, from, deps)));
+		say(io, ...(await pickUp(io, home, name, only, deps)));
 		return 0;
 	} finally {
 		lock.release();

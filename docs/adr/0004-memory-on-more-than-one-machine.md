@@ -564,6 +564,13 @@ go on and moves the Task here. The Operator's click in booster is the yes that
 `--here` stands for elsewhere. For an orchestrator's Task it is the yes for the
 parts as well, which the orchestrator then brings with the same command.
 
+As JSON the list also has the rest of the unfinished code there, which no entry of
+a Task shows (added 2026-12-31): code edited by hand, the code of a closed Task,
+and a second code of one Task. Each comes with the `kalfa sync pickup` command that
+brings it. A branch such as `main` is in several projects, and two machines can
+have it, so that command names the project, and the machine where two have the
+branch. It then means the same code in every folder, and booster runs it as it is.
+
 The Task goes back to the session that had it here before when that one is still
 open, because it knows the work. It has to be idle: the files of a session at
 work would change under it, and one with a question open would get its prompt only
