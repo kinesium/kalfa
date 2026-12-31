@@ -103,6 +103,6 @@ export function contractHost(name: string, exec: HostExec, env: NodeJS.ProcessEn
 				throw error;
 			}
 		},
-		resultWaits: (agent, session, text) => void ask('notify', { text, ...(agent && { agent }), ...(session && { session }) }),
+		resultWaits: (agent, session, text, repository) => void ask('notify', { text, ...(agent && { agent }), ...(session && { session }), ...(repository && { repository }) }),
 	};
 }

@@ -72,9 +72,10 @@ export interface AgentHost {
 	 * Tells the user that a result waits: for the session `session`, or for the
 	 * main sessions of `agent` when that one does not live or none is given; a
 	 * conversation has no `agent`. `line`
-	 * says what ended. Throws why, in a few words, when the host tells no one.
+	 * says what ended. `repository` is the project key of a closed Task, since two repositories of an
+	 * Agent can have a Task with one id; the end of a request has none. Throws why, in a few words, when the host tells no one.
 	 */
-	resultWaits(agent: string | undefined, session: string | undefined, line: string): void;
+	resultWaits(agent: string | undefined, session: string | undefined, line: string, repository?: string): void;
 	readonly shows?: { sessions: string; talk: (id: string) => string };
 }
 
@@ -158,6 +159,15 @@ export function boosterAgentHost(exec: BoosterExec = boosterCli): AgentHost {
 			throw new KalfaError(boosterFailure('prompt', error));
 		}
 	};
+	const resultWaits: AgentHost['resultWaits'] = (agent, session, line, repository) => {
+		try {
+			exec(['result', ...(agent ? ['-agent', agent] : []), ...(session ? ['-session', session] : []), ...(repository ? ['-repository', repository] : []), line]);
+		} catch (error) {
+			// A booster older than -repository kept nothing.
+			if (repository && (error as { status?: number }).status === BOOSTER_USAGE) return resultWaits(agent, session, line);
+			throw new KalfaError(boosterFailure('result', error));
+		}
+	};
 	return {
 		name: 'booster',
 		sessions() {
@@ -214,13 +224,7 @@ export function boosterAgentHost(exec: BoosterExec = boosterCli): AgentHost {
 				throw new KalfaError(boosterFailure('close', error));
 			}
 		},
-		resultWaits(agent, session, line) {
-			try {
-				exec(['result', ...(agent ? ['-agent', agent] : []), ...(session ? ['-session', session] : []), line]);
-			} catch (error) {
-				throw new KalfaError(boosterFailure('result', error));
-			}
-		},
+		resultWaits,
 		shows: { sessions: 'booster list', talk: (id) => `booster transcript ${id}` },
 	};
 }

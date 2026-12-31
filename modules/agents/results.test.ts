@@ -6,6 +6,7 @@ import { type AgentHost, boosterAgentHost, isAgentPrompt } from '../../src/core/
 import { isOperatorHostSession } from '../../src/core/delegation.ts';
 import { dispatch } from '../../src/core/dispatcher.ts';
 import type { CoreEvent, HandlerResult } from '../../src/core/events.ts';
+import { projectKey } from '../../src/core/memory/home.ts';
 import { memoryHome } from '../../src/core/memory/homes.ts';
 import { readRecord } from '../../src/core/task-store.ts';
 import { leaveResult, resultsDir, waitingResults } from '../../src/core/waiting-results.ts';
@@ -15,7 +16,9 @@ import { end, fakeHost, handlerContext, inSession, lookingWorker, machine, named
 import { sessionStartHandler, taskCloseHandler } from './handlers.ts';
 import { giveResults, leaveFor, promptHandler, RESULTS_LEAD } from './results.ts';
 import { readThread } from './threads.ts';
-import { putRecord } from '../../test/task-fixtures.ts';
+import { reportResult } from './worker.ts';
+import { git, servedAs } from '../../test/space-fixtures.ts';
+import { putOldRecord, putRecord } from '../../test/task-fixtures.ts';
 
 interface PromptOptions {
 	prompt?: string;
@@ -68,7 +71,7 @@ test("a worker's result starts no turn in the session that started it: the host 
 		};
 		assert.match((await closeIn(own))?.context ?? '', /^the result of Task feat-own waits for session i1: its next prompt brings it$/m);
 		assert.deepEqual(promptsOf(setup.calls), [], 'nothing is typed');
-		assert.deepEqual(setup.told, [['infra', 'i1', `Task feat-own closed, Done when ${verdict}: Make my change`]]);
+		assert.deepEqual(setup.told, [['infra', 'i1', `Task feat-own closed, Done when ${verdict}: Make my change`, 'local/proj']]);
 		const [kept] = waitingResults(setup.base);
 		assert.deepEqual([kept!.agent, kept!.session?.id], setup.told[0]!.slice(0, 2), 'under the same Agent and session');
 
@@ -86,18 +89,25 @@ test("a worker's result starts no turn in the session that started it: the host 
 	for (const said of [/Act on the prompt first\./, /check its proof once at most/, /tell the user of each in a few lines/, /Start a next step only where it has the user's yes already; otherwise ask\./]) assert.match(RESULTS_LEAD, said);
 });
 
-test('booster gets the result and then the close, and no prompt', async () => {
-	const setup = ownMachine();
+/** Puts booster's command line in the place of the fake host, with the same sessions; returns every command it gets but the lists. */
+function overBooster({ host, sessions }: Pick<ReturnType<typeof ownMachine>, 'host' | 'sessions'>): string[][] {
 	const runs: string[][] = [];
 	const real = boosterAgentHost((args) => {
+		if (args[0] === 'list') return JSON.stringify(sessions.map(({ id, dir, agent, role, shell }) => ({ id, dir, kind: shell ? 'shell' : 'claude', kalfaAgent: agent, kalfaRole: role })));
 		runs.push(args);
-		return args[0] === 'list' ? JSON.stringify(setup.sessions.map(({ id, dir, agent, role, shell }) => ({ id, dir, kind: shell ? 'shell' : 'claude', kalfaAgent: agent, kalfaRole: role }))) : '';
+		return '';
 	});
+	Object.assign(host, { ...real, folderOf: host.folderOf });
+	return runs;
+}
+
+test('booster gets the result and then the close, and no prompt', async () => {
+	const setup = ownMachine();
 	const { closeIn, worker: own, id } = await ownClose(setup, setup.main, 'holds — merged');
-	Object.assign(setup.host, { ...real, folderOf: setup.host.folderOf });
+	const runs = overBooster(setup);
 	await closeIn(own);
-	assert.deepEqual(runs.filter(([command]) => command !== 'list'), [
-		['result', '-agent', 'infra', '-session', 'i1', 'Task feat-own closed, Done when holds: Make my change'],
+	assert.deepEqual(runs, [
+		['result', '-agent', 'infra', '-session', 'i1', '-repository', 'local/proj', 'Task feat-own closed, Done when holds: Make my change'],
 		['close', '-idle', '-until-seen', '-finished', 'feat-own', id, 'merged'],
 	]);
 });
@@ -201,6 +211,22 @@ test('a booster older than -finished ends the session of a Task that holds with 
 	Object.assign(setup.host, { retire: host.retire, closeFinished: host.closeFinished });
 	assert.match((await closeIn(own))?.context ?? '', /This worker session ends by itself/);
 	assert.deepEqual(runs, [['close', '-idle', '-until-seen', '-finished', 'feat-own', id, 'merged'], ['close', '-idle', '-finished', 'feat-own', id, 'merged'], ['close', '-idle', id]]);
+});
+
+test('a booster older than -repository gets the result without it; after any other failure there is no second call', async () => {
+	const line = 'Task feat-own closed, Done when holds: Make my change';
+	const [withKey, without] = [['result', '-agent', 'infra', '-session', 'i1', '-repository', 'local/proj', line], ['result', '-agent', 'infra', '-session', 'i1', line]];
+	for (const [status, stderr, expected, said] of [
+		[2, 'flag provided but not defined: -repository\nUsage of result:\n', [withKey, without], /its next prompt brings it$/m],
+		[1, '2026/12/31 11:49:39 no booster core is running\n', [withKey], /its next prompt brings it; the user gets no notice of it \(booster result: no booster core is running\)$/m],
+	] as const) {
+		const setup = ownMachine();
+		const { closeIn, worker: own } = await ownClose(setup, setup.main, 'holds — merged');
+		const { host, runs } = refusing(['-repository'], status, stderr);
+		setup.host.resultWaits = host.resultWaits;
+		assert.match((await closeIn(own))?.context ?? '', said);
+		assert.deepEqual(runs, expected);
+	}
 });
 
 test('a close that booster refuses leaves the session open, and the line says why', async () => {
@@ -414,6 +440,8 @@ test("a long goal is cut in a result, so one worker's page of a goal does not fi
 interface Ending {
 	/** The host's notice of it. */
 	line: string;
+	/** The project key that the host gets with it, for a Task. */
+	repository?: string;
 	/** What the user's prompt brings. */
 	background: string[];
 	/** Starts the work from the session with `starter` and returns what ends it, by default in the session that ends such work; that returns what it says of the result. */
@@ -434,6 +462,7 @@ const ENDINGS: Record<string, (setup: ReturnType<typeof ownMachine>) => Ending> 
 	}),
 	"an orchestrator's result": ({ repo }) => ({
 		line: 'Task both-tools closed, Done when holds: Change both tools',
+		repository: 'local/proj',
 		background: ['- Task both-tools closed by its orchestrator: Change both tools', '  Done when: holds — tested together', `  Its record: kalfa planner task show --brief --task both-tools, in ${repo.main}`],
 		async begin({ base, infra, host, sessions }, starter) {
 			assert.equal((await orchestrator(infra, starter, ['--name', 'both-tools', 'Change', 'both tools', '--done-when', 'they work together'], host)).error, undefined);
@@ -445,6 +474,47 @@ const ENDINGS: Record<string, (setup: ReturnType<typeof ownMachine>) => Ending> 
 		},
 	}),
 };
+
+const NO_ORIGIN = 'local/proj';
+
+for (const [key, place] of [
+	['github.com/o/infra', (repo) => servedAs(repo, 'o/infra')],
+	[NO_ORIGIN, (repo) => git(repo.main, 'remote', 'remove', 'origin')],
+] as [string, (repo: ReturnType<typeof ownMachine>['repo']) => void][]) {
+	test(`booster gets the project key ${key} with the Task of a worker in a worktree and with that of an orchestrator`, async () => {
+		const byWorker = ownMachine();
+		place(byWorker.repo);
+		const { closeIn, worker: own } = await ownClose(byWorker, byWorker.main, 'holds — merged');
+		if (key === NO_ORIGIN) assert.equal(projectKey(byWorker.worktree), 'local/feat-own', 'the folder of the worktree has a key of its own');
+		const ofWorker = overBooster(byWorker);
+		await closeIn(own);
+		assert.deepEqual(ofWorker[0], ['result', '-agent', 'infra', '-session', 'i1', '-repository', key, 'Task feat-own closed, Done when holds: Make my change']);
+
+		const byOrchestrator = ownMachine();
+		place(byOrchestrator.repo);
+		const finish = await ENDINGS["an orchestrator's result"]!(byOrchestrator).begin(byOrchestrator, byOrchestrator.main);
+		const ofOrchestrator = overBooster(byOrchestrator);
+		await finish();
+		assert.deepEqual(ofOrchestrator[0], ['result', '-agent', 'infra', '-session', 'i1', '-repository', key, 'Task both-tools closed, Done when holds: Change both tools']);
+	});
+}
+
+test('booster gets no repository with the end of a request', async () => {
+	const setup = ownMachine();
+	const finish = await ENDINGS['the end of a request']!(setup).begin(setup, setup.main);
+	const runs = overBooster(setup);
+	await finish();
+	assert.deepEqual(runs.filter(([command]) => command === 'result'), [['result', '-agent', 'infra', '-session', 'i1', 'Request a-field to Agent tools is done, its answer checked: A field']]);
+});
+
+test('a Task whose repository gives no project key is reported without one', () => {
+	const setup = ownMachine();
+	git(setup.repo.main, 'remote', 'set-url', 'origin', 'ssh://git@[::1]/o/infra.git');
+	putOldRecord(setup.repo.main, { id: 'old', header: { schema: 1, goal: 'Look', 'done-when': 'it is seen', status: 'closed', started: '2026-12-31', closed: '2026-12-31', starter: named('i1') }, sections: [], close: new Map([['Done when', 'holds — seen']]) });
+	const record = readRecord(setup.repo.main, 'old', setup.base)!;
+	assert.equal(reportResult(record, named('i1'), 'infra', setup.repo.main, setup.host, setup.base)?.reached, true);
+	assert.deepEqual(setup.told, [['infra', 'i1', 'Task old closed, Done when holds: Look']]);
+});
 
 for (const [name, endingOf] of Object.entries(ENDINGS)) {
 	/** The work of `starter` (the main session i1 by default), up to its end. */
@@ -461,7 +531,7 @@ for (const [name, endingOf] of Object.entries(ENDINGS)) {
 			const { base, infra, main, host, calls, told, ending, finish } = await begun(starterOf);
 			assert.ok((await finish()).includes(` waits for session ${id}: ${NEXT_PROMPT}`));
 			assert.deepEqual(typedInto(calls, id), []);
-			assert.deepEqual(told, [['infra', id, ending.line]]);
+			assert.deepEqual(told, [['infra', id, ending.line, ...(ending.repository ? [ending.repository] : [])]]);
 			const env = id === 'i1' ? main : inSession(base, id);
 			assert.equal((await promptIn(infra, env, host)).context, [RESULTS_LEAD, ...ending.background].join('\n'));
 			assert.deepEqual(waitingResults(base), []);
@@ -474,7 +544,7 @@ for (const [name, endingOf] of Object.entries(ENDINGS)) {
 		end(sessions, 'i1');
 		assert.match(await finish(), / waits for the next main session of Agent infra, since none lives now \(no agent lives in session i1\): its first prompt brings it$/m);
 		assert.deepEqual(promptsOf(calls), [], 'no session is started for it, and i2 with no role is not the main session');
-		assert.deepEqual(told, [['infra', 'i1', ending.line]]);
+		assert.deepEqual(told, [['infra', 'i1', ending.line, ...(ending.repository ? [ending.repository] : [])]]);
 		sessions.push({ id: 'i9', dir: infra, agent: 'infra', role: 'main' });
 		assert.equal((await promptIn(infra, mainOf(base, 'i9'), host)).context, [RESULTS_LEAD, ...ending.background].join('\n'));
 		assert.deepEqual(waitingResults(base), []);

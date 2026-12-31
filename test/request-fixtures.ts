@@ -47,7 +47,7 @@ export function machine(modules = '[agents]') {
 	return { base, app: repoWithOrigin('app'), infra: repoWithOrigin('infra'), tools: repoWithOrigin('tools') };
 }
 
-/** booster as the tests see it: the live sessions, the Project list, every start and prompt, and each result it was told of (Agent, session, line). */
+/** booster as the tests see it: the live sessions, the Project list, every start and prompt, and each result it was told of (Agent, session, line, and the repository of a Task). */
 export function fakeHost(sessions: HostAgentSession[] = [], folders: Record<string, string> = {}) {
 	const calls: string[][] = [];
 	const told: (string | undefined)[][] = [];
@@ -67,7 +67,7 @@ export function fakeHost(sessions: HostAgentSession[] = [], folders: Record<stri
 		closeWhenIdle: (id) => void calls.push(['close', id]),
 		closeFinished: (id, task, text) => void calls.push(['finish', id, task, text]),
 		retire: (id, work) => calls.push(['retire', id, ...Object.values(work)]) > 0,
-		resultWaits: (agent, session, line) => void told.push([agent, session, line]),
+		resultWaits: (agent, session, line, repository) => void told.push([agent, session, line, ...(repository ? [repository] : [])]),
 	};
 	return { host, calls, sessions, told };
 }

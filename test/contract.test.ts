@@ -264,6 +264,9 @@ test('a host that answers the verbs is the host of its sessions, and booster sta
 	host.closeFinished('n1', 'wall', 'It stands');
 	assert.deepEqual(asked().at(-1)!.document, { protocol: 1, id: 'n1', task: 'wall', result: 'It stands' });
 	assert.throws(() => host.resultWaits('infra', undefined, 'x'), /lagoon notify: nobody is there/);
+	assert.deepEqual(asked().at(-1), { verb: 'notify', document: { protocol: 1, text: 'x', agent: 'infra' } });
+	assert.throws(() => host.resultWaits('infra', 's 7', 'x', 'github.com/o/infra'));
+	assert.deepEqual(asked().at(-1)!.document, { protocol: 1, text: 'x', agent: 'infra', session: 's 7', repository: 'github.com/o/infra' });
 
 	const check = await kalfa(['setup', 'check', '--host', program, '--start']);
 	assert.equal(check.code, 1);

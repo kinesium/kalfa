@@ -680,7 +680,7 @@ test("a worker's close in a done thread is noted there, brings the result to the
 		const whom = lives ? 'session i1, the main session of Agent infra: its next prompt brings it' : 'the next main session of Agent infra, since none lives now: its first prompt brings it';
 		assert.equal(reported?.context, `Task feat-bigger's close is noted in request thread ${id}.\nthe result of Task feat-bigger waits for ${whom}\n${CLOSES}`);
 		assert.deepEqual(calls.map((c) => c.slice(0, 2)), [['retire', 'new2']], "neither the thread's request session, which closes, nor a new one gets it");
-		assert.deepEqual(told, [['infra', undefined, 'Task feat-bigger closed, Done when holds: Make the bigger change']], 'the user hears of a result that waits');
+		assert.deepEqual(told, [['infra', undefined, 'Task feat-bigger closed, Done when holds: Make the bigger change', 'local/proj']], 'the user hears of a result that waits');
 		assert.equal(sessions.length, before, 'no session starts');
 		const thread = readThread([memoryHome(base)], id);
 		assert.deepEqual([thread.status, thread.messages.at(-1)?.verb], ['done', 'note']);

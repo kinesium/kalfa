@@ -37,7 +37,7 @@ import { mainCheckout } from '../../src/core/private-dir.ts';
 import { samePath } from '../../src/core/same-path.ts';
 import { DONE_WHEN_PART, nextCardsOf, notCheckedOf, reasonOf, type TaskRecord, taskIdOf, verdictOf, verdictWords } from '../../src/core/task-record.ts';
 import { roleOfTask } from '../../src/core/task-role.ts';
-import { readRecord } from '../../src/core/task-store.ts';
+import { readRecord, taskProject } from '../../src/core/task-store.ts';
 import { worktreePath } from '../../src/core/worktree.ts';
 import { goOnHere, heldTask, heldThread, sideHeldBy, taskHeldBy } from './elsewhere.ts';
 import { type NamedOrder, startNamed } from './named-start.ts';
@@ -231,6 +231,16 @@ export function resultOf(record: TaskRecord, root: string, host: AgentHost | und
 	};
 }
 
+/** The project key of the repository of a Task, the main checkout's for one in a worktree; none where the repository gives none, which only one with its records still in the checkout can. */
+function repositoryOf(root: string, env: NodeJS.ProcessEnv): string | undefined {
+	try {
+		return taskProject(root, env);
+	} catch (error) {
+		if (error instanceof KalfaError) return undefined;
+		throw error;
+	}
+}
+
 /**
  * Reports the closed Task of a worker or an orchestrator to the session that started it, or to the
  * Agent's main sessions when that one has ended or none is given (the work of a done thread): the
@@ -250,7 +260,7 @@ export function reportResult(record: TaskRecord, starter: HostSession | undefine
 			host.prompt(goesOn.id, resultPrompt(record, root));
 			return { reached: true, line: `told session ${goesOn.id}, which started this work, of the result` };
 		}
-		return { reached: true, line: `the result of Task ${record.id} waits for ${leaveFor({ asked: starter, agent, ...resultOf(record, root, host, env) }, receiver, host, env)}` };
+		return { reached: true, line: `the result of Task ${record.id} waits for ${leaveFor({ asked: starter, agent, repository: repositoryOf(root, env), ...resultOf(record, root, host, env) }, receiver, host, env)}` };
 	} catch (error) {
 		return { reached: false, line: `the result of Task ${record.id} reached no session (${(error as Error).message}); its Task Record holds it` };
 	}
