@@ -22,6 +22,7 @@ import { jsonOption, printJson } from '../../../src/cli/json.ts';
 import { requireProject } from '../../../src/cli/project.ts';
 import { taskJson } from '../json.ts';
 import { freeNotesOf, tellNotes } from '../note-task.ts';
+import { partsReader } from '../parts.ts';
 import { sessionsByTask } from '../sessions.ts';
 
 /** What to say of the Tasks whose branch is not here, with the unfinished code that another machine sent of it. */
@@ -41,7 +42,8 @@ function everywhere(io: Io, open: boolean | undefined, json: boolean | undefined
 		for (const problem of problems) io.err(`kalfa: left out: ${problem}`);
 		const folder = folderOfProject(io.env, layer.label);
 		const sessions = folder ? sessionsByTask(folder, io.env) : undefined;
-		return records.filter(isWanted(open)).map((record) => ({ ...taskJson(record, layer.label), sessions: sessions?.get(record.id) ?? [], project: layer.label, ...(folder && { folder }) }));
+		const partsOf = json ? partsReader({ key: layer.label, root: folder, env: io.env, records }) : () => undefined;
+		return records.filter(isWanted(open)).map((record) => ({ ...taskJson(record, layer.label, undefined, partsOf(record)), sessions: sessions?.get(record.id) ?? [], project: layer.label, ...(folder && { folder }) }));
 	});
 	if (json) printJson(io, { tasks });
 	else if (!tasks.length) io.out('no Task Records');
@@ -70,7 +72,8 @@ export const listCommand = (homeSyncOf?: HomeSyncOf): Command => ({
 		for (const problem of problems) io.err(`kalfa: left out: ${problem}`);
 		if (values.json) {
 			const sessions = sessionsByTask(project.root, io.env);
-			printJson(io, { tasks: records.map((record) => ({ ...taskJson(record, key, movedFrom(record, project.root, io.env)), sessions: sessions.get(record.id) ?? [] })) });
+			const partsOf = partsReader({ key, root: project.root, env: io.env, records: found });
+			printJson(io, { tasks: records.map((record) => ({ ...taskJson(record, key, movedFrom(record, project.root, io.env), partsOf(record)), sessions: sessions.get(record.id) ?? [] })) });
 			return 0;
 		}
 		if (!records.length) io.out('no Task Records');

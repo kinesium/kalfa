@@ -13,6 +13,7 @@ import type { AgentHost, HostAgentSession, HostOf } from '../src/core/agent-host
 import { registryPath } from '../src/core/agents.ts';
 import type { HostSession } from '../src/core/host-session.ts';
 import { KalfaError } from '../src/core/errors.ts';
+import { writeLine } from '../src/core/line-of-work.ts';
 import { memoryHome } from '../src/core/memory/homes.ts';
 import type { Handler, HandlerContext } from '../src/core/modules.ts';
 import { loadProject } from '../src/core/project.ts';
@@ -148,6 +149,13 @@ export async function ownClose(setup: ReturnType<typeof ownMachine>, env: NodeJS
 
 /** The environment of a booster session with a role of an Agent. */
 export const agentEnv = (base: NodeJS.ProcessEnv, id: string, role: string, agent = 'infra'): NodeJS.ProcessEnv => ({ ...inSession(base, id), KALFA_AGENT: agent, KALFA_AGENT_ROLE: role });
+
+/** The environment of a worker session in `dir` with the Task `look`, which a session that has ended started. */
+export function lookingWorker(base: NodeJS.ProcessEnv, dir: string, id: string, agent: string): NodeJS.ProcessEnv {
+	putRecord(dir, { id: 'look', header: { schema: 1, goal: 'Look', 'done-when': 'it is seen', status: 'open', started: '2026-12-31', starter: named('gone'), session: named(id) }, sections: [] }, base);
+	writeLine(base, named(id), { task: 'look', repo: dir });
+	return agentEnv(base, id, 'worker', agent);
+}
 
 /** The modules of a session on this machine, with the fake host. */
 export const modulesOf = (host: AgentHost) => registry(coreModule, ownModule('planner'), { ...ownModule('agents'), handlers: { 'session.start': sessionStartHandler(() => host) as Handler, 'task.close': taskCloseHandler(() => host) as Handler } });

@@ -20,6 +20,7 @@ import { loadProject, repoRootOf } from '../../src/core/project.ts';
 import { parseShortId, type RequestSide, requestShortId, SHORT_ID_FORM, taskShortId } from '../../src/core/short-id.ts';
 import { CONVERSATION } from '../../src/core/session-env.ts';
 import { nextLine, SHORT_MAX, type TaskRecord } from '../../src/core/task-record.ts';
+import { roleOfTask } from '../../src/core/task-role.ts';
 import { isInCheckout, liveAndArchivedIdsOf, liveOrArchivedRecordOf, scanRecords, taskProject } from '../../src/core/task-store.ts';
 import { type Machines, machinesOf } from '../sync/api.ts';
 import { hasWork, holderOf, inWorkOn } from './continue-look.ts';
@@ -174,15 +175,12 @@ function holderOfSide({ thread, side }: FoundSide, look: Look): Holder {
 	return { session: here.find(({ lives }) => lives) ?? here[0] };
 }
 
-function kindOf({ header }: TaskRecord): FoundJson['kind'] {
-	if (header.parts) return 'orchestrator';
-	return header.starter || header.thread ? 'worker' : 'task';
-}
+const kindOf = (record: TaskRecord, { env, host }: Look): FoundJson['kind'] => roleOfTask(record, env, () => host) ?? (record.header.parts ? 'orchestrator' : 'task');
 
 function taskJson(task: FoundTask, look: Look): FoundJson {
 	const { record, project } = task;
 	const { goal, status, branch } = record.header;
-	const kind = kindOf(record);
+	const kind = kindOf(record, look);
 	return {
 		kind,
 		open: status === 'open',

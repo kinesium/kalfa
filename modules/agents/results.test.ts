@@ -11,7 +11,7 @@ import { readRecord } from '../../src/core/task-store.ts';
 import { leaveResult, resultsDir, waitingResults } from '../../src/core/waiting-results.ts';
 import { registry } from '../../test/fakes.ts';
 import { gitRepo } from '../../test/helpers.ts';
-import { end, fakeHost, handlerContext, inSession, machine, named, orchestrator, ownArgs, ownClose, ownMachine, promptsOf, request, worker } from '../../test/request-fixtures.ts';
+import { end, fakeHost, handlerContext, inSession, lookingWorker, machine, named, orchestrator, ownArgs, ownClose, ownMachine, promptsOf, request, worker } from '../../test/request-fixtures.ts';
 import { sessionStartHandler, taskCloseHandler } from './handlers.ts';
 import { giveResults, leaveFor, promptHandler, RESULTS_LEAD } from './results.ts';
 import { readThread } from './threads.ts';
@@ -553,7 +553,7 @@ test('a thread the main session took for the user goes on in a request session, 
 	const { base, app, infra } = machine();
 	const repo = ownMachine().repo;
 	const { host, calls, sessions, told } = fakeHost([{ id: 'i1', dir: infra, agent: 'infra', role: 'main' }], { 'github.com/o/infra': repo.main });
-	const asker = { ...inSession(base, 'w1'), KALFA_AGENT: 'work', KALFA_AGENT_ROLE: 'worker' };
+	const asker = lookingWorker(base, app, 'w1', 'work');
 	sessions.push({ id: 'w1', dir: app, agent: 'work', role: 'worker' });
 	await request(app, asker, ['new', '--to', 'infra', '--summary', 'By hand'], 'Please.', host);
 	end(sessions, readThread([memoryHome(base)], 'by-hand').sessions!.receiver!.id);

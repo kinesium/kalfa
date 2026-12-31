@@ -64,6 +64,7 @@ export function liveCommands(homeSyncOf?: HomeSyncOf): readonly Command[] {
 			});
 			const { live, header } = changeRecord(project.root, id, io.env, 'update', (current) => {
 				const record = requireOpen(current, id);
+				if (add.length && record.header.parts && !taskBranches(record.header).length) throw new KalfaError(`Task '${id}' has a name and parts, so its session works in the main checkout and has no branch; give the change to a worker (kalfa agents worker --branch <name>)`);
 				return { ...record, header: inHeader ? changeHeader(record.header) : record.header, live: withParts(record.live, parts) };
 			});
 			const branches = taskBranches(header);

@@ -284,11 +284,11 @@ test('a branch that went on here and a checkout with changes of its own stay as 
 	assert.ok(!existsSync(tree));
 });
 
-test('the result names the Task, and the command that starts the worker of one', async () => {
+for (const parts of [undefined, [{ task: 'a-part' }]]) test(`the result names the Task, and the command that starts the worker of one${parts ? ' that leads it' : ''}`, async () => {
 	const { one, two } = await twoPlaces();
 	const tree = one.worktree('feat/x');
 	write(tree, { 'a.txt': 'an edit\n' });
-	task(one, tree, 'the-task', { branch: 'feat/x', starter: named('m1') });
+	task(one, tree, 'the-task', { branch: 'feat/x', starter: named('m1'), ...(parts && { parts }) });
 	writeLine(one.env, sessionHere('booster', 'w1', one.env), { task: 'the-task', repo: tree });
 	await one.turn(tree, { hostOf: () => fakeHost([{ id: 'w1', dir: tree, agent: 'app', role: 'worker' }]).host });
 	const early = await picks(two, ['the-task']);

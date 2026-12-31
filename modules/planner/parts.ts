@@ -1,11 +1,11 @@
-// The parts of an orchestrator's work (ADR 0005) with their state: the Tasks of
-// its workers and its request threads. The Task Record names them, and each
+// The parts of a Task that an orchestrator leads, or a worker (ADR 0005), with
+// their state: the Tasks of its workers and its request threads. The Task Record names them, and each
 // state is read here from the part's own record at the moment it is asked for,
 // so no copy can go stale. A part whose record cannot be read is named with the
 // reason, and the others still show. A thread is the agents Module's record,
 // so this stands here and not in the Core.
 import { existsSync } from 'node:fs';
-import { agentHostOf, type HostOf } from '../../src/core/agent-host.ts';
+import { type AgentHost, agentHostOf, type HostOf } from '../../src/core/agent-host.ts';
 import type { ContextPart } from '../../src/core/context-fit.ts';
 import { KalfaError } from '../../src/core/errors.ts';
 import { hasCommit } from '../../src/core/git.ts';
@@ -50,46 +50,75 @@ export interface PartState {
 
 type TaskPart = Extract<WorkPart, { task: string }>;
 
-/** The checkout of a project whose records are not in its layer: the one the session host knows for it, else the orchestrator's own at `root` when it is of that project. */
-function checkoutOf(project: string, root: string, env: NodeJS.ProcessEnv, hostOf: HostOf): string {
-	const folder = hostOf(env)?.folderOf(project) ?? (project === projectKey(root) ? root : undefined);
+/** Where the parts of the Tasks of one project are looked for. */
+interface Where {
+	/** The project of the Tasks, and its checkout, where this machine has one. */
+	key: string;
+	root?: string;
+	env: NodeJS.ProcessEnv;
+	/** Its records that were read already, by their id. */
+	own: ReadonlyMap<string, TaskRecord>;
+	/** The homes that a session in it reads. */
+	reads(): readonly string[];
+	host(): AgentHost | undefined;
+}
+
+function once<T>(make: () => T): () => T {
+	let made: { value: T } | undefined;
+	return () => (made ??= { value: make() }).value;
+}
+
+/** The checkout of a project whose records are not in its layer: the one the session host knows for it, else the one of the Task itself when it is of that project. */
+function checkoutOf(project: string, { key, root, host }: Where): string {
+	const folder = host()?.folderOf(project) ?? (project === key ? root : undefined);
 	if (!folder) throw new KalfaError(`it is not in the layer of ${project}, and this machine's session host has no folder of that project`);
 	return folder;
 }
 
 /** The record of a part that names a project: from its layer, so this machine needs no checkout of it. */
-function recordOfProject(project: string, id: string, root: string, env: NodeJS.ProcessEnv): TaskRecord | undefined {
+function recordOfProject(project: string, id: string, { key, env, reads, own }: Where): TaskRecord | undefined {
 	const home = homeOfKey(env, project);
-	if (!placeOf(env, projectKey(root)).reads.includes(home)) throw new KalfaError('its project is a Local one, which a session in a Shared project does not read');
+	const found = project === key ? own.get(id) : undefined;
+	if (found) return found;
+	if (!reads().includes(home)) throw new KalfaError('its project is a Local one, which a session in a Shared project does not read');
 	return readRecordOf(projectLayerOfKey(home, project), id);
 }
 
-function taskState({ task: id, project, repo }: TaskPart, root: string, env: NodeJS.ProcessEnv, hostOf: HostOf): PartState {
-	const inLayer = project && recordOfProject(project, id, root, env);
-	const checkout = inLayer || !project || (repo && existsSync(repo)) ? (repo ?? root) : checkoutOf(project, root, env, hostOf);
-	const record = inLayer || readRecord(checkout, id, env);
-	if (!record) return { kind: 'task', id, problem: `no Task Record in ${checkout}` };
+/** The record of a part that names no project, so it is of the one of the Task itself; that can have no checkout here. */
+const recordBeside = (id: string, { key, root, env, own }: Where): TaskRecord | undefined => own.get(id) ?? (root ? readRecord(root, id, env) : readRecordOf(projectLayerOfKey(homeOfKey(env, key), key), id));
+
+function taskState({ task: id, project, repo }: TaskPart, where: Where): PartState {
+	const inLayer = project && recordOfProject(project, id, where);
+	const checkout = inLayer || !project || (repo && existsSync(repo)) ? repo : checkoutOf(project, where);
+	const record = inLayer || (checkout ? readRecord(checkout, id, where.env) : recordBeside(id, where));
+	if (!record) return { kind: 'task', id, problem: `no Task Record in ${checkout ?? where.root ?? where.key}` };
 	const { status, goal } = record.header;
 	return { kind: 'task', id, status, title: goal, verdict: status === 'closed' ? verdictOf(record) : undefined, next: nextLine(record) };
 }
 
-/** A thread that a session in the repository at `root` reads. */
-function threadState(id: string, root: string, env: NodeJS.ProcessEnv): PartState {
-	const { status, summary, to, waits } = readThread(placeOf(env, projectKey(root)).reads, id);
+/** A thread that a session in the Task's own project reads. */
+function threadState(id: string, { reads }: Where): PartState {
+	const { status, summary, to, waits } = readThread(reads(), id);
 	return { kind: 'thread', id, status, title: summary, to, waits };
 }
 
-function partState(part: WorkPart, root: string, env: NodeJS.ProcessEnv, hostOf: HostOf): PartState {
+function partState(part: WorkPart, where: Where): PartState {
 	try {
-		return 'task' in part ? taskState(part, root, env, hostOf) : threadState(part.thread, root, env);
+		return 'task' in part ? taskState(part, where) : threadState(part.thread, where);
 	} catch (error) {
 		const problem = oneLine((error as Error).message, PROBLEM_MAX);
 		return 'task' in part ? { kind: 'task', id: part.task, problem } : { kind: 'thread', id: part.thread, problem };
 	}
 }
 
-/** The parts of the Task `record` of the repository at `root`, in the order they started; none for a Task that is no orchestrator's. */
-export const partsOf = (record: TaskRecord, root: string, env: NodeJS.ProcessEnv, hostOf: HostOf = agentHostOf): PartState[] | undefined => record.header.parts?.map((part) => partState(part, root, env, hostOf));
+/** Reads the parts of the Tasks of the project `key`, in the order they started; none for a Task that has none. `records` are those of the project that were read already, so a list reads no record twice. */
+export function partsReader({ key, root, env, hostOf = agentHostOf, records = [] }: { key: string; root?: string; env: NodeJS.ProcessEnv; hostOf?: HostOf; records?: readonly TaskRecord[] }): (record: TaskRecord) => PartState[] | undefined {
+	const where: Where = { key, root, env, own: new Map(records.map((record) => [record.id, record])), reads: once(() => placeOf(env, key).reads), host: once(() => hostOf(env)) };
+	return ({ header }) => header.parts?.map((part) => partState(part, where));
+}
+
+/** The parts of the Task `record` of the repository at `root`. */
+export const partsOf = (record: TaskRecord, root: string, env: NodeJS.ProcessEnv, hostOf?: HostOf): PartState[] | undefined => (record.header.parts ? partsReader({ key: projectKey(root), root, env, hostOf })(record) : undefined);
 
 /** A part in one or two lines; `short` gives its state alone. */
 function partLine({ kind, id, status, title, verdict, next, to, waits, problem }: PartState, short: boolean): string {
@@ -105,6 +134,9 @@ function partLines(parts: readonly PartState[] | undefined, short = false): stri
 	if (!parts.length) return ['Parts: none started yet'];
 	return ['Parts, each with its state from its own record now (kalfa planner task show --brief --task <id>; kalfa agents request show <id>):', ...parts.map((part) => partLine(part, short))];
 }
+
+/** The parts of the Task with their state alone, a line each under one that says what they are; nothing for a Task that has none. */
+export const partsInShort = (record: TaskRecord, root: string, env: NodeJS.ProcessEnv, hostOf?: HostOf): string[] => partLines(partsOf(record, root, env, hostOf), true);
 
 /** The characters of a commit in a line for people. */
 const COMMIT_SHOWN = 12;
@@ -164,7 +196,7 @@ function afterWords(record: TaskRecord, max = Number.POSITIVE_INFINITY): string[
 
 const inWork = (record: TaskRecord, root: string, env: NodeJS.ProcessEnv): TaskRecord => asInWork(record, taskProject(root, env), env);
 
-/** The brief of the Task `record` of the repository at `root`: its short id, what it goes on from, its last handoff, who has it and where its last Section was made when on another machine, and for an orchestrator's Task the state of each part. */
+/** The brief of the Task `record` of the repository at `root`: its short id, what it goes on from, its last handoff, who has it and where its last Section was made when on another machine, and for a Task with parts the state of each. */
 export const briefOf = (record: TaskRecord, root: string, env: NodeJS.ProcessEnv): string => briefView(inWork(record, root, env), [shortIdLine(record, root, env), ...afterWords(record), ...handoffLines(record, root, env), ...awayLines(record, root, env), ...partLines(partsOf(record, root, env))]);
 
 /** The least that each text of a brief keeps when it gives way to the harness's cap. */

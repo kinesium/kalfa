@@ -119,6 +119,15 @@ test('a worker with a name and an orchestrator are found by the session in their
 	}
 });
 
+test('a worker with a name that leads its Task is found as a worker, by the role of its session', async () => {
+	const setup = ownMachine();
+	await worker(setup.infra, setup.main, ['--name', 'why-slow', 'Find it', '--done-when', 'it is found'], setup.host);
+	const { id } = setup.sessions.at(-1)!;
+	assert.equal((await worker(setup.repo.main, agentEnv(setup.base, id, 'worker'), ownArgs(), setup.host)).error, undefined);
+	const [found] = await findJson(setup.app, setup.base, taskShortId(CLONE, 'why-slow'), setup.host);
+	assert.deepEqual([found!.kind, found!.session], ['worker', { ...named(id), role: 'worker', lives: true }]);
+});
+
 test('a Task that a session took as its own is found with that session, and one that nobody has with none', async () => {
 	const setup = ownMachine();
 	git(setup.repo.main, 'checkout', '-q', '-b', 'feat/by-hand');

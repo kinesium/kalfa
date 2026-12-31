@@ -15,7 +15,8 @@
 // refusal of `kalfa agents request release` in an agent's shell, since the release of
 // a request that waits past its chain's hops is the user's. A worker
 // session gets no list, since its Task is its work; one with no branch is told
-// again after each start how it works in a checkout that is not its own. A
+// again after each start how it works in a checkout that is not its own, and one
+// that leads its Task that it does, with the state of its parts (leads.ts). A
 // conversation is told what it is and gets the live threads that it asked.
 import type { AgentHost, HostOf } from '../../src/core/agent-host.ts';
 import { readRegistries, type Role, type TaskRole } from '../../src/core/agents.ts';
@@ -28,6 +29,7 @@ import type { Place } from '../../src/core/memory/homes.ts';
 import { sessionContext } from '../../src/core/memory/session-layers.ts';
 import { guidedNowLines, modeInWork } from '../../src/core/mode-in-work.ts';
 import type { HandlerContext } from '../../src/core/modules.ts';
+import { mainCheckout } from '../../src/core/private-dir.ts';
 import { lineRecord, namedTask, ownTaskId } from '../../src/core/own-task.ts';
 import { isConversation, ROLE_ENV } from '../../src/core/session-env.ts';
 import { requestShortId, taskShortId } from '../../src/core/short-id.ts';
@@ -41,6 +43,7 @@ import { heldSide, nextSide } from './elsewhere.ts';
 import { deliverAll, recordDeliveries } from './nudge.ts';
 import { hostAtStart, otherMainsPart } from './other-mains.ts';
 import { waitingNotice } from './results.ts';
+import { isLed, leaderStart } from './leads.ts';
 import { isLive, isOn, noteStep, readThread, scanThreads, type Thread } from './threads.ts';
 import { threadLine } from './view.ts';
 import { closeNote, closeNudge, endOwnSession, NAMED_WORKER_LINE, reportResult } from './worker.ts';
@@ -95,13 +98,17 @@ function ownTaskShortId({ project, env }: HandlerContext): string | undefined {
 	return record && (role || record.header.status === 'open') ? taskShortId(taskProject(project.root, env), record.id) : undefined;
 }
 
+/** After these the brief of the Task loads by itself, and names its parts. */
+const LOADS_BRIEF: ReadonlySet<string> = new Set(['compact', 'fork']);
+
 /** How the open Task that this session does goes on, and what the session is told of that; a record that cannot be read says nothing. */
-function ownWork({ project, env }: HandlerContext, role: TaskRole): { mode?: WorkMode; lines: string[] } {
+function ownWork({ project, env }: HandlerContext, role: TaskRole, source: string, hostOf: HostOf): { mode?: WorkMode; lines: string[] } {
 	const id = project && ownTaskId(project.root, env);
 	const record = id ? lineRecord({ repo: project.root, task: id }, env) : undefined;
 	if (!project || record?.header.status !== 'open') return { lines: [] };
 	const mode = modeInWork(record, taskProject(project.root, env), env);
-	return { mode, lines: [...afterLines(afterOf(record), taskBranches(record.header).length > 0), ...autonomousLines(mode, role), ...guidedNowLines(record, mode)] };
+	const leads = role === 'worker' && isLed(record);
+	return { mode, lines: [...(leads ? leaderStart(record, project.root, LOADS_BRIEF.has(source), hostOf, env) : []), ...afterLines(afterOf(record), taskBranches(record.header).length > 0), ...autonomousLines(mode, role, leads), ...guidedNowLines(record, mode)] };
 }
 
 function requestSessionShortId(thread: Thread, env: NodeJS.ProcessEnv): string {
@@ -141,20 +148,20 @@ export const sessionStartHandler = (hostOf: HostOf) => (event: EventOf<'session.
 	if (event.subagent) return undefined;
 	const shortId = ownTaskShortId(context);
 	const host = hostAtStart(hostOf, context.env);
-	const started = agentStart(context, host);
+	const started = agentStart(context, host, event.source);
 	const result = shortId ? { ...started, context: [shortIdLine(shortId), started?.context].filter(Boolean).join('\n') } : started;
 	const waiting = waitingNotice(context.env, host);
 	return waiting ? { ...result, notice: [result?.notice, waiting].filter(Boolean).join('\n') } : result;
 };
 
 /** What the session start says by the session's role: its way of working, and the threads it works or lists. */
-function agentStart(context: HandlerContext, hostOf: HostOf): HandlerResult | undefined {
+function agentStart(context: HandlerContext, hostOf: HostOf, source: string): HandlerResult | undefined {
 	const { agent, place } = sessionContext(context.env, context.project);
 	if (isConversation(context.env)) return conversationStart(context, place);
 	if (!agent) return undefined;
 	const name = agent.agent.name;
 	if (agent.role === 'worker' || agent.role === 'orchestrator') {
-		const own = ownWork(context, agent.role);
+		const own = ownWork(context, agent.role, source, hostOf);
 		const lines = [...(agent.role === 'orchestrator' ? [orchestratorSessionLine(name, own.mode)] : namedTask(context.env) ? [NAMED_WORKER_LINE] : []), ...own.lines];
 		return lines.length ? { context: lines.join('\n') } : undefined;
 	}
@@ -246,7 +253,11 @@ function reportToSession(starter: HostSession | undefined, { record, root, agent
 }
 
 /** Whether the session with the role `role` was started for the Task alone, so it ends with it: a worker, and an orchestrator with its own Task, not when it closes the one of a worker that stopped. */
-const endsWithTask = (role: Role | undefined, record: TaskRecord): role is 'worker' | 'orchestrator' => role === 'worker' || (role === 'orchestrator' && !!record.header.parts);
+function endsWithTask(role: Role | undefined, { record, root, context: { env } }: Closing): role is 'worker' | 'orchestrator' {
+	if (role !== 'orchestrator') return role === 'worker';
+	const own = namedTask(env);
+	return own?.record.id === record.id && own.repo === mainCheckout(root);
+}
 
 /**
  * The close of the Task of a worker or an orchestrator: its result goes to the
@@ -268,7 +279,7 @@ export const taskCloseHandler = (hostOf: HostOf) => (event: EventOf<'task.close'
 	if (!report) return undefined;
 	const { reported, ...result } = report;
 	const role = agent?.role;
-	const ends = reported && endsWithTask(role, record) ? endOwnSession(role, record, hostSessionOf(context.env), closing.host) : undefined;
+	const ends = reported && endsWithTask(role, closing) ? endOwnSession(role, record, hostSessionOf(context.env), closing.host) : undefined;
 	return ends ? { ...result, context: [result.context, ends].filter(Boolean).join('\n') } : result;
 };
 

@@ -148,7 +148,7 @@ export interface NewTask {
 	after?: After;
 	/** The Task that its card had before, for a guided one, which its first Section names. */
 	earlier?: Earlier;
-	/** Makes it an orchestrator's. */
+	/** Makes it an orchestrator's; a worker that leads gets its list with its first part. */
 	parts?: WorkPart[];
 	/** It has a name of its own and no branch, since its session works in the main checkout, whose branch is not its own. */
 	named?: boolean;

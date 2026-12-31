@@ -61,13 +61,13 @@ const CLOSED_TEXT = /^(\S+)(?: on (\S+))?(?: at ([0-9a-f]{40,64}), (\d+) commits
 const exactTime = z.iso.datetime();
 
 /**
- * A part of an orchestrator's work (ADR 0005): the Task of one of its workers, or a request thread it sent. Only its
- * name is kept, never its state, which the part's own record holds (src/modules/parts.ts reads it).
+ * A part of work that a session leads (ADR 0005): the Task of a worker that it started, or a request thread it sent. Only
+ * its name is kept, never its state, which the part's own record holds (modules/planner/parts.ts reads it).
  */
 const workPartSchema = z.union([
 	z.strictObject({
 		task: z.string().min(1),
-		/** The project key of the repository that holds the Task's record, when that is not in the checkout of the orchestrator's own. */
+		/** The project key of the repository that holds the Task's record, when that is not in the checkout of the owner's own. */
 		project: z.string().refine(isProjectKey, 'a repository is named by its project key, such as github.com/owner/repo').optional(),
 		/** The folder of its main checkout, in a part from before 2026-12-13; only its own machine can follow it. Beside `project` while that repository has its records itself. */
 		repo: z.string().min(1).optional(),
@@ -114,7 +114,7 @@ const headerSchema = z.strictObject({
 	starter: hostSessionSchema.optional(),
 	/** The session that has this Task as its own where the Task has no branch, an orchestrator's or that of a worker with a name: the last one where it started more than once; it stays after the close. For readers of the record: the session itself finds its Task by its line of work (own-task.ts). */
 	session: hostSessionSchema.optional(),
-	/** An orchestrator's Task has this field, also with no part yet, and no other Task has it: the parts of its work, in the order they started. */
+	/** The parts of its work, in the order they started, on a Task that its session leads: an orchestrator's has the field from its start, with no part yet, and that of a worker from its first part. */
 	parts: z.array(workPartSchema).optional(),
 	status: z.enum(['open', 'closed']),
 	/** The local day, and the exact time beside it. */
@@ -496,7 +496,7 @@ export function fewLines(record: TaskRecord): string {
 const cutPart = (text: string, max: number): string => (text.length > max ? `${cutText(text, max - 2)} …` : text);
 
 /**
- * The short view a fresh session reads to go on with the Task. `more` is what the record alone does not say, the state of an orchestrator's parts and a last Section of another machine: `briefOf` (src/modules/parts.ts) reads them and is what a command or a handler calls.
+ * The short view a fresh session reads to go on with the Task. `more` is what the record alone does not say, the state of the parts and a last Section of another machine: `briefOf` (modules/planner/parts.ts) reads them and is what a command or a handler calls.
  * With `max`, each text of the record has at most that many characters.
  */
 export function briefView(record: TaskRecord, more: readonly string[] = [], max = Number.POSITIVE_INFINITY): string {
