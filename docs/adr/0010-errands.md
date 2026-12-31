@@ -85,6 +85,8 @@ It refuses to open a machine to others until its owner has said what the agents 
 ## Consequences
 
 - An errand is seen after up to twenty seconds, and there is no live view of the work: how far it is comes as a comment that the agent keeps up to date.
+- GitHub says who wrote a word, so whoever has the login of a teammate there can give errands to the machines that are open to them.
+  A second factor for everybody in the organization is worth it.
 - GitHub has the words of the errands. kalfa looks for secrets in what it sends there and sends nothing that has one.
 - A machine that sleeps takes nothing. Its sign in the repository says when it was last heard of, and what was asked waits.
 - The contract of session hosts gets two small parts: `start` takes a program in the place of a harness, and `sessions` can name the sockets of the host.
