@@ -79,9 +79,11 @@ export interface FoundSessionJson extends HostSessionJson {
 	/** The name that the session host shows. */
 	name?: string;
 	role?: string;
-	/** Absent where it is not known: a session on another machine, or a session host that does not answer. */
+	/** Whether its host still has it, also while its agent's program does not run. Absent where it is not known: a session on another machine, or a session host that does not answer. */
 	lives?: boolean;
-	/** What it does now. */
+	/** Its agent's program does not run now: `asleep`, and a prompt wakes it, or `stopped`, and only the user starts it again. */
+	rests?: 'asleep' | 'stopped';
+	/** What it does now; absent while it rests. */
 	state?: 'idle' | 'working' | 'asking';
 }
 

@@ -7,10 +7,12 @@ import { test } from 'node:test';
 import { contractHost } from '../../src/contract/host.ts';
 import { type AgentHost, boosterAgentHost, type HostAgentSession } from '../../src/core/agent-host.ts';
 import { KalfaError } from '../../src/core/errors.ts';
+import { readLine, writeLine } from '../../src/core/line-of-work.ts';
 import { memoryHome } from '../../src/core/memory/homes.ts';
 import { readRecord } from '../../src/core/task-store.ts';
 import { waitingResults } from '../../src/core/waiting-results.ts';
 import { agentEnv, cli, end, handlerContext, inSession, named, orchestrator, ownArgs, ownMachine, request, worker } from '../../test/request-fixtures.ts';
+import { git } from '../../test/space-fixtures.ts';
 import { putRecord } from '../../test/task-fixtures.ts';
 import { taskCloseHandler } from './handlers.ts';
 import { resultsHere } from './results.ts';
@@ -326,6 +328,64 @@ test('a finished session that still lives does not hold back a next start in its
 	}
 });
 
+/** Another session writes its line 15 days from now, which removes each older one. */
+function loseLines({ base }: Setup, ids: readonly string[]): void {
+	writeLine(base, named('later'), { task: 'other', repo: '/nowhere' }, Date.now() + 15 * 86_400_000);
+	for (const id of ids) assert.equal(readLine(base, named(id)), undefined);
+}
+
+test('a finished session whose line of work is gone holds back no start in its place, and one at work still does', async () => {
+	for (const isWorktreeGone of [false, true]) {
+		const setup = ownMachine();
+		const { base, infra, main, host, sessions, worktree } = setup;
+		assert.equal((await worker(infra, main, ownArgs(), host)).error, undefined);
+		const own = sessions.at(-1)!;
+		loseLines(setup, [own.id]);
+		assert.match((await worker(infra, main, ownArgs(), host)).error ?? '', /worker session \S+ already works in .*feat-own/, 'its Task is open');
+		closeRecord(setup, 'feat-own', 'holds — merged');
+		assert.equal(isFinished(own, host, base), true);
+		archive(setup, 'feat-own');
+		if (isWorktreeGone) git(setup.repo.main, 'worktree', 'remove', '--force', worktree);
+		assert.equal(isFinished({ ...own, doing: 'working' }, host, base), false, 'the Cleanup runs');
+		assert.equal((await worker(infra, main, ownArgs(), host)).error, undefined, isWorktreeGone ? 'without its worktree' : 'in its worktree');
+	}
+});
+
+test('a finished worker whose line of work is gone and whose worktree is on another branch is at work again only with an open Task there', async () => {
+	const setup = ownMachine();
+	const { base, infra, main, host, sessions, repo, worktree } = setup;
+	assert.equal((await worker(infra, main, ownArgs(), host)).error, undefined);
+	const own = sessions.at(-1)!;
+	loseLines(setup, [own.id]);
+	closeRecord(setup, 'feat-own', 'holds — merged');
+	git(worktree, 'checkout', '-q', '-b', 'feat/next');
+	assert.equal(isFinished(own, host, base), true);
+	const next = { id: 'feat-next', header: { schema: 1 as const, goal: 'Next', branch: 'feat/next', status: 'open' as const, started: '2026-12-31' }, sections: [] };
+	putRecord(repo.main, next, base);
+	assert.equal(isFinished(own, host, base), false);
+});
+
+test('a session with a named Task whose line of work is gone is finished by the record that names it', async () => {
+	for (const [start, args, task] of [[worker, ['--name', 'why-slow', 'Find it', '--done-when', 'it is found'], 'why-slow'], [orchestrator, TOOLS, 'both-tools']] as const) {
+		const setup = ownMachine();
+		const { base, infra, main, host, sessions } = setup;
+		assert.equal((await start(infra, main, [...args], host)).error, undefined);
+		const own = sessions.at(-1)!;
+		const other = { ...own, id: 'other' };
+		loseLines(setup, [own.id]);
+		const finished = () => [own, other].map((session) => isFinished(session, host, base));
+		assert.deepEqual(finished(), [false, false], 'its Task is open');
+		closeRecord(setup, task, 'not met — it stopped');
+		assert.deepEqual(finished(), [true, false], 'no record names the other one');
+		openRecord(setup, task);
+		assert.deepEqual(finished(), [false, false], 'the Task is open again');
+		closeRecord(setup, task, 'holds — found');
+		archive(setup, task);
+		assert.deepEqual(finished(), [true, false]);
+		assert.equal((await start(infra, main, [...args], host)).error, undefined);
+	}
+});
+
 test('a session counts as finished by its own work alone, and when its Task is not known it counts as one at work', async () => {
 	const setup = ownMachine();
 	const { base, infra, main, host, sessions } = setup;
@@ -335,7 +395,7 @@ test('a session counts as finished by its own work alone, and when its Task is n
 	assert.equal(finished(), false);
 	closeRecord(setup, 'feat-own', 'not met — it stopped');
 	assert.deepEqual([finished(), finished({ doing: 'idle' }), finished({ doing: 'asking' }), finished({ doing: 'working' }), finished({ doing: 'working', ended: true })], [true, true, false, false, true]);
-	assert.deepEqual([finished({ role: 'main' }), finished({ role: undefined }), finished({ id: 'nobody' })], [false, false, false]);
+	assert.deepEqual([finished({ role: 'main' }), finished({ role: undefined }), finished({ id: 'nobody', dir: setup.repo.main })], [false, false, false]);
 	openRecord(setup, 'feat-own');
 	assert.equal(finished(), false, 'the Task is open again');
 	end(sessions, own.id);

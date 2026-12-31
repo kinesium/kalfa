@@ -17,7 +17,7 @@ import { boosterSession, contractSession, herdrSession, type HostName, hostNameO
 import { projectKey } from './memory/home.ts';
 import { oneLine } from './one-line.ts';
 import { onPath } from './path-lookup.ts';
-import { HOST_ENV } from './session-env.ts';
+import { CONVERSATION, HOST_ENV } from './session-env.ts';
 import { resultOfPrompt } from './waiting-results.ts';
 
 /** What the agent of a session does: its turn has ended and nothing that it started runs on, it asks the user something, or anything else. */
@@ -40,8 +40,10 @@ export interface HostAgentSession {
 	doing?: Doing;
 	/** The host's id of the session that this one asks in place of the user, since it leads the work that this one is a part of. Only booster says it; none for one that asks the user. */
 	owner?: string;
-	/** Its agent's program does not run now, and the host keeps its place for the user. In booster it sleeps: a prompt wakes it. */
+	/** Its agent's program does not run now, and the host keeps its place for the user: it sleeps, and a prompt wakes it. */
 	ended?: boolean;
+	/** Of one with `ended`: a prompt does not wake it, only the user starts its program again. In booster that program ended by itself. */
+	needsUser?: boolean;
 }
 
 /** The work that a session was started for, once it is over: its closed Task, with one line on what came of it, or its request thread. */
@@ -110,7 +112,7 @@ interface BoosterSession {
 	kalfaRole?: unknown;
 	status?: { state?: unknown; background?: unknown };
 	owner?: { session?: unknown } | null;
-	stopped?: unknown;
+	stopped?: { asleep?: unknown } | null;
 }
 
 /** booster's states are starting, working, waiting and idle; an idle agent with background tasks wakes by itself when they end. */
@@ -128,7 +130,8 @@ function sessionOf(session: BoosterSession): HostAgentSession[] {
 	const isText = (each: unknown): each is string => typeof each === 'string' && !!each.trim();
 	const name = [given, workName, title].find(isText);
 	const task = brief?.task;
-	return [{ id, dir, ...(name && { name }), ...(isText(task) && { task }), agent: typeof agent === 'string' && agent ? agent : undefined, role: isRole(role) ? role : undefined, shell: kind === 'shell', ...(doing && { doing }), ...(isText(owner) && { owner }), ...(stopped ? { ended: true } : {}) }];
+	const needsUser = !!stopped && !stopped.asleep && role !== CONVERSATION;
+	return [{ id, dir, ...(name && { name }), ...(isText(task) && { task }), agent: typeof agent === 'string' && agent ? agent : undefined, role: isRole(role) ? role : undefined, shell: kind === 'shell', ...(doing && { doing }), ...(isText(owner) && { owner }), ...(stopped ? { ended: true } : {}), ...(needsUser && { needsUser }) }];
 }
 
 /** booster's status for a wrong command line, also for a command it does not know; its whole usage text is on stderr then. */

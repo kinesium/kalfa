@@ -222,6 +222,7 @@ The program is one word on the PATH, or an absolute path.
 - `start` sets the variables of `env` in the new session: `KALFA_AGENT` and `KALFA_AGENT_ROLE` are among them.
   Without `harness` it starts the one that the host uses.
 - `sessions` gives back in `agent` and `role` what `start` was given in these two.
+- `ended` in `sessions` says that the agent's program does not run now and the host keeps the session. kalfa takes it as asleep: a prompt starts it again.
 - `queued` keeps the prompt until the agent can take it.
 - `repository` tells two Tasks with one id apart, since an Agent can have several repositories. The end of a request has none.
 - `retire` comes after the `notify` of the result, also for a Task whose finish line does not hold; `result` says so then.

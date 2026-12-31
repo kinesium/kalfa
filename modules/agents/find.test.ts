@@ -15,6 +15,7 @@ import { cloned, git } from '../../test/space-fixtures.ts';
 import { putRecord } from '../../test/task-fixtures.ts';
 import { findCommand } from './command.ts';
 import { sessionStartHandler } from './handlers.ts';
+import { readThread, writeThread } from './threads.ts';
 
 const INFRA = 'github.com/o/infra';
 const CLONE = 'local/proj';
@@ -119,6 +120,26 @@ test('a worker with a name and an orchestrator are found by the session in their
 	}
 });
 
+test('a session that its host keeps while its program does not run sleeps and has not ended, and find says who starts it again', async () => {
+	const setup = ownMachine();
+	await worker(setup.infra, setup.main, ownArgs(), setup.host);
+	await orchestrator(setup.infra, setup.main, ['--name', 'both', 'Both', '--done-when', 'it works'], setup.host);
+	for (const [task, role] of [['feat-own', 'worker'], ['both', 'orchestrator']] as const) {
+		const shortId = taskShortId(CLONE, task);
+		const listed = setup.sessions.find((session) => session.role === role)!;
+		const said = async () => [(await findJson(setup.app, setup.base, shortId, setup.host))[0]!.session, /^session .*; (.*)$/m.exec((await find(setup.app, setup.base, [shortId], setup.host)).out)?.[1]];
+		const session = { ...named(listed.id), role };
+		Object.assign(listed, { doing: 'idle', ended: true });
+		assert.deepEqual(await said(), [{ ...session, lives: true, rests: 'asleep' }, 'it sleeps, and a prompt wakes it']);
+		listed.needsUser = true;
+		assert.deepEqual(await said(), [{ ...session, lives: true, rests: 'stopped' }, 'its program has ended, and only the user can start it again, in the session host']);
+		Object.assign(listed, { ended: undefined, needsUser: undefined });
+		assert.deepEqual(await said(), [{ ...session, lives: true, state: 'idle' }, 'it lives and is idle']);
+	}
+	end(setup.sessions, 'new4');
+	assert.match((await find(setup.app, setup.base, [taskShortId(CLONE, 'both')], setup.host)).out, /^session .*; it has ended$/m);
+});
+
 test('a worker with a name that leads its Task is found as a worker, by the role of its session', async () => {
 	const setup = ownMachine();
 	await worker(setup.infra, setup.main, ['--name', 'why-slow', 'Find it', '--done-when', 'it is found'], setup.host);
@@ -171,6 +192,14 @@ test('each side of a request has a short id of its own, which finds its Agent an
 	assert.deepEqual(await findJson(tempDir(), base, ids.asker, host), [{ kind: 'request', open: true, agent: 'work', project: 'github.com/o/app', request: { ...about, side: 'asker' }, next, session: { ...named('w1'), role: 'main', lives: true } }]);
 	assert.deepEqual(await findJson(tempDir(), base, ids.receiver, host), [{ kind: 'request', open: true, agent: 'infra', project: INFRA, request: { ...about, side: 'receiver' }, next, session: { ...named(taker), role: 'request', lives: true } }]);
 	assert.match((await find(tempDir(), base, [ids.receiver], host)).out, /^kind +request session, the side of the receiver$/m);
+
+	const thread = readThread([memoryHome(base)], 'a-database');
+	writeThread({ ...thread, sessions: { ...thread.sessions, asker: named('w2') } }, 'a second session of the asker');
+	const askerOf = async () => (await findJson(tempDir(), base, ids.asker, host))[0]!.session;
+	sessions.push({ id: 'w2', dir: app, agent: 'work', role: 'request', ended: true });
+	assert.deepEqual(await askerOf(), { ...named('w1'), role: 'main', lives: true }, 'the one that is awake comes before the one that sleeps');
+	end(sessions, 'w1');
+	assert.deepEqual(await askerOf(), { ...named('w2'), role: 'request', lives: true, rests: 'asleep' });
 });
 
 test('of work that another machine holds it says which one, and not whether the session lives, also when a session here has the same id', async () => {

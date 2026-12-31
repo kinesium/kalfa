@@ -115,8 +115,8 @@ function sessionOnThisMachine(named: HostSession, role: string | undefined, { en
 	const session = sessionHere(named.host, named.id, env);
 	if (!sessionsHere || host?.name !== named.host) return { ...session, role };
 	const listed = sessionsHere.find(({ id }) => id === named.id);
-	const lives = !!listed && !listed.ended;
-	return { ...session, name: listed?.name, role: listed?.role ?? role, lives, state: lives ? listed.doing : undefined };
+	const rests = listed?.ended ? (listed.needsUser ? 'stopped' : 'asleep') : undefined;
+	return { ...session, name: listed?.name, role: listed?.role ?? role, lives: !!listed, rests, state: rests ? undefined : listed?.doing };
 }
 
 const isLineOfTask = ({ record, project }: FoundTask, line: LineOfWork, env: NodeJS.ProcessEnv): boolean =>
@@ -172,7 +172,7 @@ function holderOfSide({ thread, side }: FoundSide, look: Look): Holder {
 	const away = sideHeldBy(thread, side, look.env);
 	if (away) return { elsewhere: away.machine, session: { ...away, role: roleOf(away) } };
 	const here = sessionsOf(thread, side).flatMap((session) => (session ? [sessionOnThisMachine(session, roleOf(session), look)] : []));
-	return { session: here.find(({ lives }) => lives) ?? here[0] };
+	return { session: here.find(({ lives, rests }) => lives && !rests) ?? here.find(({ lives }) => lives) ?? here[0] };
 }
 
 const kindOf = (record: TaskRecord, { env, host }: Look): FoundJson['kind'] => roleOfTask(record, env, () => host) ?? (record.header.parts ? 'orchestrator' : 'task');
@@ -219,9 +219,12 @@ function sideJson(found: FoundSide, look: Look): FoundJson {
 
 const DOES: Record<Doing, string> = { idle: 'it lives and is idle', working: 'it lives and is at work', asking: 'it lives and waits for the answer to a question' };
 
-function lifeWords({ lives, state }: FoundSessionJson): string {
+const RESTS: Record<NonNullable<FoundSessionJson['rests']>, string> = { asleep: 'it sleeps, and a prompt wakes it', stopped: 'its program has ended, and only the user can start it again, in the session host' };
+
+function lifeWords({ lives, rests, state }: FoundSessionJson): string {
 	if (lives === undefined) return 'whether it lives is not known, since no session host answered';
 	if (!lives) return 'it has ended';
+	if (rests) return RESTS[rests];
 	return state ? DOES[state] : 'it lives';
 }
 
