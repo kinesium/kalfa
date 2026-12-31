@@ -195,7 +195,7 @@ On 2026-12-29, on a copy of kalfa 3c2d1a4 and with pi 1.12.0 and a scripted mode
 
 - [x] `kalfa setup install --harness <name>`, a release with one file and its provenance, and `install.sh`.
 - [x] A licence: MIT.
-- [ ] The first release, the owners' to do.
+- [x] The first release: 0.2.0, on 30 December 2026.
 
 ## 2. The contract
 
@@ -227,7 +227,7 @@ On 2026-12-29, on a copy of kalfa 3c2d1a4 and with pi 1.12.0 and a scripted mode
 **Done when:** a clean Mac gets from the installer to a first session with the chosen Modules, and the tasks, ideas and lessons of an existing one are in kalfa after a dry run.
 
 - [x] The question, the picker and `/kalfa`, the move of what is there, and the end of Castro's own versions.
-- [ ] The clean Mac, once there is a release.
+- [x] The clean Mac, tried on 31 December 2026 in an empty home with macOS's own path alone: Castro 0.12.0's installer, the question, kalfa 0.3.2 with its provenance checked, and a first session with guardrails, memory, planner and rules.
 
 ## 7. Hosts
 
