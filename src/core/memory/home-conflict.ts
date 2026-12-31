@@ -20,6 +20,8 @@ const STOPPED = [
 	['REVERT_HEAD', 'revert'],
 ] as const;
 
+export const STOPPED_MARKS: readonly string[] = STOPPED.map(([file]) => file);
+
 /** What waits for a person in the git folder `gitDir` (that of a worktree is its own): `merge`, `rebase`, `cherry-pick` or `revert`. */
 export const stoppedIn = (gitDir: string): string | undefined => STOPPED.find(([file]) => existsSync(join(gitDir, file)))?.[1];
 
