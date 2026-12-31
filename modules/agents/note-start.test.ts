@@ -30,7 +30,7 @@ test('a card in Ready becomes a guided Task of the Agent that owns its project, 
 
 	const prompt = promptsOf(calls)[0]!;
 	assert.ok(isAgentPrompt(prompt) && !prompt.includes('\n'));
-	for (const says of [/^kalfa worker: Agent infra gives this session the work of a card that the user moved to Ready as Task feat-own,/, /that is their yes to this work\. It is no yes to a payment, a change of infrastructure, an install or a secret/, /The close reports to the Agent's main session\.$/]) assert.match(prompt, says);
+	for (const says of [/^kalfa worker: Agent infra gives this session the work of a card that the user moved to Ready as Task feat-own,/, /that is their yes to this work\. It is no yes to a payment, a change of infrastructure, an install or a secret/, /The close reports to the main session of Agent infra where the user types next\.$/]) assert.match(prompt, says);
 	assert.doesNotMatch(prompt, /autonomous|The card has no/);
 
 	calls.length = 0;

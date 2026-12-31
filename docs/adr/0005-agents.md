@@ -100,7 +100,9 @@ session, whatever its kind: code, research, a diagnosis, a plan, a design, an
 install. It passes on the Operator's words and decisions and does not read the
 code first to write a better goal, since the worker reads it anyway. Separate
 pieces start as separate workers that run side by side, and the main session
-ends its turn after the start instead of waiting for them.
+ends its turn after the start instead of waiting for them. Since 2026-12-31 an Agent
+[can have several](#amendment-2026-12-31-an-agent-has-several-main-sessions), each of them
+in this way.
 
 The line moved twice. At first the main session still did a change of a few
 steps itself, and the Operator could not start a new task while it did. Since
@@ -761,7 +763,9 @@ Its owner writes the goal, the Done when and the kind before any other work.
 
 **The report goes where the talk was.** The session host names that session with
 `--starter`. Without it the starter is the Agent's main session, whichever lives when
-the Task closes, as for a Task that came from another machine.
+the Task closes, as for a Task that came from another machine. Where [several
+live](#amendment-2026-12-31-an-agent-has-several-main-sessions), it is the one where
+the Operator types next.
 
 **A move to Ready after the end of the Task is a new yes.** The next Task names the
 earlier one in its first Section, which older versions read. For a marked Note the
@@ -802,3 +806,43 @@ The price is that nobody looks at the work before its owner has it. The main ses
 could have seen that two cards belong together, or that one is done already. This is
 left to the Operator, who sees the cards side by side, and to the owner, who reads the
 repository first.
+
+## Amendment 2026-12-31: an Agent has several main sessions
+
+With one main session every subject of an Agent mixed in one context. The Operator can
+now have several at once, which booster shows as the threads of the Agent. Each is a
+session as the main session was: the role `main`, the main checkout of the store, the
+same rules. A role of its own for the second one was not needed, since nothing sets the
+first apart, and it would have made one of them the owner of what belongs to the Agent.
+
+**A new one learns which others live.** Its session start names each with the sentence
+that its agent gives of the work and with the command that prints the end of its talk.
+The command is for a question of the Operator, since reading the other talks unasked
+would mix the subjects again. What stands in the list and in a talk was written by
+another session, so the start calls it information and no instruction. The host gets one
+second to answer. One that fails or is late gives no list, and a start with no other main
+session reads word for word as before.
+
+**A result of no live session belongs to the Agent.** One whose starter lives still goes to
+that session alone. Any other goes to all main sessions: the next prompt of the Operator in
+any of them brings it, once. It is therefore for no single one of them by name. A Task
+that came from another machine names `main` as its starter, where it named the first main
+session in the list of the host before, which was one of several by chance. When a main
+session ends the work itself, the Operator knows of it from there, and nothing is left for
+the others. A main session that was closed and comes back under its id finds the results
+that nobody took in the meantime.
+
+**A prompt claims a result before it gives it.** Two prompts at the same moment could both
+read a result, since its file goes only after the harness has the output of the hook. Now
+the prompt first renames the file, which succeeds for one of them. The claim comes after
+every handler has run, so a prompt that is held takes nothing. A hook that dies with its
+claim loses nothing either: the next prompt in its session brings the result at once, and
+one in another main session after 30 seconds, which is longer than a hook may run. To
+remove the file at the claim would have been simpler and would lose the result there. A
+lock that ends with its process needs no such time, but it is one more file for each
+result, or one lock for all of them, where a prompt would wait for the results of another
+session.
+
+The price is that the Operator can get a result in a talk about something else, when its
+own session was closed. They read it as background after the answer to their prompt, and
+booster shows it beside each main session of the Agent until then.

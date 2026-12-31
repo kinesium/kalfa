@@ -25,7 +25,7 @@ import { askOrigin, bringCode, type Brought, clearUnfinished, CodeStop, commitsA
 import { agentSessions, awayOf, type AwayWork, checkOthers, checkOwn, type Ground, groundOf, othersAmong, readyFor, refusalOf, sessionsIn, syncRefusal, type View, viewOf, type Work } from './continue-look.ts';
 import { type CodeHere, continuePrompt } from './continue-prompts.ts';
 import { moveSide, sideHeldBy } from './elsewhere.ts';
-import { setStarter } from './start.ts';
+import { MAIN_STARTER, setStarter } from './start.ts';
 import { isLive } from './threads.ts';
 
 export interface ContinueDeps {
@@ -181,13 +181,13 @@ async function bring(work: AwayWork, ground: Ground, view: View, { adapters }: C
 	};
 }
 
-/** The session that gets the result: the orchestrator here whose part it is, else the Agent's main one, by the word `main` while none lives. */
-function starterOf({ partOf, role }: Work, { agent, host, own, sessions }: Ground, env: NodeJS.ProcessEnv): HostSession {
+/** Who gets the result: the orchestrator here whose part it is, else the Agent's main sessions, by the word `main`, since none of several is the one that started it. */
+function starterOf({ partOf, role }: Work, { host, own }: Ground, env: NodeJS.ProcessEnv): HostSession {
 	const whole = partOf?.record.header.session;
 	if (whole && !isElsewhere(whole, env)) return whole;
 	// A Task that the user's own session works on has no other one to tell.
-	const teller = role === 'worker' && own && own.role !== 'worker' ? own : sessions.find((session) => session.role === 'main' && session.agent === agent.name);
-	return sessionHere(host.name, teller?.id ?? 'main', env);
+	const teller = role === 'worker' && own?.role !== 'worker' ? own : undefined;
+	return sessionHere(host.name, teller?.id ?? MAIN_STARTER, env);
 }
 
 /** The session that a run before this one started, or gave its prompt, and did not write down. */
