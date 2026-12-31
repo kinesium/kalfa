@@ -65,6 +65,7 @@ const settingsSchema = z.strictObject({
 	 * yet, and the ones that kalfa recommends are on (listed-modules.ts).
 	 */
 	modules: moduleNames.optional(),
+	colour: z.string().optional(),
 	/** The Standing memory budgets; each value left out takes its default. */
 	memory: memorySettings.optional(),
 	/** The Recap at session start (Core). */
