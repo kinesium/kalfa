@@ -98,8 +98,8 @@ export function contractHost(name: string, exec: HostExec, env: NodeJS.ProcessEn
 				ask('retire', { id, ...('task' in work ? { task: work.task, result: work.text } : work) });
 				return true;
 			} catch (error) {
-				// A host that does not know the verb answers it with an error, as one that failed does.
-				if (error instanceof KalfaError) return false;
+				// A host that does not know the verb answers it with an error. One that gave no answer can still have taken it.
+				if (error instanceof HostRefused) return false;
 				throw error;
 			}
 		},

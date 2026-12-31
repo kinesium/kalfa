@@ -66,7 +66,7 @@ export interface AgentHost {
 	closeWhenIdle(id: string): void;
 	/** Ends the session `id` as closeWhenIdle does, as one that did its Task: the host keeps showing it, with `text`, until the user has seen the result. A host older than this only ends it. `text` is one line with words in it. Throws why, in a few words, when the host does not end it. */
 	closeFinished(id: string, task: string, text: string): void;
-	/** Says that the work of the session `id` is over, once its agent's turn has ended. The host keeps the session until the user has seen the report, and then ends it itself; until then it still takes a prompt. Returns false when the host is older than this, and then nothing has changed. Throws why, in a few words, when the host refuses. */
+	/** Says that the work of the session `id` is over, once its agent's turn has ended. The host keeps the session until the user has seen the report, and then ends it itself; until then it still takes a prompt. Returns false when the host is older than this, and then nothing has changed. Throws why, in a few words, when the host refuses or gives no answer; after no answer it can still have taken it. */
 	retire(id: string, work: EndedWork): boolean;
 	/**
 	 * Tells the user that a result waits: for the session `session`, or for the

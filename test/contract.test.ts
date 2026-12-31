@@ -10,7 +10,7 @@ import pi from '../integrations/pi/kalfa.ts';
 import { main } from '../src/cli/main.ts';
 import { typedMark } from '../src/core/typed-prompt.ts';
 import { toJavaScript } from '../src/contract/pattern.ts';
-import { agentHostOf } from '../src/core/agent-host.ts';
+import { agentHostOf, endSession, hostWithin } from '../src/core/agent-host.ts';
 import { hostSessionOf } from '../src/core/host-session.ts';
 import { kalfaModules, ownModule } from './fakes.ts';
 import { captureIo, gitRepo, SENDER_LINES, tempDir } from './helpers.ts';
@@ -250,6 +250,24 @@ console.log(JSON.stringify(answers[verb](document)));
 	writeFileSync(program, `#!/bin/sh\nexec "${process.execPath}" "${dir}/host.mjs" "$@"\n`, { mode: 0o755 });
 	return { program, asked: () => readFileSync(join(dir, 'asked'), 'utf8').trim().split('\n').map((line) => JSON.parse(line)) };
 }
+
+test('a host that answers retire after the time limit gets no close, and one that does not know the verb does', () => {
+	const hostWith = (retire: string) => {
+		const dir = tempDir();
+		const program = join(dir, 'lagoon');
+		writeFileSync(program, `#!/bin/sh\ncat > /dev/null\necho "$2" >> "${dir}/asked"\nif [ "$2" = retire ]; then ${retire}; else echo '{}'; fi\n`, { mode: 0o755 });
+		return { host: hostWithin(2_000)({ KALFA_HOST: program, KALFA_SESSION: 's1', PATH: tempDir() })!, asked: () => readFileSync(join(dir, 'asked'), 'utf8').trim().split('\n') };
+	};
+	const work = { task: 'wall', text: 'It stands' };
+
+	const slow = hostWith("sleep 4; echo '{}'");
+	assert.throws(() => endSession(slow.host, 's1', work), /^KalfaError: lagoon retire: .*ETIMEDOUT/);
+	assert.deepEqual(slow.asked(), ['retire']);
+
+	const old = hostWith(`echo '{"error":"no verb retire"}'; exit 1`);
+	assert.equal(endSession(old.host, 's1', work), true);
+	assert.deepEqual(old.asked(), ['retire', 'close']);
+});
 
 test('a host that answers the verbs is the host of its sessions, and booster stays that of its own', async () => {
 	const { kalfa, cwd } = machine();
