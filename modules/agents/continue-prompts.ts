@@ -9,7 +9,7 @@ import type { WorkMode } from '../../src/core/work-mode.ts';
 import { type Brought, codeWords } from '../sync/api.ts';
 import type { AwayWork } from './continue-look.ts';
 import { ORCHESTRATOR_LINE } from './orchestrator.ts';
-import { workLines } from './start.ts';
+import { MAIN_STARTER, mainStarterWords, workLines } from './start.ts';
 import { NAMED_CLOSE_LINE, NAMED_WORKER_LINE, readTask, WORKER_LINE } from './worker.ts';
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -63,6 +63,6 @@ export function continuePrompt({ work, mode, agent, starter, isBack, code, parts
 		...partLines(partsAway),
 		'Go on from its Next.',
 		...(role === 'orchestrator' ? [ORCHESTRATOR_LINE] : code ? [WORKER_LINE] : [NAMED_WORKER_LINE, NAMED_CLOSE_LINE]),
-		header.thread ? "The close reports to the thread's own session, which answers the thread." : `The close reports to ${starter.id === 'main' ? `the main session of Agent ${agent}` : `session ${starter.id}`}.`,
+		header.thread ? "The close reports to the thread's own session, which answers the thread." : `The close reports to ${starter.id === MAIN_STARTER ? mainStarterWords(agent) : `session ${starter.id}`}.`,
 	].join(' ');
 }

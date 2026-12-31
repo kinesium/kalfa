@@ -9,7 +9,7 @@ import { isAgentPrompt } from '../src/core/agent-host.ts';
 import { continuePrompt } from '../src/core/continue-word.ts';
 import { writeMachineEventTable } from '../src/core/fast-path.ts';
 import { UNTYPED_PROMPT } from '../src/core/typed-prompt.ts';
-import { leaveResult } from '../src/core/waiting-results.ts';
+import { claimResult, leaveResult, waitingResults } from '../src/core/waiting-results.ts';
 import { pathOf, tempDir, tempRepo } from './helpers.ts';
 import { shimIn } from './shim-fixtures.ts';
 import { ownModule } from './fakes.ts';
@@ -161,6 +161,10 @@ test('a prompt starts Node while a result waits for its booster session, or for 
 	assert.equal(shimRuns(root, 'prompt.submit', session('s2', 'infra')), false);
 	assert.equal(shimRuns(root, 'prompt.submit', session('s2', 'inf', 'main')), false, 'the whole name counts');
 	assert.equal(shimRuns(root, 'prompt.submit', session('s2', '', 'main')), false);
+
+	assert.ok(claimResult(waitingResults(dirs)[0]!, session('s2')));
+	assert.equal(shimRuns(root, 'prompt.submit', session('s1')), true, 'a claim can be of a hook that died, and Node knows whether it has run out');
+	assert.equal(shimRuns(root, 'prompt.submit', session('s3', 'infra', 'main')), true);
 
 	leave('work');
 	assert.equal(shimRuns(root, 'prompt.submit', session('s3', 'work', 'main')), true, 'a result that names no session');

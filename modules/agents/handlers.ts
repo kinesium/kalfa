@@ -4,7 +4,8 @@
 // and a main session (or one with no role) learns that each thread has its own
 // session, so it works none unless the user asks, and that it is the
 // user's first interface, which gives its work to workers
-// (src/core/delegation.ts). An orchestrator session
+// (src/core/delegation.ts); a main session also which others of its Agent live
+// (other-mains.ts). An orchestrator session
 // gets its way of working and no list: its Task names its parts. The report of
 // the Task close of a worker, in its thread with a nudge to the thread's own
 // session, or to the session that started it, and of an orchestrator, and the
@@ -37,6 +38,7 @@ import { autonomousLines } from './autonomous.ts';
 import { conversationLines, isAskedBy } from './conversation.ts';
 import { heldSide, nextSide } from './elsewhere.ts';
 import { deliverAll, recordDeliveries } from './nudge.ts';
+import { hostAtStart, otherMainsPart } from './other-mains.ts';
 import { waitingNotice } from './results.ts';
 import { isLive, isOn, noteStep, readThread, scanThreads, type Thread } from './threads.ts';
 import { threadLine } from './view.ts';
@@ -56,9 +58,9 @@ export function waitingFor(threads: readonly Thread[], agent: string): { take: T
 	};
 }
 
-/** What a main session is, now that each thread has its own session. */
-export const mainSessionLine = (agent: string): string =>
-	`This is Agent ${agent}'s main session, the user's way in to the Agent. Each request thread gets its own request session, which takes and works it; take or work a thread here only when the user asks (the request skill says how).`;
+/** What a main session is, now that each request thread has its own session; `hasOthers`: another one of the Agent lives beside it. */
+export const mainSessionLine = (agent: string, hasOthers = false): string =>
+	`This is ${hasOthers ? `one of Agent ${agent}'s main sessions, the user's ways` : `Agent ${agent}'s main session, the user's way`} in to the Agent. Each request thread gets its own request session, which takes and works it; take or work a thread here only when the user asks (the request skill says how).`;
 
 /** How a session that gives its work away works: an Agent's main session, or one with no role, where the session host starts workers. */
 export const DELEGATE_LINE =
@@ -133,9 +135,10 @@ function conversationStart(context: HandlerContext, place: Place): HandlerResult
 export const sessionStartHandler = (hostOf: HostOf) => (event: EventOf<'session.start'>, context: HandlerContext): HandlerResult | undefined => {
 	if (event.subagent) return undefined;
 	const shortId = ownTaskShortId(context);
-	const started = agentStart(context, hostOf);
+	const host = hostAtStart(hostOf, context.env);
+	const started = agentStart(context, host);
 	const result = shortId ? { ...started, context: [shortIdLine(shortId), started?.context].filter(Boolean).join('\n') } : started;
-	const waiting = waitingNotice(context.env, hostOf);
+	const waiting = waitingNotice(context.env, host);
 	return waiting ? { ...result, notice: [result?.notice, waiting].filter(Boolean).join('\n') } : result;
 };
 
@@ -154,7 +157,9 @@ function agentStart(context: HandlerContext, hostOf: HostOf): HandlerResult | un
 	// The other home can have an Agent of the same name; its threads are not this one's.
 	const own = scan.threads.filter((thread) => thread.home === agent.agent.home);
 	if (agent.role === 'request') return requestSessionStart(name, own, context);
-	const lead = [...(agent.role === 'main' ? [mainSessionLine(name)] : []), ...(delegatesWork(context, hostOf) ? [DELEGATE_LINE] : [])];
+	const others = agent.role === 'main' ? otherMainsPart(name, context.env, hostOf) : undefined;
+	const lead = [...(agent.role === 'main' ? [mainSessionLine(name, !!others)] : []), ...(delegatesWork(context, hostOf) ? [DELEGATE_LINE] : []), ...(others ? [others.text] : [])];
+	const gives = others ? [others] : [];
 	// Without a host that starts request sessions (Herdr), this list is the delivery.
 	const hosted = !!hostOf(context.env);
 	const groups = waitingFor(own, name);
@@ -166,7 +171,7 @@ function agentStart(context: HandlerContext, hostOf: HostOf): HandlerResult | un
 	];
 	const total = parts.reduce((n, [, list]) => n + list.length, 0);
 	const left = scan.problems.length ? `kalfa: request threads left out: ${scan.problems.join('; ')}` : undefined;
-	if (!total) return lead.length || left ? { ...(lead.length && { context: lead.join('\n') }), ...(left && { notice: left }) } : undefined;
+	if (!total) return lead.length || left ? { ...(lead.length && { context: lead.join('\n') }), ...(gives.length && { gives }), ...(left && { notice: left }) } : undefined;
 	let shown = 0;
 	const lines = [`Request threads of Agent ${name} (the request skill says how to work them; kalfa agents request show <id> reads one):`, ...(hosted ? [HOSTED_LEAD] : [])];
 	for (const [title, list] of parts) {
@@ -177,7 +182,7 @@ function agentStart(context: HandlerContext, hostOf: HostOf): HandlerResult | un
 	if (shown > SHOWN) lines.push(`and ${shown - SHOWN} more: kalfa agents request list`);
 	const notice = [`kalfa: requests: ${groups.take.length} for Agent ${name} to take, ${total} live`, left].filter(Boolean).join('\n');
 	const list = lines.join('\n');
-	return { context: [...lead, list].join('\n'), gives: [threadsPart(list)], notice };
+	return { context: [...lead, list].join('\n'), gives: [...gives, threadsPart(list)], notice };
 }
 
 /** What a Task close needs to report: the Task, its root, and the session that closes it. */
@@ -199,7 +204,7 @@ interface Report extends HandlerResult {
 /**
  * Notes the result in the thread the Task does the work of, and nudges the
  * thread's own session. A done thread has none any more, so its result goes to
- * the Agent's main session.
+ * the Agent's main sessions.
  */
 function reportInThread(id: string, closing: Closing): Report {
 	const { record, root, agent, homes, context, host } = closing;
@@ -225,7 +230,7 @@ function reportInThread(id: string, closing: Closing): Report {
 	}
 }
 
-/** Brings the result to the session that started the Task's worker or orchestrator, or with none to the Agent's main session; a session that closes the Task itself needs no report. */
+/** Brings the result to the session that started the Task's worker or orchestrator, or with none to the Agent's main sessions; a session that closes the Task itself needs no report. */
 function reportToSession(starter: HostSession | undefined, { record, root, agent, context, host }: Closing): Report | undefined {
 	if (!agent || sameSession(hostSessionOf(context.env), starter)) return undefined;
 	const result = reportResult(record, starter, agent, root, host, context.env);

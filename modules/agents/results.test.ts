@@ -144,7 +144,7 @@ test('a result for a session that has ended is told under its id, and the host f
 	await closeIn(own);
 	assert.deepEqual(promptsOf(ended.calls), [], 'no session lives to get a prompt, and none is started for it');
 	assert.deepEqual(ended.told.map((t) => t.slice(0, 2)), [['infra', 'i2']]);
-	leaveFor({ asked: { host: 'herdr', id: 'p1' }, agent: 'infra', text: 'Task x closed', line: 'Task x closed' }, {}, ended.host, ended.base);
+	leaveFor({ asked: { host: 'herdr', id: 'p1' }, agent: 'infra', text: 'Task x closed', line: 'Task x closed' }, { sessions: [] }, ended.host, ended.base);
 	assert.deepEqual(ended.told.at(-1), ['infra', undefined, 'Task x closed']);
 });
 
@@ -317,7 +317,7 @@ test("a result for a shell goes to the Agent's main session; a host that cannot 
 	const second = await ownClose(down, down.main, 'not met — the core is down');
 	const sessions = down.host.sessions;
 	down.host.sessions = () => { throw new Error('the core is down'); };
-	assert.match((await second.closeIn(second.worker))?.context ?? '', /^the result of Task feat-own waits for session i1, or the main session of Agent infra once that one has ended: its next prompt brings it \(the core is down\)$/m);
+	assert.match((await second.closeIn(second.worker))?.context ?? '', /^the result of Task feat-own waits for session i1, or a main session of Agent infra once that one has ended: its next prompt brings it \(the core is down\)$/m);
 	assert.equal(down.told.length, 1);
 	down.host.resultWaits = down.host.sessions;
 	assert.match((await second.closeIn(second.worker))?.context ?? '', /its next prompt brings it \(the core is down\); the user gets no notice of it$/m, 'the reason stands there once');
@@ -391,7 +391,7 @@ test("several results share the room the others leave of the harness's cap; what
 	assert.doesNotMatch(full.context, /feat-late/);
 	assert.equal(full.notice, 'kalfa: requests: 1 result waits; the next prompt brings it. This one has no room for it.');
 	assert.match((await promptIn(infra, main, host, { cap: 10_000 })).context, /feat-late/);
-	assert.equal(giveResults([], 0).context, undefined);
+	assert.equal(giveResults([], 0, base).context, undefined);
 });
 
 test("a long goal is cut in a result, so one worker's page of a goal does not fill the cap", async () => {

@@ -12,7 +12,7 @@
 // session on it, or to the starting session. An orchestrator gets the result as
 // a prompt. In a session the user talks to it waits for their next prompt
 // (results.ts), and one that waits is reported. A done thread has no session, so
-// there the Agent's main session gets the result. With the close the work of the
+// there the Agent's main sessions get the result. With the close the work of the
 // session is over, whatever came of the Task, and the host hears so once the
 // result is left: it keeps the session, so that the user can still talk to it,
 // until they have seen the result, and then ends it. A host from before this ends
@@ -231,7 +231,7 @@ export function resultOf(record: TaskRecord, root: string): { text: string; line
 
 /**
  * Reports the closed Task of a worker or an orchestrator to the session that started it, or to the
- * Agent's main session when that one has ended or none is given (the work of a done thread): the
+ * Agent's main sessions when that one has ended or none is given (the work of a done thread): the
  * result is left there for the user's next prompt (results.ts); a starting session the user does
  * not talk to goes on by itself, so it gets a prompt.
  * Returns whether the result is where its session finds it, and the line that
@@ -243,9 +243,10 @@ export function reportResult(record: TaskRecord, starter: HostSession | undefine
 	const receiver = receiverOf(starter, agent, host, env);
 	if (isActor(receiver, hostSessionOf(env), host, env)) return undefined;
 	try {
-		if (host && receiver.session && takesPrompts(receiver.session, env)) {
-			host.prompt(receiver.session.id, resultPrompt(record, root));
-			return { reached: true, line: `told session ${receiver.session.id}, which started this work, of the result` };
+		const goesOn = receiver.sessions.find((session) => takesPrompts(session, env));
+		if (host && goesOn) {
+			host.prompt(goesOn.id, resultPrompt(record, root));
+			return { reached: true, line: `told session ${goesOn.id}, which started this work, of the result` };
 		}
 		return { reached: true, line: `the result of Task ${record.id} waits for ${leaveFor({ asked: starter, agent, ...resultOf(record, root) }, receiver, host, env)}` };
 	} catch (error) {
