@@ -1,11 +1,11 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { delimiter, dirname, join } from 'node:path';
-import { machineCacheDir } from '../machine-paths.ts';
 import { onlyPages } from '../pages.ts';
 import { missingOnPath } from '../path-lookup.ts';
 import { describeBuild, folderOnTrial } from './folder.ts';
 import { Overran, type Ran, run, TRIAL_PROGRAMS } from './program.ts';
 import { Fell, Paused } from './outcome.ts';
+import { buildsCache, workFolder } from './work-folder.ts';
 
 const REPOSITORY = 'https://github.com/kinesium/kalfa';
 export const DEVELOP = 'develop';
@@ -17,7 +17,6 @@ const PACKAGES_MS = 180_000;
 const BUILD_MS = 60_000;
 
 const COPY = 'source.git';
-const WORK = 'work-';
 
 const NOT_FOR_A_BUILD = /^(?:GIT_|KALFA_|BOOSTER_|CLAUDE|NODE_ENV$|NODE_OPTIONS$|npm_(?!config_))/;
 
@@ -27,7 +26,6 @@ export const ownEnvironment = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => Obj
 /** The same with the Node of this kalfa first. */
 export const withThisNode = (env: NodeJS.ProcessEnv): NodeJS.ProcessEnv => ({ ...ownEnvironment(env), PATH: [dirname(process.execPath), env.PATH].filter(Boolean).join(delimiter) });
 
-const buildsCache = (env: NodeJS.ProcessEnv): string => join(machineCacheDir(env), 'builds');
 const copyOf = (env: NodeJS.ProcessEnv): string => join(buildsCache(env), COPY);
 const repositoryOf = (env: NodeJS.ProcessEnv): string => env.KALFA_REPOSITORY || REPOSITORY;
 
@@ -108,9 +106,7 @@ function orFell(out: Ran, what: string): void {
 
 /** Builds `commit` in an empty folder and unpacks its package beside the live build; returns that folder. */
 export function build(env: NodeJS.ProcessEnv, commit: string, branch?: string): string {
-	const cache = buildsCache(env);
-	for (const name of readdirSync(cache)) if (name.startsWith(WORK)) rmSync(join(cache, name), { recursive: true, force: true });
-	const work = mkdtempSync(join(cache, WORK));
+	const work = workFolder(env, 'build');
 	try {
 		const [source, archive, packed] = [join(work, 'source'), join(work, 'source.tar'), join(work, 'packed')];
 		mkdirSync(source);

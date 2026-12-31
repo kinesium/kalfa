@@ -1,6 +1,7 @@
 // A small program in the place of kalfa, in a repository in the place of
 // GitHub's: it builds in a moment, and each commit says what is broken in it.
-import { execFileSync } from 'node:child_process';
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { adapters } from '../src/adapters/index.ts';
@@ -10,7 +11,7 @@ import type { BuildsJson } from '../src/cli/json.ts';
 import { currentLink, liveBuild } from '../src/core/builds/folder.ts';
 import { captureIo, tempDir } from './helpers.ts';
 
-export type Fault = 'none' | 'build' | 'smoke' | 'hangs' | 'reads-nothing' | 'writes' | 'hook' | 'install' | 'update';
+export type Fault = 'none' | 'build' | 'smoke' | 'hangs' | 'reads-nothing' | 'writes' | 'hook' | 'install' | 'update' | 'kills';
 
 const PROGRAM = `#!/bin/sh
 fault=@FAULT@
@@ -23,12 +24,18 @@ case "$fault $*" in
 'install setup install') echo 'kalfa setup install: the settings are gone' >&2; exit 1 ;;
 *' setup install') [ ! -e "$HOME/no-install" ] || exit 1 ;;
 'update setup update state --json') exit 1 ;;
+'kills task list --json') kill -9 $PPID; exit 1 ;;
 'writes task list --json') echo more >> "$memory/personal/fact.md" ;;
 'hook claude '*) exit 1 ;;
 esac
 items='[{}]'
 [ "$fault" = reads-nothing ] && items='[]'
 [ -d "$memory" ] || items='[]'
+if [ "$*" = 'setup doctor --json' ] && [ -e "$HOME/kill-in-switch" ]; then
+	rm "$HOME/kill-in-switch"
+	kill -9 $PPID
+	exit 1
+fi
 case "$*" in
 'setup doctor --json') echo '{"schema":2,"harnesses":[{"name":"claude","changes":["skills: link @NAME@"]}]}' ;;
 *--json) printf '{"schema":2,"tasks":%s,"plans":%s,"items":%s,"agents":%s,"requests":%s,"modules":[{}]}\\n' "$items" "$items" "$items" "$items" "$items" ;;
@@ -44,7 +51,7 @@ for (const file of ['kalfa', 'kalfa-hook']) {
 	chmodSync('dist/' + file, 0o755);
 }
 `;
-const PACK = `import { execFileSync } from 'node:child_process';
+const PACK = `import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 mkdirSync(process.argv[2], { recursive: true });
 execFileSync('tar', ['-czf', process.argv[2] + '/kalfa.tar.gz', 'dist', 'package.json']);
@@ -63,6 +70,8 @@ export interface World {
 	update(...args: string[]): Promise<BuildsJson>;
 	/** The same for a person: the exit code and what it says. */
 	say(...args: string[]): Promise<{ code: number; out: string; err: string }>;
+	/** Runs it in a process of its own, which a build of the fault `kills` kills in its trial, and any build in the switch to it when `at` says so. */
+	killed(at: 'trial' | 'switch', ...args: string[]): void;
 	/** The commands that builds were asked in this home, and not in a trial. */
 	calls(): string[];
 	live(): string | undefined;
@@ -122,6 +131,12 @@ export function buildsWorld({ follows = 'dev', installed = true } = {}): World {
 			git,
 			update: async (...args) => JSON.parse((await runUpdate([...args, '--json'], env, root())).out) as BuildsJson,
 			say: (...args) => runUpdate(args, env, root()),
+			killed: (at, ...args) => {
+				if (at === 'switch') writeFileSync(join(home, 'kill-in-switch'), '');
+				const run = `import { runUpdate } from ${JSON.stringify(import.meta.url)}; await runUpdate(${JSON.stringify(args)}, process.env, ${JSON.stringify(root())});`;
+				const { signal, stderr } = spawnSync(process.execPath, ['--input-type=module', '-e', run], { env, encoding: 'utf8' });
+				assert.equal(signal, 'SIGKILL', stderr);
+			},
 			calls: () => (existsSync(join(home, 'calls')) ? readFileSync(join(home, 'calls'), 'utf8').trim().split('\n') : []),
 			live: () => liveBuild(env)?.commit,
 		};

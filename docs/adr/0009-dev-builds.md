@@ -36,6 +36,8 @@ The kalfa that is live runs the trial and judges it.
 2. *The memory.* The build reads a copy of this machine's Memory homes and settings. It has to answer everything that a session host reads, the first hooks of a session, an install without a write, and the question about its own state, since a build that cannot do that would be the last one that comes by itself.
 
 The copy is made under the lock of the homes, so it never holds half of a write, and the sync is off in it and git may reach no remote.
+It lies in kalfa's cache, where one run at a time works, and each run first removes what a killed one left there.
+The temporary folder of the system is no place for it, since the trials of other homes lie there too and nothing tells a running one from a left one.
 Reading the real files with a promise not to write was rejected, because the promise would be that of the build on trial.
 A read that changes the copy is a fault for that reason.
 
@@ -45,6 +47,8 @@ The trial compares no numbers, only whether something is found at all, since a c
 
 After the switch the new build runs `kalfa setup install`, so skills and hooks that are new or gone follow it.
 When that fails and the version before can still do it, the version before runs again.
+A switch is noted in the state before the link moves, and the note goes when the install is done.
+So the run after one that was killed in between does the install, although the live build is the newest by then.
 
 ## A build that falls
 

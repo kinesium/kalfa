@@ -46,6 +46,8 @@ const stateSchema = z.object({
 	fell: fallSchema.optional(),
 	fallen: z.array(fallSchema).default([]),
 	overran: commitField.optional(),
+	/** A switch goes on, or was killed: the harnesses may not have the skills and hooks of the live build yet. */
+	switching: z.boolean().optional(),
 	installed: z.object({ live: z.string(), harnesses: z.array(harnessChangesSchema) }).optional(),
 });
 
@@ -87,12 +89,13 @@ function whileLocked<T>(path: string, waitMs: number, work: () => T): { result: 
 	}
 }
 
-/** Changes the state, and what lives behind the link, as the only process that does. */
-export function changeBuilds(env: NodeJS.ProcessEnv, change: (state: BuildsState) => void): void {
+/** Changes the state, and what lives behind the link, as the only process that does. `keep` writes the state at once, for what the next run has to know when this one is killed. */
+export function changeBuilds(env: NodeJS.ProcessEnv, change: (state: BuildsState, keep: () => void) => void): void {
 	const done = whileLocked(beside(env, 'builds.lock'), CHANGE_WAIT_MS, () => {
 		const state = readBuilds(env);
-		change(state);
-		writeWhole(statePath(env), `${JSON.stringify({ ...state, fallen: state.fallen.slice(-MOST_FALLS) }, null, 2)}\n`);
+		const keep = () => writeWhole(statePath(env), `${JSON.stringify({ ...state, fallen: state.fallen.slice(-MOST_FALLS) }, null, 2)}\n`);
+		change(state, keep);
+		keep();
 	});
 	if (!done) throw new RefusedBuild('busy', 'another process has been changing the live build for a minute');
 }

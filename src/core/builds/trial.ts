@@ -1,5 +1,4 @@
-import { constants, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { constants, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, join } from 'node:path';
 import { isScalar, isSeq, parseDocument } from 'yaml';
 import type { Adapter } from '../../adapters/adapter.ts';
@@ -14,6 +13,7 @@ import { HOST_READS } from './host-reads.ts';
 import { Fell, Paused } from './outcome.ts';
 import { type Ran, run, TRIAL_PROGRAMS } from './program.ts';
 import { withThisNode } from './source.ts';
+import { workFolder } from './work-folder.ts';
 
 const SMOKE_MS = 360_000;
 const READ_MS = 20_000;
@@ -40,7 +40,7 @@ const environmentOf = (env: NodeJS.ProcessEnv, home: string, path: string | unde
 
 /** The build installs, works and goes away again on a machine that never had kalfa. */
 export function tryInEmptyHome(env: NodeJS.ProcessEnv, dir: string, limitMs = SMOKE_MS): void {
-	const home = mkdtempSync(join(tmpdir(), 'kalfa-trial-'));
+	const home = workFolder(env, 'trial');
 	try {
 		const out = run(programOf(dir), ['setup', 'doctor', '--smoke'], { cwd: home, env: environmentOf(env, home, withThisNode(env).PATH), limitMs, alone: true });
 		if (!out.ok) throw new Fell('empty-home', out.why);
@@ -161,7 +161,7 @@ function answersHook({ ok, stdout }: Ran): boolean {
  * build cannot do there either is not held against it.
  */
 export function tryOnMemory(env: NodeJS.ProcessEnv, adapters: readonly Adapter[], liveDir: string, dir: string): void {
-	const root = mkdtempSync(join(tmpdir(), 'kalfa-trial-'));
+	const root = workFolder(env, 'trial');
 	try {
 		const machine = copyOfMachine(env, adapters, root);
 		const call = (build: string, program: string, args: readonly string[], input?: string) =>

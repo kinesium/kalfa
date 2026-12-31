@@ -313,7 +313,7 @@ The exit code is 0 whenever the document is printed; a wrong command line has no
 - `busy` stands there while any process builds or tries a kalfa.
 - `refused` has a `reason` and a `message` when `try` or `back` did not do what was asked: `follows-release`, `no-branch`, `in-develop`, `no-before` or `busy`.
 - When the live kalfa answers nothing, `<before.program> setup update back` brings the version before.
-- End the command with its whole process group, as you would npm. At no moment does half a build go live.
+- End the command with its whole process group, as you would npm. At no moment does half a build go live, and the next run finishes a switch that was cut off.
 
 A new `kind`, `step` or `reason` can come at any time, and a new `state` raises `schema`.
 

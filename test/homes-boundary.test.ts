@@ -196,7 +196,7 @@ const NO_HOME: Record<string, string> = {
 	'setup uninstall': 'removes what install wrote in the user folder',
 	'setup link': 'links kalfa into the PATH',
 	'setup unlink': 'takes the links away',
-	'setup update': 'the folder of versions; its trial reads a copy of the homes, which it removes: test/builds-fall.test.ts',
+	'setup update': 'the folder of versions; its trial reads a copy of the homes, which it removes: test/builds-killed.test.ts',
 	'setup update try': 'the same, with a branch',
 	'setup update back': 'the folder of versions',
 	'setup update state': 'the state of the builds',
