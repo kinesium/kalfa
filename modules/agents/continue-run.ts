@@ -4,7 +4,8 @@
 // is still the other machine's, so a run that is refused, or that something
 // ends at any point, is done again by the same command: it finds the code that
 // is here already, and by a note the session that it was about to start or to
-// prompt.
+// prompt. A host that answers too late can still make that session, so the next run
+// looks for it for as long as it can come (start-once.ts).
 import { rmSync } from 'node:fs';
 import { z } from 'zod';
 import type { Adapter } from '../../src/adapters/adapter.ts';
@@ -12,7 +13,7 @@ import type { ContinuedJson } from './json.ts';
 import { plural } from '../../src/cli/output.ts';
 import { Refusal } from '../../src/cli/refusal.ts';
 import type { HostAgentSession, HostOf } from '../../src/core/agent-host.ts';
-import { KalfaError } from '../../src/core/errors.ts';
+import { HostRefused, KalfaError } from '../../src/core/errors.ts';
 import { hasCommit } from '../../src/core/git.ts';
 import { type HostSession, isElsewhere, sessionHere, sessionWords } from '../../src/core/host-session.ts';
 import { readLine, writeLine } from '../../src/core/line-of-work.ts';
@@ -26,6 +27,7 @@ import { agentSessions, awayOf, type AwayWork, checkOthers, checkOwn, type Groun
 import { type CodeHere, continuePrompt } from './continue-prompts.ts';
 import { moveSide, sideHeldBy } from './elsewhere.ts';
 import { MAIN_STARTER, setStarter } from './start.ts';
+import { lookSince } from './start-once.ts';
 import { isLive } from './threads.ts';
 
 export interface ContinueDeps {
@@ -55,8 +57,10 @@ const noteSchema = z.object({
 	others: z.array(z.string()),
 	/** The open session that was to get the prompt; none when a new one was to start. */
 	prompted: z.string().optional(),
+	/** When the host was last known to be at it. */
 	at: z.iso.datetime({ offset: true }),
 });
+type Note = z.infer<typeof noteSchema>;
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -191,39 +195,68 @@ function starterOf({ partOf, role }: Work, { host, own }: Ground, view: View): H
 	return sessionHere(host.name, teller?.id ?? MAIN_STARTER, env);
 }
 
+/** The note of the last run that did not come to its end, while it says something of the sessions here. */
+function noteLeft({ home }: Pick<View, 'home'>): Note | undefined {
+	const note = readJson(goingOnPath(home), noteSchema);
+	return note && Date.now() - Date.parse(note.at) <= NOTE_MS ? note : undefined;
+}
+
+/** The session that the host started for the run that left the note, also one that shows only now. */
+function sessionMadeFor({ task, dir, others, at }: Note, role: Work['role'], { env, ...view }: View): Promise<HostAgentSession | undefined> {
+	const { host } = view.host();
+	return lookSince(at, () =>
+		sessionsIn(dir, agentSessions(host)).find((session) => {
+			const line = readLine(env, sessionHere(host.name, session.id, env));
+			return session.role === role && !others.includes(session.id) && (!line || line.task === task);
+		}),
+	);
+}
+
 /** The session that a run before this one started, or gave its prompt, and did not write down. */
-function sessionOfStoppedRun({ record, project, role }: Work, view: View): { session: HostAgentSession; how: 'started' | 'went-on'; dir: string } | undefined {
-	const note = readJson(goingOnPath(view.home), noteSchema);
-	if (!note || note.task !== record.id || note.project !== project || Date.now() - Date.parse(note.at) > NOTE_MS) return undefined;
-	const { host, sessions } = view.host();
+async function sessionOfStoppedRun({ record, project, role }: Work, view: View): Promise<{ session: HostAgentSession; how: 'started' | 'went-on'; dir: string } | undefined> {
+	const note = noteLeft(view);
+	if (!note || note.task !== record.id || note.project !== project) return undefined;
 	if (note.prompted) {
-		const session = sessions.find(({ id }) => id === note.prompted);
+		const session = view.host().sessions.find(({ id }) => id === note.prompted);
 		// One that is idle has not begun, or has ended a turn: a second prompt does no harm.
 		return session && session.doing !== 'idle' ? { session, how: 'went-on', dir: note.dir } : undefined;
 	}
-	const session = sessionsIn(note.dir, sessions).find((each) => {
-		const line = readLine(view.env, sessionHere(host.name, each.id, view.env));
-		return each.role === role && !note.others.includes(each.id) && (!line || line.task === record.id);
-	});
+	const session = await sessionMadeFor(note, role, view);
 	return session && { session, how: 'started', dir: note.dir };
 }
 
+/** Brings the start of another Task that a run before this one left open to its end, since the note of this one takes its place: its session gets the line of work by which the next run of that Task finds it. */
+async function endOtherRun({ record, project }: Work, view: View): Promise<void> {
+	const note = noteLeft(view);
+	if (!note || note.prompted || (note.task === record.id && note.project === project)) return;
+	const other = view.work.find((each) => each.record.id === note.task && each.project === note.project);
+	const made = other && (await sessionMadeFor(note, other.role, view));
+	if (!made) return;
+	const session = sessionHere(view.host().host.name, made.id, view.env);
+	if (!readLine(view.env, session)) writeLine(view.env, session, { task: note.task, repo: note.dir });
+}
+
 /** Has a session go on in `dir`: the open one of before, when it takes the prompt at once, else a new one. */
-function goOnIn(dir: string, prompt: string, work: AwayWork, { agent, host, own, sessions }: Ground, view: View): string {
+async function goOnIn(dir: string, prompt: string, work: AwayWork, { agent, host, own }: Ground, view: View): Promise<string> {
 	const { record: { id }, project, role, from: { machine } } = work;
 	const stays = `Task ${id} is still ${machine}'s, its code is in ${dir}, and the same step goes on from there`;
-	const note = goingOnPath(view.home);
-	writeJson(note, { project, task: id, dir, others: sessions.map((session) => session.id), ...(own && { prompted: own.id }), at: new Date().toISOString() });
+	await endOtherRun(work, view);
+	const path = goingOnPath(view.home);
+	const others = agentSessions(host).map((session) => session.id);
+	const writeNote = () => writeJson(path, { project, task: id, dir, others, ...(own && { prompted: own.id }), at: new Date().toISOString() });
+	writeNote();
 	try {
 		if (!own) return host.start(dir, agent.name, role, prompt);
 		const notReady = host.promptIfReady(own.id, prompt);
 		if (notReady === undefined) return own.id;
 		// It got nothing, so what it does now is no sign of this run.
-		rmSync(note, { force: true });
+		rmSync(path, { force: true });
 		const now = agentSessions(host).find((session) => session.id === own.id);
 		throw new Refusal(now?.doing === 'asking' ? 'asks' : 'at-work', `${host.name} session ${own.id}, which had Task ${id} here, cannot take it back now: ${notReady}. ${stays}`);
 	} catch (error) {
 		if (!(error instanceof KalfaError) || error instanceof Refusal) throw error;
+		if (error instanceof HostRefused) rmSync(path, { force: true });
+		else writeNote();
 		throw new Refusal('not-started', `${host.name} ${own ? `could not give session ${own.id} the prompt` : `could not start the ${role} session`}: ${error.message}. ${stays}`);
 	}
 }
@@ -274,14 +307,14 @@ async function continueWork(env: NodeJS.ProcessEnv, id: string, project: string 
 		return { action: 'continue', task: id, project: work.project, agent: ground.agent.name, role, from, how, session, dir, branch, code, notes: [...thereNotes(away, view, offline), ...notes] };
 	};
 
-	const stopped = sessionOfStoppedRun(away, view);
+	const stopped = await sessionOfStoppedRun(away, view);
 	if (stopped) return done(stopped.how, stopped.session.id, stopped.dir, groundOf(work, view), []);
 	const ground = readyFor(away, view);
 	const code = branch ? await bring(away, ground, view, deps) : undefined;
 	const dir = code?.path ?? ground.main;
 	const partsAway = view.work.filter((each) => each.partOf?.record === work.record && awayOf(each, view)).map((each) => each.record.id);
 	const prompt = continuePrompt({ work: away, mode: modeInWork(work.record, work.project, env), agent: ground.agent.name, starter: starterOf(work, ground, view), isBack: !!ground.own, code, partsAway, isPart: !!work.partOf && !!leaderHere(work.partOf, view) });
-	const session = goOnIn(dir, prompt, away, ground, view);
+	const session = await goOnIn(dir, prompt, away, ground, view);
 	const { bundle, applied } = code?.brought ?? {};
 	const came = bundle && { commits: bundle.commits, edits: !!bundle.edits, files: away.offers[0]!.about?.files, untracked: bundle.untracked.names.length + bundle.untracked.more, leftOut: bundle['left-out'].length, kept: applied?.kept };
 	const ahead = code?.ahead ? [`origin has ${plural(code.ahead, 'commit')} on ${code.branch} that are not in this code; the session is told to join them`] : [];

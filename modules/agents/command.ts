@@ -51,6 +51,7 @@ import { applyVerb, checkWritable, heldBy, isFromConversation, isLive, newThread
 import { requestDetailJson, requestJson, threadDetail, threadItem, waitLine } from './view.ts';
 import { hostTextIn, isFromNoSession, type NoteCaller, type NoteOrder, type NoteStarted, startedJson, starterIn, startFromNote } from './note-start.ts';
 import { bringTask, mainStarterWords, MODULE, type StartDeps, type Started, type Work } from './start.ts';
+import { startOnce } from './start-once.ts';
 import { checkThreadStart, startThreadWorker, startWorker, type WorkerDeps, type WorkerOrder } from './worker.ts';
 
 interface Context {
@@ -331,7 +332,7 @@ async function threadWorker(id: string, { values, words }: WorkerArgs, io: Io, m
 		takeAnswerBack(thread.home, id, { by: agent.name, at: now(), text: `The work goes on after the answer, so the thread is taken again and another answer follows. A worker starts for: ${order.goal || 'the work of its Task'}` });
 		say(io, `'${id}' is taken again: its answer does not stand any more, so answer it again once the work is done, also when no worker starts now.`);
 	}
-	const { started, note } = startThreadWorker(thread, agent, order, deps);
+	const { started, note } = await startThreadWorker(thread, agent, order, deps);
 	let noted = '; the thread notes it';
 	try {
 		if (moves) moveSide(thread, 'receiver', ctx.session!);
@@ -376,7 +377,8 @@ async function ownWorker({ values, words }: WorkerArgs, io: Io, machine: Machine
 	const order: WorkerOrder = { ...where, ...given, mode: own && modeOf(own, io.env) };
 	const goesOn = { ...deps, here: values.here };
 	for (const line of await bringTask(agent, 'worker', order, goesOn, machine.homeSyncOf)) say(io, line);
-	const started = startWorker({ starter: session }, agent, order, goesOn);
+	const source = { starter: session };
+	const started = await startOnce('worker', source, agent, order, goesOn, (host) => startWorker(source, agent, order, { ...goesOn, host }));
 	printStart(io, agent, started, '', tellsLater(ctx));
 	if (own) io.out(listPart(own, taskPart(own, started.task, mainCheckout(started.dir)), order.mode, io.env));
 	return 0;
@@ -500,7 +502,9 @@ async function orchestrate(args: string[], io: Io, machine: Machine): Promise<nu
 	const order = { name, ...given, plan };
 	const goesOn = { ...deps, here: values.here };
 	for (const line of await bringTask(agent, 'orchestrator', order, goesOn, machine.homeSyncOf)) say(io, line);
-	printOrchestrator(io, agent, startOrchestrator({ starter: session }, agent, order, goesOn), undefined);
+	const source = { starter: session };
+	const started = await startOnce('orchestrator', source, agent, order, goesOn, (host) => startOrchestrator(source, agent, order, { ...goesOn, host }));
+	printOrchestrator(io, agent, started, undefined);
 	return 0;
 }
 

@@ -797,6 +797,17 @@ In the main checkout nothing tells which of two late sessions has which Task, un
 kalfa has written it down for one of them. So a start with a name first brings such an open
 ask of another card there to its end, and the second card can wait half a minute for it.
 
+The same holds for each start that a session makes, with a Note or without one: a worker,
+the worker of a request thread and an orchestrator. At first only the start by the session
+host looked for a late session, and the same command of a session started a second one
+beside it. Now it takes the late one, says so, and has the close report to the session that
+ran it last.
+Starts with a name take their turn with those from Notes, since they share the main
+checkout. A start on a branch by a session takes none: it builds a worktree of its own, and
+several that a main session gives out in one go would run into the limit of the wait.
+`kalfa agents continue` looks in the same way, by the note of its own that names the
+session it was about to start ([ADR 0004](0004-memory-on-more-than-one-machine.md)).
+
 One case stays open. When the session comes only after the half minute, and the next call
 has started another one by then, two have one Task. A longer wait would make that rarer,
 but the start of each other card waits behind it.

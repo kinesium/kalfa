@@ -9,6 +9,7 @@ import type { AgentHost } from '../../src/core/agent-host.ts';
 import { isAgentPrompt } from '../../src/core/agent-host.ts';
 import { continuePrompt } from '../../src/core/continue-word.ts';
 import { dispatch } from '../../src/core/dispatcher.ts';
+import { HostRefused } from '../../src/core/errors.ts';
 import { type CoreEvent, noticesOf } from '../../src/core/events.ts';
 import { readLine, writeLine } from '../../src/core/line-of-work.ts';
 import { memoryHome } from '../../src/core/memory/homes.ts';
@@ -94,7 +95,7 @@ test('--name goes with neither --branch nor --base, and a name that another Task
 
 test('a start that the host refused, and one whose session ended, run again with the same Task', async () => {
 	const { base, infra, main, repo, host, sessions } = ownMachine();
-	const failed = await worker(infra, main, args(), { ...host, start: () => { throw new Error('the core is down'); } });
+	const failed = await worker(infra, main, args(), { ...host, start: () => { throw new HostRefused('the core is down'); } });
 	assert.match(failed.error ?? '', /^booster could not start the worker session: the core is down\. Task why-slow stays open, so the same command can run again$/);
 	assert.equal(readRecord(repo.main, 'why-slow', base)?.header.session, undefined, 'no session has it yet');
 	const again = await worker(infra, inSession(base, 'i2'), args(), host);

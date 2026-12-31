@@ -576,7 +576,10 @@ that it has work.
 The records change last. Until then the Task is the other machine's, so a step
 that was refused late, or killed, is finished by the same command: code that is
 here already is not brought twice, and a note beside the Shared home names the
-sessions that lived before, which shows whether a session was started. A machine
+sessions that lived before, which shows whether a session was started. The session
+host can also make it and answer too late. So the next step looks for it for half a
+minute, unless the host itself said that it started none. There is one note, so a step
+for another Task first brings an open start to its end. A machine
 learns with its next sync that a Task left it. The lines of work, which stay on
 each machine, say which session had the Task, and the history of the Shared home
 says when the other machine got it, so nothing more travels and no older kalfa

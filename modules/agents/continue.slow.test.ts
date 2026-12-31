@@ -3,13 +3,16 @@
 // had it, and the list says beforehand what the step does. What it refuses is in
 // continue-refused.slow.test.ts.
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
+import { HostRefused } from '../../src/core/errors.ts';
 import { sessionHere } from '../../src/core/host-session.ts';
 import { readLine } from '../../src/core/line-of-work.ts';
 import { captureIo, tempDir } from '../../test/helpers.ts';
+import { lateHost, showsAfterLook, starts, TOO_LATE } from '../../test/late-fixtures.ts';
 import { named, promptsOf } from '../../test/request-fixtures.ts';
+import { goingOnPath } from '../sync/api.ts';
 import { commit, git, statusOf, write } from '../sync/bundle-fixtures.ts';
 import { findCommand } from './command.ts';
 import { APP, doing, opens, type Place, section, started, task, twoPlaces } from './continue-fixtures.ts';
@@ -180,6 +183,65 @@ test('the same step clicked twice at once starts one session, and one that ended
 	const next = await two.continues(['feat-x']);
 	assert.deepEqual([next.json.how, next.json.session!.id, two.calls.length], ['started', two.sessions[0]!.id, 2]);
 	assert.equal((await two.continues(['feat-x'])).json.how, 'here');
+});
+
+for (const [when, isLater] of [['before the same step comes again', false], ['while the same step looks for it', true]] as const) {
+	test(`a session that the host made too late, and that shows ${when}, goes on with the Task, and none starts beside it`, async () => {
+		const { one, two } = await twoPlaces();
+		await started(one);
+		await two.lists();
+		const { host, made, show } = lateHost(two);
+		const first = await two.continues(['feat-x'], { host });
+		assert.equal(first.json.refused!.reason, 'not-started');
+		assert.match(first.json.refused!.message, /deadline exceeded.*Task feat-x is still one's/s);
+		assert.deepEqual(two.record('feat-x').header.starter, named('one-main'));
+		const { id } = made[0]!;
+		if (!isLater) show();
+		const { json, err } = await two.continues(['feat-x'], isLater ? { host: showsAfterLook(two.host, show) } : {});
+		assert.equal(err, '');
+		assert.deepEqual([json.how, json.session!.id, json.dir], ['started', id, two.treeOf()]);
+		assert.equal(readLine(two.env, sessionHere('booster', id, two.env))?.task, 'feat-x');
+		assert.deepEqual(two.record('feat-x').header.starter, named('main', 'two'));
+		assert.equal((await two.continues(['feat-x'])).json.how, 'here');
+		assert.equal(starts(two), 1);
+	});
+}
+
+test('a host that started none starts one at the next step: at once where it said so, else when no session can come any more', async () => {
+	const { one, two } = await twoPlaces();
+	await started(one);
+	await two.lists();
+	const failing = (error: Error) => ({ host: { ...two.host, start: () => { throw error; } } });
+	assert.equal((await two.continues(['feat-x'], failing(TOO_LATE))).json.refused!.reason, 'not-started');
+	const note = goingOnPath(two.home);
+	const asked = JSON.parse(readFileSync(note, 'utf8'));
+	writeFileSync(note, JSON.stringify({ ...asked, at: new Date(Date.now() - 31_000).toISOString() }));
+	assert.equal((await two.continues(['feat-x'], failing(new HostRefused('booster new: no room')))).json.refused!.reason, 'not-started');
+	assert.equal(existsSync(note), false, 'its no leaves nothing to look for');
+	const { json } = await two.continues(['feat-x']);
+	assert.deepEqual([json.how, starts(two)], ['started', 1]);
+});
+
+test('two Tasks with a name whose sessions both come late: the step for the second waits for the first one, and each gets its own', async () => {
+	const { one, two } = await twoPlaces();
+	opens(one, 'one-main', one.app, { role: 'main' });
+	for (const id of ['first', 'second']) task(one, id, { starter: named('one-main'), session: named(`one-${id}`) });
+	await one.leaves();
+	await two.lists();
+	const { host, made, show } = lateHost(two);
+	assert.equal((await two.continues(['first'], { host })).json.refused!.reason, 'not-started');
+	const first = made[0]!.id;
+	setTimeout(show, 700);
+	assert.equal((await two.continues(['second'], { host })).json.refused!.reason, 'not-started');
+	const second = made[0]!.id;
+	assert.notEqual(second, first);
+	show();
+	const doneSecond = await two.continues(['second']);
+	assert.deepEqual([doneSecond.json.how, doneSecond.json.session!.id], ['started', second]);
+	doing(two, first, 'idle');
+	const doneFirst = await two.continues(['first']);
+	assert.deepEqual([doneFirst.json.how, doneFirst.json.session!.id], ['went-on', first]);
+	assert.equal(starts(two), 2);
 });
 
 test("an orchestrator's Task goes on with its parts: each comes with the same command, and reports to the orchestrator here", async () => {

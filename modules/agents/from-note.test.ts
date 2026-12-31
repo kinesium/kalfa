@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { UsageError } from '../../src/cli/command.ts';
 import type { AgentHost } from '../../src/core/agent-host.ts';
-import { KalfaError } from '../../src/core/errors.ts';
+import { HostRefused } from '../../src/core/errors.ts';
 import type { CoreEvent } from '../../src/core/events.ts';
 import { settingsPath } from '../../src/core/settings.ts';
 import { readRecord } from '../../src/core/task-store.ts';
@@ -108,7 +108,7 @@ test('what the Note says is not given beside it: a wrong command line', async ()
 test('after a refusal of the session host the same command goes on with the Task that the Note names, and another one is refused', async () => {
 	const setup = await marked();
 	const { base, get, host, root, start } = setup;
-	const down: AgentHost = { ...host, start: () => { throw new KalfaError('booster is full'); } };
+	const down: AgentHost = { ...host, start: () => { throw new HostRefused('booster is full'); } };
 	assert.match((await start(['--branch', 'feat/own'], down)).error ?? '', /booster is full/);
 	assert.deepEqual((await get()).task, { id: 'feat-own' });
 	assert.equal(readRecord(root, 'feat-own', base)!.header.status, 'open');

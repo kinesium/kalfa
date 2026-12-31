@@ -7,7 +7,7 @@ import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import type { ContinueJson, ContinueReason } from './json.ts';
 import { registryPath } from '../../src/core/agents.ts';
-import { KalfaError } from '../../src/core/errors.ts';
+import { HostRefused, KalfaError } from '../../src/core/errors.ts';
 import { HOME_FORMAT } from '../../src/core/memory/home-format.ts';
 import { tryFileLock } from '../../src/core/memory/home-lock.ts';
 import { tempDir } from '../../test/helpers.ts';
@@ -82,7 +82,7 @@ test('a repository without an Agent, a clone or a place in the Project list, and
 	two.write({ [registryPath('').replace(/^\//, '')]: `schema: 1\nagents:\n  work:\n    store: ${APP}\n` });
 
 	// The code is here after this one, and the Task is not.
-	const refused = await two.continues(['feat-x'], { host: { ...two.host, start: () => { throw new KalfaError('booster new: no terminal'); } } });
+	const refused = await two.continues(['feat-x'], { host: { ...two.host, start: () => { throw new HostRefused('booster new: no terminal'); } } });
 	assert.equal(refused.json.refused!.reason, 'not-started');
 	assert.match(refused.json.refused!.message, /^booster could not start the worker session: booster new: no terminal\. Task feat-x is still one's, its code is in \S+feat-x, and the same step goes on from there$/);
 	assert.deepEqual(two.record('feat-x').header.starter, named('one-main'));
