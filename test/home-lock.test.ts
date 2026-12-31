@@ -225,6 +225,32 @@ test('a write waits for another git in the home, and writes nothing while that o
 	assertClean(on.home);
 });
 
+test('a write waits for a git that works in another folder and has the home in its environment alone, and that one keeps its lock', async () => {
+	const on = machine();
+	const branch = git(on.home, 'symbolic-ref', 'HEAD');
+	const [lock, go] = [join(on.home, '.git', `${branch}.lock`), join(on.folder, 'go')];
+	const commit = (name: string) => commitHome(on.home, { write: [{ path: on.file(name), text: name }] }, name);
+
+	const input = `printf 'start\\nupdate ${branch} HEAD\\nprepare\\n'; while [ ! -e '${go}' ]; do sleep 0.02; done`;
+	const other = spawn('sh', ['-c', `(${input}) | git update-ref --stdin`], { cwd: tempDir(), env: { ...process.env, GIT_DIR: join(on.home, '.git') }, stdio: 'ignore' });
+	const ended = once(other, 'close');
+	try {
+		while (!existsSync(lock)) await new Promise((done) => setTimeout(done, 5));
+		utimesSync(lock, 0, 0);
+		assert.throws(() => commit('blocked.md'), /another git command works in it \(.*\.lock\), so this change was not written/);
+		assert.deepEqual([existsSync(on.file('blocked.md')), existsSync(lock)], [false, true]);
+		spawn('sh', ['-c', `sleep 0.3; : > '${go}'`], { stdio: 'ignore' }).unref();
+		commitHandEdits(on.home, 30_000);
+		assert.equal(existsSync(lock), false);
+	} finally {
+		writeFileSync(go, '');
+	}
+	await ended;
+	commit('waited.md');
+	assert.deepEqual(subjects(on.home), ['waited.md', 'first']);
+	assertClean(on.home);
+});
+
 test('booster, which changes its notes without the lock, stops no write, and no half or unfinished note gets into a commit', async () => {
 	const on = machine();
 	const written = Array.from({ length: 60 }, (_, n) => `write ${n}`);

@@ -256,11 +256,9 @@ an index lock older than a minute counted as dead. Age proves nothing, though: g
 holds that lock for as long as the editor of a commit is open. The next write now
 looks at the processes of the machine, and removes the files only when no living
 git is in the home, in the folder of the sync beside it, or was sent there by its
-command line (`src/core/memory/git-locks.ts`). A git whose folder cannot be seen
-counts as at work there. A git that lives keeps its locks, and the write fails with
-the reason. A git that only its environment (`GIT_DIR`) sends to the home from
-another folder is not seen, unless it changes files, since it goes to the home for
-that.
+command line or by `GIT_DIR` in its environment (`src/core/memory/git-locks.ts`).
+A git whose folder cannot be seen counts as at work there. A git that lives keeps
+its locks, and the write fails with the reason.
 
 ## Amendment 2026-12-13: parts of the context give way at the cap
 

@@ -5,7 +5,7 @@
 // nothing: git holds one for as long as an editor is open. So one goes only when
 // no living git is at work in the home.
 import { spawnSync } from 'node:child_process';
-import { lstatSync, readdirSync, readlinkSync, rmSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync, readlinkSync, rmSync } from 'node:fs';
 import { basename, join, resolve, sep } from 'node:path';
 import { KalfaError } from '../errors.ts';
 import { GitCutOff, msLeft, workUntil } from '../git-limit.ts';
@@ -95,21 +95,35 @@ function isAlive(pid: number): boolean {
 	}
 }
 
-/** Whether the command line of one of these processes, which are in `folders`, names a place that is `inHome`. */
+function gitDirsInEnvironments(pids: readonly number[]): string[] {
+	if (process.platform === 'linux') {
+		return pids.flatMap((pid) => {
+			try {
+				return /(?:^|\0)GIT_DIR=([^\0]+)/.exec(readFileSync(`/proc/${pid}/environ`, 'utf8'))?.[1] ?? [];
+			} catch {
+				return [];
+			}
+		});
+	}
+	const lines = ask('ps', ['-Eww', '-o', 'args=', '-p', pids.join(',')]) ?? '';
+	return [...lines.matchAll(/\sGIT_DIR=(.+?)(?=\s[^\s=]+=|$)/gm)].map(([, path]) => path!);
+}
+
+/** Whether the command line of one of these processes, which are in `folders`, or `GIT_DIR` in its environment names a place that is `inHome`. */
 function areSentThere(pids: readonly number[], folders: readonly string[], home: string, inHome: (path: string) => boolean): boolean {
 	const lines = ask('ps', ['-ww', '-o', 'args=', '-p', pids.join(',')]);
 	if (lines === undefined || lines.includes(home) || lines.includes(realPath(home))) return true;
 	const named = [...lines.matchAll(/--git-dir[= ](\S+)/g)].map(([, path]) => path!);
-	return named.some((path) => folders.some((folder) => inHome(realPath(resolve(folder, path)))));
+	return [...named, ...gitDirsInEnvironments(pids)].some((path) => folders.some((folder) => inHome(realPath(resolve(folder, path)))));
 }
 
 /**
  * Whether a living git can be at work in the home, or in the folder of the sync
  * beside it; `undefined` when the processes cannot be seen. A git that changes
  * files is in the folder that it works in, and another one is there too or has
- * the place in its command line. One whose folder cannot be seen counts as at
- * work there. The home alone is asked for, since a machine can have many gits
- * that live for days in other folders.
+ * the place in its command line or its environment. One whose folder cannot be
+ * seen counts as at work there. The home alone is asked for, since a machine can
+ * have many gits that live for days in other folders.
  */
 export function gitWorksIn(home: string): boolean | undefined {
 	const living = gits();

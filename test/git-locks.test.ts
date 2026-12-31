@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { type TestContext, test } from 'node:test';
 import { freeLocks, gitWorksIn } from '../src/core/memory/git-locks.ts';
@@ -19,8 +19,10 @@ function places() {
 }
 
 /** A git that lives until the test ends, since nobody closes what it reads. */
-async function living(t: TestContext, cwd: string, ...options: string[]): Promise<ChildProcess> {
-	const child = spawn('git', [...options, 'cat-file', '--batch-check'], { cwd, stdio: ['pipe', 'pipe', 'ignore'] });
+const living = (t: TestContext, cwd: string, ...options: string[]): Promise<ChildProcess> => livingWith(t, cwd, {}, ...options);
+
+async function livingWith(t: TestContext, cwd: string, env: NodeJS.ProcessEnv, ...options: string[]): Promise<ChildProcess> {
+	const child = spawn('git', [...options, 'cat-file', '--batch-check'], { cwd, env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'ignore'] });
 	t.after(() => child.kill('SIGKILL'));
 	child.stdin!.write('HEAD\n');
 	await once(child.stdout!, 'data');
@@ -32,6 +34,7 @@ test('a git in the home, below it or in the folder of the sync beside it works t
 	await living(t, other);
 	await living(t, other, '-c', 'core.alternateRefsCommand=git --git-dir="$1" for-each-ref');
 	await living(t, root, '--git-dir=other/.git');
+	await livingWith(t, root, { GIT_DIR: 'other/.git', OLDPWD: home, NOT_GIT_DIR: join(home, '.git') });
 	assert.equal(gitWorksIn(home), false);
 	const inside = await living(t, home);
 	assert.equal(gitWorksIn(home), true);
@@ -51,6 +54,19 @@ test('a git in another folder that was sent to the home by its command line work
 		child.kill('SIGKILL');
 		await once(child, 'close');
 		assert.equal(gitWorksIn(home), false);
+	}
+});
+
+test('a git in another folder that was sent to the home by its environment alone works there', async (t) => {
+	const { root, home } = places();
+	symlinkSync(home, join(root, 'my home'));
+	execFileSync('git', ['init', '-q', '--bare', join(`${home}.sync`, 'sent.git')]);
+	for (const gitDir of [join(home, '.git'), 'home/.git', join(root, 'my home', '.git'), join(`${home}.sync`, 'sent.git')]) {
+		const child = await livingWith(t, root, { GIT_DIR: gitDir, LAST: 'one two' });
+		assert.equal(gitWorksIn(home), true, gitDir);
+		child.kill('SIGKILL');
+		await once(child, 'close');
+		assert.equal(gitWorksIn(home), false, gitDir);
 	}
 });
 
