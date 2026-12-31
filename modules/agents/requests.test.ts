@@ -16,7 +16,7 @@ import { briefView } from '../../src/core/task-record.ts';
 import { readRecord } from '../../src/core/task-store.ts';
 import { resultsDir } from '../../src/core/waiting-results.ts';
 import { gitRepo, otherNames } from '../../test/helpers.ts';
-import { end, fakeHost, handlerContext, inSession, machine, named, ownArgs, ownClose, ownMachine, promptsOf, request, worker } from '../../test/request-fixtures.ts';
+import { end, fakeHost, handlerContext, inSession, lookingWorker, machine, named, ownArgs, ownClose, ownMachine, promptsOf, request, worker } from '../../test/request-fixtures.ts';
 import { cloned } from '../../test/space-fixtures.ts';
 import { DELEGATE_LINE, GUARDED_LINE, mainSessionLine, requestSessionLine, sessionStartHandler, shortIdLine, taskCloseHandler } from './handlers.ts';
 import { requestShortId } from '../../src/core/short-id.ts';
@@ -30,7 +30,7 @@ const homeLog = (env: NodeJS.ProcessEnv) => execFileSync('git', ['-C', memoryHom
 
 test('a request of a worker goes through its states in a request session of its own, each write a commit, each nudge to the other side', async () => {
 	const { base, app, infra } = machine();
-	const work = { ...inSession(base, 'w1'), KALFA_AGENT: 'work', KALFA_AGENT_ROLE: 'worker' };
+	const work = lookingWorker(base, app, 'w1', 'work');
 	const { host, calls } = fakeHost(
 		[
 			{ id: 'w1', dir: app, agent: 'work', role: 'worker' },
