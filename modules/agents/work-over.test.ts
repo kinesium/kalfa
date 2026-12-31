@@ -11,7 +11,7 @@ import { readLine, writeLine } from '../../src/core/line-of-work.ts';
 import { memoryHome } from '../../src/core/memory/homes.ts';
 import { readRecord } from '../../src/core/task-store.ts';
 import { waitingResults } from '../../src/core/waiting-results.ts';
-import { agentEnv, cli, end, handlerContext, inSession, named, orchestrator, ownArgs, ownMachine, request, worker } from '../../test/request-fixtures.ts';
+import { agentEnv, cli, end, handlerContext, inSession, loseLines, named, orchestrator, ownArgs, ownMachine, request, worker } from '../../test/request-fixtures.ts';
 import { git } from '../../test/space-fixtures.ts';
 import { putRecord } from '../../test/task-fixtures.ts';
 import { taskCloseHandler } from './handlers.ts';
@@ -328,12 +328,6 @@ test('a finished session that still lives does not hold back a next start in its
 	}
 });
 
-/** Another session writes its line 15 days from now, which removes each older one. */
-function loseLines({ base }: Setup, ids: readonly string[]): void {
-	writeLine(base, named('later'), { task: 'other', repo: '/nowhere' }, Date.now() + 15 * 86_400_000);
-	for (const id of ids) assert.equal(readLine(base, named(id)), undefined);
-}
-
 test('a finished session whose line of work is gone holds back no start in its place, and one at work still does', async () => {
 	for (const isWorktreeGone of [false, true]) {
 		const setup = ownMachine();
@@ -383,6 +377,32 @@ test('a session with a named Task whose line of work is gone is finished by the 
 		archive(setup, task);
 		assert.deepEqual(finished(), [true, false]);
 		assert.equal((await start(infra, main, [...args], host)).error, undefined);
+	}
+});
+
+test('a start with a name is refused while the session that its open Task names is here, with no line of work or one of another Task', async () => {
+	const kinds = [[worker, ['--name', 'why-slow', 'Find it', '--done-when', 'it is found'], 'why-slow', 'worker'], [orchestrator, TOOLS, 'both-tools', 'orchestrator']] as const;
+	for (const [start, args, task, role] of kinds) {
+		const setup = ownMachine();
+		const { base, calls, infra, main, host, sessions, repo } = setup;
+		assert.equal((await start(infra, main, [...args], host)).error, undefined);
+		const own = sessions.at(-1)!;
+		const isRefused = async (when: string) => {
+			calls.length = 0;
+			assert.equal((await start(infra, main, [...args], host)).error, `${role} session ${own.id} already works on Task ${task}; give another --name for other work`, when);
+			assert.deepEqual([calls, readRecord(repo.main, task, base)!.header.session], [[], named(own.id)], when);
+		};
+		loseLines(setup, [own.id]);
+		await isRefused('with no line');
+		own.ended = true;
+		await isRefused('asleep');
+		assert.equal((await worker(infra, main, ownArgs(), host)).error, undefined);
+		closeRecord(setup, 'feat-own', 'holds — merged');
+		writeLine(base, named(own.id), { task: 'feat-own', repo: repo.main });
+		await isRefused('with the line of a closed Task');
+		end(sessions, own.id);
+		assert.equal((await start(infra, main, [...args], host)).error, undefined, 'the host lists it no more');
+		assert.deepEqual(readRecord(repo.main, task, base)!.header.session, named(sessions.at(-1)!.id));
 	}
 });
 

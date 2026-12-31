@@ -14,11 +14,11 @@ import { Refusal } from '../../src/cli/refusal.ts';
 import type { AgentHost, HostAgentSession } from '../../src/core/agent-host.ts';
 import { type Agent, TASK_ROLES, type TaskRole } from '../../src/core/agents.ts';
 import { HostRefused, KalfaError } from '../../src/core/errors.ts';
-import { sessionHere } from '../../src/core/host-session.ts';
+import { sameSession, sessionHere } from '../../src/core/host-session.ts';
 import { readLine, writeLine } from '../../src/core/line-of-work.ts';
 import { machineCacheDir } from '../../src/core/machine-paths.ts';
 import { tryFileLock } from '../../src/core/memory/home-lock.ts';
-import { nameSession } from '../../src/core/own-task.ts';
+import { lineRecord, nameSession } from '../../src/core/own-task.ts';
 import { mainCheckout } from '../../src/core/private-dir.ts';
 import { samePath } from '../../src/core/same-path.ts';
 import { taskIdOf } from '../../src/core/task-record.ts';
@@ -146,12 +146,15 @@ export class StartMark {
 	}
 }
 
-/** The live session on the Task: the worker in its worktree, or for a session with a name the one whose line of work says so, or that has none and was not there when a run asked for one. */
+/** The live session on the Task: the worker in its worktree, or for a session with a name the one that the Task Record names or whose line of work says so, or that has no line and was not there when a run asked for one. */
 function liveSession({ task, main, dir, role, onBranch }: Spot, { asked }: Mark, host: AgentHost, env: NodeJS.ProcessEnv): HostAgentSession | undefined {
 	const live = host.sessions().filter((session) => !session.shell && !session.ended && session.role === role);
 	if (onBranch) return live.find((session) => samePath(session.dir, dir));
-	const lineOf = ({ id }: HostAgentSession) => readLine(env, sessionHere(host.name, id, env));
+	const nameOf = ({ id }: HostAgentSession) => sessionHere(host.name, id, env);
+	const lineOf = (session: HostAgentSession) => readLine(env, nameOf(session));
+	const named = lineRecord({ repo: main, task }, env)?.header.session;
 	const isOn = (session: HostAgentSession): boolean => {
+		if (sameSession(named, nameOf(session))) return true;
 		const line = lineOf(session);
 		return line?.task === task && existsSync(line.repo) && samePath(mainCheckout(line.repo), main);
 	};
