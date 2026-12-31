@@ -43,6 +43,7 @@ const FIELDS: { [Name in CoreEventName]: z.ZodRawShape } = {
 	'session.start': { source: z.enum(['startup', 'resume', 'clear', 'compact', 'fork', 'handoff']), continues: z.string().min(1).optional() },
 	'prompt.submit': { prompt: z.string(), typed: z.boolean().optional() },
 	'command.before': { command: z.string() },
+	'file.before': { path: z.string().startsWith('/', 'an absolute path'), tool: z.string().min(1) },
 	'tool.after': { tool: z.string().min(1), durationMs: z.number().nonnegative().optional() },
 	'compact.before': { trigger, instructions: z.string().optional() },
 	'compact.after': { trigger, summary: z.string() },

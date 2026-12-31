@@ -16,17 +16,10 @@ import { KalfaError } from './errors.ts';
 import { isProjectKey } from './memory/home.ts';
 import { REGISTRY_FILE } from './memory/home-raise.ts';
 import { homeOfKey, type Place, type TwoHomes } from './memory/homes.ts';
-import { AGENT_ENV, CONVERSATION, ROLE_ENV } from './session-env.ts';
+import { AGENT_ENV, CONVERSATION, type Role, ROLE_ENV, ROLES } from './session-env.ts';
 import { parseVersioned, readVersioned, type VersionedFormat, yamlText } from './versioned-file.ts';
 
-/**
- * main: the Agent's way in for the user, kept live by its session host; orchestrator: one piece of the
- * user's work with several parts; request: one session per request thread; worker: a session for one Task, of a
- * thread or of the session that started it; conversation: a talk with the user about one subject, of no Agent.
- * modules/agents starts all but the first and the last.
- */
-export const ROLES = ['main', 'orchestrator', 'request', 'worker', CONVERSATION] as const;
-export type Role = (typeof ROLES)[number];
+export { ROLES, type Role };
 
 /** A role whose session does one Task and ends with it. */
 export type TaskRole = Extract<Role, 'orchestrator' | 'worker'>;

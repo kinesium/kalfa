@@ -55,6 +55,8 @@ test('an event keeps its filter only while every Module that handles it has one'
 	const root = gitRepo({ '.gitignore': '.kalfa/\n' });
 	assert.equal(readFileSync(writeEventTable(root, [push, pr]), 'utf8'), 'command.before\t(git[[:space:]])|(gh[[:space:]]+pr)\n');
 	assert.equal(readFileSync(writeEventTable(root, [push, b]), 'utf8'), 'session.start\ncommand.before\n');
+	const guard = { name: 'guard', handlers: { 'command.before': () => undefined, 'tool.after': () => undefined }, filters: { 'command.before': 'x' }, roleFilters: { 'command.before': { main: 'y' }, 'tool.after': { main: '.', worker: 'z' } } };
+	assert.equal(readFileSync(writeEventTable(root, [push, guard]), 'utf8'), 'command.before\t(git[[:space:]])|(x)\ncommand.before:main\t(y)\ntool.after:main\t(.)\ntool.after:worker\t(z)\n', 'a line of its own for each role');
 	const sized = { name: 'meter', handlers: { 'command.before': () => undefined }, minContext: { 'command.before': 150_000 } };
 	const small = { name: 'small', handlers: { 'command.before': () => undefined }, minContext: { 'command.before': 100_000 } };
 	assert.equal(readFileSync(writeEventTable(root, [sized, small]), 'utf8'), 'command.before\t\t100000\n', 'the smallest size, no regex');

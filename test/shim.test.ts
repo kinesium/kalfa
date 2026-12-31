@@ -183,6 +183,25 @@ test('a prompt that names a result starts Node also when the result is gone, so 
 		assert.equal(runs(other), false, other);
 });
 
+test('a line for one role starts Node in a session with that role alone; the guard of a main session costs no other session a start', () => {
+	const dirs = machineSettings();
+	writeMachineEventTable(dirs, [ownModule('agents')]);
+	const runs = (event: string, role: string | undefined, tool: object) =>
+		execFileSync('bash', [shim, 'fake', event], { cwd: tempRepo(), input: JSON.stringify({ session_id: 's', cwd: '/repo', ...tool }), env: { ...env, ...dirs, KALFA_AGENT_ROLE: role } }).toString() !== '';
+	const bash = (command: string) => ({ tool_name: 'Bash', tool_input: { command } });
+	const work: [string, object][] = [
+		['file.before', { tool_name: 'Edit', tool_input: { file_path: '/repo/a.ts' } }],
+		['command.before', bash('git commit -m "x"')],
+		['command.before', bash('gh pr merge 5')],
+	];
+	for (const [event, tool] of work) {
+		assert.equal(runs(event, 'main', tool), true, JSON.stringify(tool));
+		for (const role of [undefined, '', 'worker', 'orchestrator', 'request', 'conversation', 'mai', 'main2', '*']) assert.equal(runs(event, role, tool), false, `${role}: ${JSON.stringify(tool)}`);
+	}
+	assert.equal(runs('command.before', 'main', bash('ls')), false);
+	assert.equal(runs('command.before', 'worker', bash('kalfa agents request release x')), true, 'a line for every session stays one');
+});
+
 test('with machine settings, the machine table decides outside a kalfa project', () => {
 	const dirs = machineSettings('command.before\n');
 	assert.equal(shimRuns(tempDir(), 'command.before', dirs), true);

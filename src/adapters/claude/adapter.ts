@@ -1,12 +1,14 @@
 // The Claude Code Adapter. Payload shapes are proven by the recorded fixtures
 // in test/fixtures/claude/<version>/; output formats follow the Claude Code
 // hook docs and are proven in a real session when each event is switched.
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { z } from 'zod';
 import type { Capability } from '../../core/capabilities.ts';
 import { KalfaError } from '../../core/errors.ts';
 import { contextText, type CoreEvent, type CoreEventName, type DispatchResult, STOPPING_EVENTS } from '../../core/events.ts';
 import type { Adapter, HookOutput, SessionStart } from '../adapter.ts';
-import { CLAUDE_HOOKS } from './hooks.ts';
+import { CLAUDE_HOOKS, FILE_TOOLS } from './hooks.ts';
 import { claudeProject } from './project.ts';
 import { claudeSkills } from './skills.ts';
 import { claudeUsage } from './transcript.ts';
@@ -31,6 +33,7 @@ const payloads = {
 	'session.start': base.extend({ source: z.enum(['startup', 'resume', 'clear', 'compact', 'fork']) }),
 	'prompt.submit': base.extend({ prompt: z.string() }),
 	'command.before': base.extend({ tool_name: z.string(), tool_input: z.looseObject({ command: z.string().optional() }) }),
+	'file.before': base.extend({ tool_name: z.string(), tool_input: z.looseObject({ file_path: z.string().optional(), notebook_path: z.string().optional() }) }),
 	'tool.after': base.extend({ tool_name: z.string(), duration_ms: z.number().optional() }),
 	'compact.before': base.extend({ trigger: z.string(), custom_instructions: z.string().nullish() }),
 	'compact.after': base.extend({ trigger: z.string(), compact_summary: z.string() }),
@@ -58,6 +61,12 @@ function toEvent(name: CoreEventName, payload: unknown): CoreEvent | undefined {
 			const { tool_name, tool_input } = parse(payloads[name], payload, hook);
 			if (tool_name !== SHELL_TOOL || tool_input.command === undefined) return undefined;
 			return { ...common, name, command: tool_input.command };
+		}
+		case 'file.before': {
+			const { tool_name, tool_input } = parse(payloads[name], payload, hook);
+			const path = tool_input.notebook_path ?? tool_input.file_path;
+			if (!(FILE_TOOLS as readonly string[]).includes(tool_name) || path === undefined) return undefined;
+			return { ...common, name, path, tool: tool_name };
 		}
 		case 'tool.after': {
 			const { tool_name, duration_ms } = parse(payloads[name], payload, hook);
@@ -98,7 +107,7 @@ function render(event: CoreEvent, result: DispatchResult): HookOutput {
 	const block = result.block.join('\n\n');
 	if (result.notice.length) output.systemMessage = result.notice.join('\n');
 
-	if (event.name === 'command.before' && block) {
+	if ((event.name === 'command.before' || event.name === 'file.before') && block) {
 		output.hookSpecificOutput = { hookEventName, permissionDecision: 'deny', permissionDecisionReason: block };
 	} else if (event.name !== 'compact.after') {
 		if (event.name === 'prompt.submit' && block) Object.assign(output, { decision: 'block', reason: block });
@@ -116,7 +125,7 @@ const sessionArgs = ({ name, prompt, model }: SessionStart) => ['-n', name, ...(
 
 export const claudeAdapter: Adapter = {
 	name: 'claude',
-	capabilities: new Set<Capability>(['context-injection', 'command-block', 'transcript', 'task-list', 'status-line', 'background-agent', 'usage', 'turn-stop', 'turn-end', 'compaction', 'instruction-file', 'path-rules', 'skills']),
+	capabilities: new Set<Capability>(['context-injection', 'command-block', 'file-block', 'transcript', 'task-list', 'status-line', 'background-agent', 'usage', 'turn-stop', 'turn-end', 'compaction', 'instruction-file', 'path-rules', 'skills']),
 	// Claude Code sets CLAUDECODE=1 for the commands it runs.
 	detect: (env) => env.CLAUDECODE === '1',
 	// Not portable: Claude Code gives its commands the session id; another harness may not.
@@ -128,6 +137,8 @@ export const claudeAdapter: Adapter = {
 	skills: claudeSkills,
 	session: { program: 'claude', interactive: sessionArgs, background: (start) => ['--bg', ...sessionArgs(start)] },
 	usage: claudeUsage,
+	// Its settings, skills and plan drafts, and its temporary files where the user moved them.
+	ownFolders: ({ HOME, CLAUDE_CONFIG_DIR, CLAUDE_CODE_TMPDIR }) => [CLAUDE_CONFIG_DIR || join(HOME || homedir(), '.claude'), ...(CLAUDE_CODE_TMPDIR ? [CLAUDE_CODE_TMPDIR] : [])],
 	// additionalContext above 10,000 characters goes to a file; the agent sees a 2,000-character preview.
 	contextCap: 10_000,
 };

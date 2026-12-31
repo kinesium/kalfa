@@ -38,6 +38,8 @@ export interface Adapter {
 	 * size of the session in a hook payload without starting Node.
 	 */
 	usage?: UsageSource;
+	/** The harness's own folders on this machine, where a change of a file is no work on a repository, also when one of them is in git. */
+	ownFolders?(env: NodeJS.ProcessEnv): readonly string[];
 	/**
 	 * The most characters the agent reads of one hook's context; past it the
 	 * harness shows only the start. `undefined` when it has no cap.

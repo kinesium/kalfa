@@ -4,7 +4,9 @@
 # the Core or a core Module handles the event (some only for a payload that
 # matches its filter, which is built in too), or the event table lists it and the payload
 # matches the table's filter for it, if it has one, or the session's context is
-# at least the table's size for it (read by the Adapter's probe).
+# at least the table's size for it (read by the Adapter's probe). A line of the
+# table can be for the sessions of one role alone (`<event>:<role>`), so an event that
+# only a main session needs costs no other session a start of Node.
 # The table: in a repository with kalfa.yaml, its own (the machine's Modules
 # and the project's); elsewhere the machine's, which is there without machine
 # settings too, since some Modules are on by default. A missing table, or one older than a file it is made
@@ -109,13 +111,13 @@ context_from() {
 	size=$(probe size)
 	[[ -z $size ]] || ((size >= $1))
 }
+role=${KALFA_AGENT_ROLE:-none}
 while IFS= read -r line; do
 	[[ $line == "$event" ]] && run "$@"
-	[[ $line == "$event$tab"* ]] || continue
+	[[ $line == "$event$tab"* || $line == "$event:$role$tab"* ]] || continue
 	rest=${line#*"$tab"}
 	filter=${rest%%"$tab"*}
 	[[ -n $filter && $input =~ $filter ]] && run "$@"
 	[[ $rest == *"$tab"* ]] && context_from "${rest#*"$tab"}" && run "$@"
-	exit 0
 done < "$table"
 exit 0

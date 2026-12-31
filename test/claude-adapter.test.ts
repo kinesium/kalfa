@@ -17,10 +17,12 @@ const common = {
 	transcript: '/home/operator/.claude/projects/-work-repo/00000000-0000-4000-8000-000000000000.jsonl',
 };
 
-const expected: Record<string, CoreEvent> = {
+const expected: Record<string, CoreEvent | undefined> = {
 	'session.start': { ...common, name: 'session.start', source: 'startup' },
 	'prompt.submit': { ...common, name: 'prompt.submit', prompt: 'Run the shell command `echo hi` with the Bash tool, then reply with the single word: done.' },
 	'command.before': { ...common, name: 'command.before', command: 'echo hi' },
+	// The recorded call is one of the shell; the tools that change a file have a test of their own below.
+	'file.before': undefined,
 	'tool.after': { ...common, name: 'tool.after', tool: 'Bash', durationMs: 350 },
 	'compact.before': { ...common, name: 'compact.before', trigger: 'manual' },
 	'compact.after': { ...common, name: 'compact.after', trigger: 'manual', summary: 'The fixture summary.' },
@@ -46,6 +48,13 @@ for (const version of versions) {
 		const preToolUse = JSON.parse(readFileSync(join(FIXTURES, version, 'PreToolUse.json'), 'utf8'));
 		test('a tool that is not the shell raises no command.before', () => {
 			assert.equal(claudeAdapter.toEvent('command.before', { ...preToolUse, tool_name: 'Read', tool_input: { file_path: '/x' } }), undefined);
+		});
+		test('a tool that changes a file raises file.before with its path, and no other tool does', () => {
+			const said = (tool_name: string, tool_input: object) => claudeAdapter.toEvent('file.before', { ...preToolUse, tool_name, tool_input });
+			for (const [tool, input] of [['Edit', { file_path: '/a.ts', old_string: 'a', new_string: 'b' }], ['Write', { file_path: '/a.ts', content: 'a' }], ['NotebookEdit', { notebook_path: '/a.ts', new_source: 'a' }]] as const)
+				assert.deepEqual(said(tool, input), { ...common, name: 'file.before', path: '/a.ts', tool });
+			assert.equal(said('Read', { file_path: '/a.ts' }), undefined);
+			assert.equal(claudeAdapter.toEvent('file.before', { ...preToolUse, agent_id: 'a1', tool_name: 'Edit', tool_input: { file_path: '/a.ts' } })?.subagent, true);
 		});
 		test('a hook from a subagent marks the event', () => {
 			assert.equal(claudeAdapter.toEvent('command.before', { ...preToolUse, agent_id: 'a1' })?.subagent, true);
@@ -87,9 +96,12 @@ test('context becomes additionalContext, notices a systemMessage', () => {
 	});
 });
 
-test('a block on a command is a deny with the reasons', () => {
+test('a block on a command, or on a change of a file, is a deny with the reasons', () => {
 	assert.deepEqual(json(expected['command.before']!, { block: ['no push', 'no force'], context: ['ignored'] }), {
 		hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'no push\n\nno force' },
+	});
+	assert.deepEqual(json({ ...common, name: 'file.before', path: '/a.ts', tool: 'Edit' }, { block: ['not here'] }), {
+		hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: 'not here' },
 	});
 });
 

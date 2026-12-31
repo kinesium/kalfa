@@ -13,11 +13,11 @@ import { sessionContext } from '../core/memory/session-layers.ts';
 import { holdsHere } from '../core/memory/on-machine.ts';
 import { skillFolders } from '../core/module-skills.ts';
 import { type Approvals, loadModuleSource, type ModuleSource } from '../core/module-source.ts';
-import { CORE_MODULE, type DispatchContext, handlesEvent, isWakeOnly, type ModuleDefinition } from '../core/modules.ts';
+import { CORE_MODULE, type DispatchContext, handlesEvent, isForOtherRoles, isWakeOnly, type ModuleDefinition } from '../core/modules.ts';
 import { loadProject } from '../core/project.ts';
 import type { Registry } from '../core/registry.ts';
 import { packSkillDir, parseSkill, scanPack, SKILL_FILE } from '../core/rules/pack.ts';
-import { HARNESS_ENV, HARNESS_SESSION_ENV } from '../core/session-env.ts';
+import { HARNESS_ENV, HARNESS_SESSION_ENV, type Role, ROLE_ENV } from '../core/session-env.ts';
 import { loadSettings, settingsPath } from '../core/settings.ts';
 import { typedMark } from '../core/typed-prompt.ts';
 import { HARNESS_EVENTS, type HarnessSaid, PROTOCOL, readQuestion, type ResourceQuestion } from './documents.ts';
@@ -75,14 +75,15 @@ function skillIn(dir: string, name: string, module: string): SkillResource {
 	return { name, description: description.replace(/\s+/g, ' '), dir, module };
 }
 
-/** When the handlers of `modules` need the event; none when no handler does. */
+/** When the handlers of `modules` need the event in this session, by its role too; none when no handler does. */
 function conditionOf(name: CoreEventName, modules: readonly ModuleDefinition[], context: DispatchContext): EventCondition | undefined {
-	const handling = modules.filter((module) => handlesEvent(module, name, context) && !isWakeOnly(module, name, context));
+	const role = context.env[ROLE_ENV] as Role;
+	const handling = modules.filter((module) => handlesEvent(module, name, context) && !isWakeOnly(module, name, context) && !isForOtherRoles(module, name, role));
 	if (!handling.length) return undefined;
-	const [filters, sizes] = [handling.map((module) => module.filters?.[name]), handling.map((module) => module.minContext?.[name])];
-	if (handling.some((_, i) => filters[i] === undefined && sizes[i] === undefined)) return {};
-	const matches = filters.filter((filter) => filter !== undefined).map((filter) => `(?:${toJavaScript(filter)})`);
-	const tokens = sizes.filter((size) => size !== undefined);
+	const conditions = handling.map((module) => ({ filters: [module.filters?.[name], module.roleFilters?.[name]?.[role]].filter((filter) => filter !== undefined), size: module.minContext?.[name] }));
+	if (conditions.some(({ filters, size }) => !filters.length && size === undefined)) return {};
+	const matches = conditions.flatMap(({ filters }) => filters.map((filter) => `(?:${toJavaScript(filter)})`));
+	const tokens = conditions.flatMap(({ size }) => size ?? []);
 	return { ...(matches.length && { matches: matches.join('|') }), ...(tokens.length && { fromTokens: Math.min(...tokens) }) };
 }
 

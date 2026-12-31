@@ -18,7 +18,7 @@ import { resultsDir } from '../../src/core/waiting-results.ts';
 import { gitRepo, otherNames } from '../../test/helpers.ts';
 import { end, fakeHost, handlerContext, inSession, machine, named, ownArgs, ownClose, ownMachine, promptsOf, request, worker } from '../../test/request-fixtures.ts';
 import { cloned } from '../../test/space-fixtures.ts';
-import { DELEGATE_LINE, mainSessionLine, requestSessionLine, sessionStartHandler, shortIdLine, taskCloseHandler } from './handlers.ts';
+import { DELEGATE_LINE, GUARDED_LINE, mainSessionLine, requestSessionLine, sessionStartHandler, shortIdLine, taskCloseHandler } from './handlers.ts';
 import { requestShortId } from '../../src/core/short-id.ts';
 import { RENUDGE_MS, renudgeDue } from './nudge.ts';
 import { applyVerb, readThread, takeAnswerBack, type Thread, threadPath, writeThread } from './threads.ts';
@@ -842,7 +842,7 @@ test('the session start by role: a main session and one with no role give their 
 		(await sessionStartHandler(() => (withHost ? host : undefined))({ ...start, cwd } as never, handlerContext(cwd, { ...env, KALFA_AGENT_ROLE: role })))?.context;
 	const hosted = inSession(base, 's1');
 
-	assert.equal(await contextFor('main', hosted, true), `${mainSessionLine('infra')}\n${DELEGATE_LINE}`);
+	assert.equal(await contextFor('main', hosted, true), `${mainSessionLine('infra')}\n${DELEGATE_LINE}\n${GUARDED_LINE}`);
 	assert.equal(await contextFor(undefined, hosted, true), DELEGATE_LINE);
 	assert.equal(await contextFor('request', hosted, true), requestSessionLine('infra'), 'a request session still answers a small request itself');
 	assert.equal(await contextFor('worker', hosted, true), undefined);
@@ -859,7 +859,7 @@ test('the session start by role: a main session and one with no role give their 
 	// A folder no Agent owns has no repository for a worker, also when the host names an Agent.
 	const free = gitRepo({ 'kalfa.yaml': 'schema: 1\nmodules: []\n' });
 	assert.equal(await contextFor(undefined, { ...hosted, KALFA_AGENT: 'infra' }, true, free), undefined);
-	assert.equal(await contextFor('main', { ...hosted, KALFA_AGENT: 'infra' }, true, free), `${mainSessionLine('infra')}\n${DELEGATE_LINE}`);
+	assert.equal(await contextFor('main', { ...hosted, KALFA_AGENT: 'infra' }, true, free), `${mainSessionLine('infra')}\n${DELEGATE_LINE}\n${GUARDED_LINE}`);
 
 	assert.match(DELEGATE_LINE, /^This session is the user's first interface.* All else goes to a worker, whatever its kind \(code, research, a plan, a design, an install\): kalfa agents worker.* Say which session has it and end your turn\./);
 	assert.match(DELEGATE_LINE, /A result starts no turn here: it waits, and the user's next prompt brings it .* Act on their prompt first, then read the record, check its proof once at most, tell the user in a few lines, and start the next step only where it has their yes already, else ask\./);

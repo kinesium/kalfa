@@ -19,6 +19,16 @@ export const PLACE_ENV = 'KALFA_PLACE';
 
 export const CONVERSATION = 'conversation';
 
+/**
+ * What a session can be to its Agent (ROLE_ENV).
+ * main: the Agent's way in for the user, kept live by its session host; orchestrator: one piece of the
+ * user's work with several parts; request: one session per request thread; worker: a session for one Task, of a
+ * thread or of the session that started it; conversation: a talk with the user about one subject, of no Agent.
+ * modules/agents starts all but the first and the last.
+ */
+export const ROLES = ['main', 'orchestrator', 'request', 'worker', CONVERSATION] as const;
+export type Role = (typeof ROLES)[number];
+
 export const isConversation = (env: NodeJS.ProcessEnv): boolean => env[ROLE_ENV] === CONVERSATION;
 
 export const isSharedConversation = (env: NodeJS.ProcessEnv): boolean => isConversation(env) && env[PLACE_ENV] === 'shared';

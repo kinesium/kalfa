@@ -4,6 +4,7 @@ summary: Sessions that give each other work, each repository with its own
 about: >
   Each repository in use has an Agent, whose main session is your way in and stays free for you.
   It gives the work to worker sessions, and work with several parts to an orchestrator session.
+  Where a session host starts workers, a change of a repository's file, a commit, a merge and a push are refused in a main session.
   An Agent asks another one for a change of a repository that it does not own, in a request thread that both sides read.
   A result starts no turn in a session you talk to: it waits there, and your next prompt brings it. An orchestrator gets it as a prompt and goes on by itself.
 recommended: hosted
@@ -14,6 +15,10 @@ uses: [sync]
 needs:
   - capability: context-injection
     without: no list of an Agent's threads at session start (kalfa agents request list still shows them), and no result that waits reaches a session; its Task Record or its thread holds it
+  - capability: command-block
+    without: a main session is told to give its work away, and nothing refuses it a commit, a merge or a push; an agent can release a request itself
+  - capability: file-block
+    without: a main session is refused a commit, a merge and a push, but no change of a file in a repository
   - capability: turn-stop
     without: a prompt that an older kalfa queued for a result starts a second turn when the user writes before it
 events:
@@ -23,7 +28,13 @@ events:
   # to be stopped then.
   prompt.submit: { matches: '"kalfa [a-z]+ result ([0-9a-f]{8}): ' }
   task.close:
-  command.before: { matches: 'request[[:space:]]+release', on-failure: block }
+  # A main session is refused work on a repository (main-guard.ts); in no other session does kalfa start for that.
+  # The words are those of shell-work.ts. A fault of that guard lets the command run; one of the release does not.
+  command.before:
+    matches: 'request[[:space:]]+release'
+    in-role: { main: 'commit|merge|rebase|cherry-pick|revert|push|create|new|([^[:alnum:]]|\\[nrt])am' }
+    on-failure: block
+  file.before: { in-role: { main: '.' } }
 approvals:
   allow:
     - kalfa agents list*

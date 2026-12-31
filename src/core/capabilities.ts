@@ -5,6 +5,7 @@
 export const CAPABILITIES = {
 	'context-injection': 'the agent reads text a hook prints at session start, on a prompt or after a tool',
 	'command-block': 'a hook can stop a shell command before it runs',
+	'file-block': 'a hook can stop a change of a file that the agent makes with a tool of the harness',
 	transcript: 'a hook can read the session transcript',
 	'task-list': 'the harness shows a live task list',
 	'status-line': 'the harness runs a command for its status line',
