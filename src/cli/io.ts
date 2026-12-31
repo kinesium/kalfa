@@ -1,4 +1,6 @@
 // What a command reads from and writes to, so tests run commands in process.
+import { once } from 'node:events';
+import type { Readable } from 'node:stream';
 import { text } from 'node:stream/consumers';
 
 /** What a stream writes to: how many columns a line has, and whether colour shows. */
@@ -7,10 +9,14 @@ export interface Screen {
 	colour: boolean;
 }
 
+/** Whether a command can do its work without the text on stdin. */
+export type TextNeed = 'needed' | 'optional';
+
 export interface Io {
 	cwd: string;
 	env: NodeJS.ProcessEnv;
-	stdin(): Promise<string>;
+	/** The text on stdin, to its end. An optional one is empty when its writer neither begins nor closes it soon. */
+	stdin(need?: TextNeed): Promise<string>;
 	out(text: string): void;
 	err(text: string): void;
 	/** What stdout writes to; a pipe when not given. */
@@ -32,11 +38,37 @@ export function screenOf({ isTTY, columns }: { isTTY?: boolean; columns?: number
 	return { width: Math.max(LEAST_WIDTH, columns || USUAL_WIDTH), colour: !env.NO_COLOR && env.TERM !== 'dumb' };
 }
 
+const TEXT_LIMIT_MS = 5_000;
+
+async function beginsOrEndsWithin(input: Readable, limitMs: number): Promise<boolean> {
+	const stop = new AbortController();
+	const timer = setTimeout(() => stop.abort(), limitMs);
+	try {
+		await Promise.race(['readable', 'end'].map((event) => once(input, event, { signal: stop.signal })));
+		return true;
+	} catch (error) {
+		if (stop.signal.aborted) return false;
+		throw error;
+	} finally {
+		clearTimeout(timer);
+		stop.abort();
+	}
+}
+
+/** The text of `input`. A caller that leaves it open and writes nothing holds up no command that can do without. */
+export async function textIn(input: Readable & { unref?(): unknown }, need: TextNeed, { limitMs, say }: { limitMs: number; say(line: string): void }): Promise<string> {
+	if (need === 'needed' || (await beginsOrEndsWithin(input, limitMs))) return text(input);
+	// An open input would keep the program alive after its work.
+	input.unref?.();
+	say(`kalfa: no text came on stdin in ${limitMs / 1000} seconds, so the command goes on without one; </dev/null says at once that there is none`);
+	return '';
+}
+
 export const processIo: Io = {
 	cwd: process.cwd(),
 	env: process.env,
 	// An interactive terminal gives no input instead of waiting for it.
-	stdin: async () => (process.stdin.isTTY ? '' : text(process.stdin)),
+	stdin: async (need = 'needed') => (process.stdin.isTTY ? '' : textIn(process.stdin, need, { limitMs: TEXT_LIMIT_MS, say: processIo.err })),
 	out: (text) => process.stdout.write(`${text}\n`),
 	err: (text) => process.stderr.write(`${text}\n`),
 	screen: screenOf(process.stdout, process.env),

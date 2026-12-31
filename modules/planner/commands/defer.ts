@@ -85,7 +85,7 @@ const subcommands = {
 		if (!summary) throw new UsageError('give --summary "<what is deferred>"');
 		if (values.id !== undefined) checkItemId(values.id);
 		const layer = layerFor(io, name);
-		const body = (await io.stdin()).trim();
+		const body = (await io.stdin('optional')).trim();
 		const { id, path } = withHomeLock(layer.home, () => {
 			const taken = new Set(idLayers(io, layer).flatMap((l) => deferredWork(io.env, l).items.map((i) => i.id)));
 			if (values.id !== undefined && taken.has(values.id)) throw new KalfaError(`'${values.id}' already exists in the ${layer.label} layer`);

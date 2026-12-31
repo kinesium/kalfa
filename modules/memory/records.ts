@@ -162,7 +162,7 @@ const recordSubcommands = {
 		const name = layerName(values.layer);
 		if (!name) throw new UsageError('give --layer personal, project or agent');
 		const machine = machineFrom(values);
-		const record = addRecord(io, layerFor(io, name), { type, summary: values.summary, source: values.source, machine, id: values.id, body: await io.stdin() });
+		const record = addRecord(io, layerFor(io, name), { type, summary: values.summary, source: values.source, machine, id: values.id, body: await io.stdin('optional') });
 		for (const line of [`Added ${type} ${record.id} in the ${record.layer.label} layer: ${record.path}`, ...machineLines(io.env, machine)]) say(io, line);
 		return 0;
 	},
@@ -174,7 +174,7 @@ const recordSubcommands = {
 		const { summary } = values;
 		if (!summary?.trim()) throw new UsageError('give --summary "<one line>" for the new record');
 		const name = layerName(values.layer);
-		const body = (await io.stdin()).trim();
+		const body = (await io.stdin('optional')).trim();
 		const lines = withHomeLock(homeFor(io), () => {
 			const { layer, record: old } = findRecord(io, oldId, name);
 			const taken = takenIds(io, layer);

@@ -229,7 +229,7 @@ const addCommand: Command = {
 		const fields = fieldsOf(values);
 		if (fields.state && isClosed(fields.state)) throw new UsageError('a new Note is inbox, deferred or ready; close it with change');
 		const words = textOrNone(values.words);
-		const body = textOrNone(await io.stdin()) ?? undefined;
+		const body = textOrNone(await io.stdin('optional')) ?? undefined;
 		const add = { id: values.id ?? newNoteId(), ...fields, ...placeSet(io, layer), ...(words && { words: [{ text: words }] }), body };
 		return printNote(io, applyChanges(runOf(io, seen, values.operator), [checked({ add })]), values.json);
 	},

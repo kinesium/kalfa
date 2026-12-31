@@ -245,7 +245,7 @@ export function taskCommand(adapters: ReadonlyMap<string, Adapter>, registry: Re
 			const { header } = asInWork(found, key, io.env);
 			const { mode } = header;
 			if (header.starter && !header['done-when']) throw new KalfaError(noFinishLine(id));
-			const text = await io.stdin();
+			const text = await io.stdin('optional');
 			const check = (of: TaskHeader, close: Parts | undefined): void => {
 				checkDoneWhen(of, close);
 				checkEnd(of, close, end);
