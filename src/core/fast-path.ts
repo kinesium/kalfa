@@ -11,6 +11,9 @@
 // What a Module wants in the sessions of one role alone (`roleFilters`) is a line of
 // its own, `<event>:<role>`, a tab and the regex, which the shim compares with
 // KALFA_AGENT_ROLE; a shim from before such lines passes over them.
+// The calls that may not run when kalfa fails (`stops`) are lines too: `<event>:stop`, a
+// text that the payload holds, and a regex. On a match the shim refuses the call itself
+// unless Node judged it.
 // An event a Module handles only on a wake here (`wakeOnly`) is in no table:
 // the shim starts Node for it when the session's wake marker exists
 // (core/wake.ts). A prompt also starts Node while a result waits for the session
@@ -18,7 +21,7 @@
 import { mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { CORE_EVENTS, type CoreEventName } from './events.ts';
-import { type GateContext, handlesEvent, isForOtherRoles, isWakeOnly, type ModuleDefinition } from './modules.ts';
+import { type GateContext, handlesEvent, isForOtherRoles, isForStopsAlone, isWakeOnly, type ModuleDefinition, type StopFilter } from './modules.ts';
 import { machineCacheDir } from './machine-paths.ts';
 import { privateDir } from './private-dir.ts';
 import { ROLES } from './session-env.ts';
@@ -27,7 +30,7 @@ export const EVENT_TABLE = 'events';
 
 /** The Module's handler runs without a wake, whatever the role of the session: the shim starts Node for it on its own. */
 function shimRuns(module: ModuleDefinition, name: CoreEventName, context: GateContext | undefined): boolean {
-	return handlesEvent(module, name, context) && !isWakeOnly(module, name, context) && !isForOtherRoles(module, name);
+	return handlesEvent(module, name, context) && !isWakeOnly(module, name, context) && !isForOtherRoles(module, name) && !isForStopsAlone(module, name);
 }
 
 /** The events a handler runs for here without a wake, in a session of any role; `context` applies the Modules' `when` gates. */
@@ -55,11 +58,16 @@ function roleLines(name: CoreEventName, modules: ModuleDefinition[], context: Ga
 	});
 }
 
-/** The lines of an event table for `modules`: per event one for every session, where a handler runs for it without a wake, and those of the roles. */
+/** The calls that may not run when kalfa fails. */
+export const stopFilters = (name: CoreEventName, modules: readonly ModuleDefinition[], context: GateContext | undefined): StopFilter[] => modules.flatMap((module) => (handlesEvent(module, name, context) && module.stops?.[name]?.(context)) || []);
+
+const stopLines = (name: CoreEventName, modules: ModuleDefinition[], context: GateContext | undefined): string[] => stopFilters(name, modules, context).map(({ holds, matches }) => `${name}:stop\t${holds}\t${matches}`);
+
+/** The lines of an event table for `modules`: per event one for every session, where a handler runs for it without a wake, those of the roles, and those of the calls to stop. */
 export function eventTable(modules: Iterable<ModuleDefinition>, context?: GateContext): string[] {
 	const list = [...modules];
 	const everywhere = new Set(handledEvents(list, context));
-	return CORE_EVENTS.flatMap((name) => [...(everywhere.has(name) ? [tableLine(name, list, context)] : []), ...roleLines(name, list, context)]);
+	return CORE_EVENTS.flatMap((name) => [...(everywhere.has(name) ? [tableLine(name, list, context)] : []), ...roleLines(name, list, context), ...stopLines(name, list, context)]);
 }
 
 function writeTable(path: string, modules: Iterable<ModuleDefinition>, context: GateContext | undefined): string {

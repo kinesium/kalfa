@@ -22,6 +22,7 @@ interface Collected {
 	result: DispatchResult;
 	contexts: ModuleContext[];
 	backgrounds: { module: string; background: NonNullable<HandlerResult['background']> }[];
+	last: { module: ModuleDefinition; ask: NonNullable<HandlerResult['lastly']> }[];
 }
 
 /** The Core and the Modules that are on here; what is wrong with one of them is a notice, and a guard that cannot be read stops what it guards. */
@@ -63,8 +64,17 @@ async function report(event: SessionStart, modules: readonly ModuleDefinition[],
 	if (composed?.notice) result.notice.push(composed.notice);
 }
 
-/** Runs one handler and adds what it gives back; the failure of a guard stops the action. */
-async function handle(event: CoreEvent, module: ModuleDefinition, context: DispatchContext, wakes: Wakes | undefined, { result, contexts, backgrounds }: Collected): Promise<HandlerResult['wake']> {
+/** Adds the failure of a Module; that of a guard stops the action. */
+function fail(event: CoreEvent, module: ModuleDefinition, error: unknown, result: DispatchResult): void {
+	const message = failure(module.name, event, error);
+	if (module.failClosed?.includes(event.name) && BLOCKING_EVENTS.has(event.name)) {
+		result.block.push(`${message} (the action is stopped because this guard could not run)`);
+		result.quiet = false;
+	} else result.notice.push(message);
+}
+
+/** Runs one handler and adds what it gives back. */
+async function handle(event: CoreEvent, module: ModuleDefinition, context: DispatchContext, wakes: Wakes | undefined, { result, contexts, backgrounds, last }: Collected): Promise<HandlerResult['wake']> {
 	try {
 		const out = await module.handlers[event.name]!(event, contextOf(module, context, wakes));
 		if (out?.context) contexts.push({ module: module.name, context: out.context, gives: out.gives });
@@ -75,19 +85,32 @@ async function handle(event: CoreEvent, module: ModuleDefinition, context: Dispa
 		}
 		if (out?.stop && STOPPING_EVENTS.has(event.name)) result.stop.push(out.stop);
 		if (out?.background) backgrounds.push({ module: module.name, background: out.background });
+		if (out?.lastly) last.push({ module, ask: out.lastly });
 		return out?.wake;
 	} catch (error) {
-		const message = failure(module.name, event, error);
-		if (module.failClosed?.includes(event.name) && BLOCKING_EVENTS.has(event.name)) {
-			result.block.push(`${message} (the action is stopped because this guard could not run)`);
-			result.quiet = false;
-		} else result.notice.push(message);
+		fail(event, module, error, result);
 		return undefined;
 	}
 }
 
+/** Asks what is asked last, as long as nothing stops the action. */
+function askLast(event: CoreEvent, { result, last }: Collected): void {
+	for (const { module, ask } of last) {
+		if (result.block.length) return;
+		try {
+			const block = ask();
+			if (block && BLOCKING_EVENTS.has(event.name)) {
+				result.block.push(block);
+				result.quiet = false;
+			}
+		} catch (error) {
+			fail(event, module, error, result);
+		}
+	}
+}
+
 export async function dispatch(event: CoreEvent, registry: Registry, context: DispatchContext): Promise<DispatchResult> {
-	const collected: Collected = { result: { context: [], block: [], quiet: true, stop: [], notice: [], given: [] }, contexts: [], backgrounds: [] };
+	const collected: Collected = { result: { context: [], block: [], quiet: true, stop: [], notice: [], given: [] }, contexts: [], backgrounds: [], last: [] };
 	const { result } = collected;
 	const modules = modulesHere(event, registry, context, result.notice);
 	// A subagent shares the session id but not the conversation: it neither takes nor sets a wake.
@@ -100,6 +123,7 @@ export async function dispatch(event: CoreEvent, registry: Registry, context: Di
 		const wake = await handle(event, module, context, wakes, collected);
 		if (wake && root) writeWake(root, event, module.name, wake);
 	}
+	askLast(event, collected);
 	if (!result.block.length) result.quiet = false;
 	const { texts, cut } = fitContext(collected.contexts, context.contextCap);
 	result.context = texts;

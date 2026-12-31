@@ -104,8 +104,9 @@ export async function runEvent(event: CoreEvent, source: EventSource, { env, reg
 	const root = repoRootOf(event.cwd);
 	const project: Project | undefined = orNotice(() => loadProject(event.cwd), root ? { root, file: undefined } : undefined, notices);
 	const machine: Settings = orNotice(() => loadSettings(env), DEFAULT_SETTINGS, notices);
+	const unreadable = notices.length > 0;
 	const { capabilities, duties, usage, contextCap, rules, ownFolders } = source;
-	const context: DispatchContext = { project, machine, env, capabilities, duties, usage, contextCap, rules, ownFolders, ...(homeSyncOf && { homeSync: () => homeSyncOf(env, machine) }) };
+	const context: DispatchContext = { project, machine, unreadable, env, capabilities, duties, usage, contextCap, rules, ownFolders, ...(homeSyncOf && { homeSync: () => homeSyncOf(env, machine) }) };
 
 	if (event.name === 'session.start') {
 		if (project && !event.subagent) notices.push(...orNotice(() => settle(project, env), [], notices));

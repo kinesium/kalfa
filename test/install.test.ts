@@ -62,7 +62,8 @@ test('install adds a hook per Core event, wraps the status line and adds the app
 	const after = settings(home);
 	assert.equal(after.model, 'opus');
 	assert.deepEqual(after.hooks.PreToolUse[0], FOREIGN, 'the foreign hook stays first');
-	assert.deepEqual(after.hooks.PreToolUse[1], { matcher: 'Bash', hooks: [{ type: 'command', command: `${shim} claude command.before`, timeout: 10 }] });
+	assert.deepEqual(after.hooks.PreToolUse.slice(1).map(({ matcher }: { matcher: string }) => matcher), ['Bash|Monitor', 'Edit|Write|NotebookEdit', '^mcp__.*']);
+	assert.deepEqual(after.hooks.PreToolUse[1], { matcher: 'Bash|Monitor', hooks: [{ type: 'command', command: `${shim} claude command.before`, timeout: 10 }] });
 	assert.deepEqual(after.hooks.Notification, OPERATOR.hooks.Notification);
 	for (const [hook, event] of [['SessionStart', 'session.start'], ['UserPromptSubmit', 'prompt.submit'], ['PostToolUse', 'tool.after']] as const) {
 		assert.deepEqual(after.hooks[hook], [{ hooks: [{ type: 'command', command: `${shim} claude ${event}`, timeout: 10 }] }], hook);

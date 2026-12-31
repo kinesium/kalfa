@@ -7,6 +7,11 @@
 # at least the table's size for it (read by the Adapter's probe). A line of the
 # table can be for the sessions of one role alone (`<event>:<role>`), so an event that
 # only a main session needs costs no other session a start of Node.
+# A line `<event>:stop` is for the calls that may not run when kalfa fails, such as a
+# payment. It has a text that the payload holds, for a cheap first look, and a pattern.
+# On a match the shim waits for Node, and refuses the call itself (exit 2, the reason on
+# stderr) when Node does not start, ends with a fault or takes too long. Each other
+# fault, and a hook that the harness gives up, lets the call run.
 # The table: in a repository with kalfa.yaml, its own (the machine's Modules
 # and the project's); elsewhere the machine's, which is there without machine
 # settings too, since some Modules are on by default. A missing table, or one older than a file it is made
@@ -47,6 +52,34 @@ run() {
 }
 start() { exec "$here/kalfa-node" "$here/kalfa.mjs" setup hook "$@" < <(printf '%s' "$input"); }
 
+# Its output counts only when it is whole, so it comes first and its exit code behind it.
+# Eight seconds, because the harness gives up the hook after ten.
+judge() {
+	local answer='' status='' fault=''
+	exec 3< <(
+		exec 2> /dev/null
+		{ fault=$(start "$@" 2>&1 >&4); status=$?; } 4>&1
+		printf '\0%s\0%s\0' "$status" "$fault"
+	)
+	IFS= read -r -d '' -t 8 answer <&3 && IFS= read -r -d '' -t 1 status <&3 && IFS= read -r -d '' -t 1 fault <&3
+	if [[ $status == 0 ]]; then
+		printf '%s' "$answer"
+		[[ -z $fault ]] || printf '%s\n' "$fault" >&2
+		exit 0
+	fi
+	fault=${fault%%$'\n'*}
+	echo "kalfa refused a call that names a step that can cause a payment, since the guard for it did not run (${fault:-no answer in 8 seconds}). Tell the user, who can run the step themself, and do not try another way." >&2
+	exit 2
+}
+# A pattern takes bash a second for a long call, so there Node looks at each one that holds the text.
+is_to_stop() {
+	[[ $1 == "$event:stop$tab"* ]] || return 1
+	local rest=${1#*"$tab"}
+	[[ $input == *"${rest%%"$tab"*}"* ]] || return 1
+	local filter=${rest#*"$tab"}
+	[[ ${#input} -gt 20000 || $input =~ $filter ]]
+}
+
 probe() {
 	local probe=$here/adapters/$harness/context-probe
 	[[ -x $probe ]] && "$probe" "$1" <<< "$input" 2> /dev/null
@@ -83,24 +116,35 @@ case " @CORE_EVENTS@ " in *" $event "*) run "$@" ;; esac
 # The events that the core Modules handle only for some payloads: lines of an event table, in quotes as above.
 tab=$'\t'
 core_filters=$'\n''@CORE_FILTERS@'
+rest=$core_filters
+while [[ $rest == *$'\n'"$event:stop$tab"* ]]; do
+	rest=$event:stop${rest#*$'\n'"$event:stop"}
+	is_to_stop "${rest%%$'\n'*}" && judge "$@"
+	[[ $rest == *$'\n'* ]] || break
+	rest=$'\n'${rest#*$'\n'}
+done
+root=$PWD
+until [[ -e $root/.git || $root == / ]]; do
+	root=${root%/*}
+	root=${root:-/}
+done
+table=${XDG_CACHE_HOME:-$HOME/.cache}/kalfa/events
+[[ -e $root/.git && -f $root/kalfa.yaml ]] && table=$root/.kalfa/events
+# Before all that starts Node without a look at how it ends, and from an old table too.
+if [[ $event == *.before && -f $table ]]; then
+	while IFS= read -r line; do is_to_stop "$line" && judge "$@"; done < "$table"
+fi
 if [[ $core_filters == *$'\n'"$event$tab"* ]]; then
 	filter=${core_filters#*$'\n'"$event$tab"}
 	filter=${filter%%$'\n'*}
 	[[ $input =~ $filter ]] && run "$@"
 fi
 config=${XDG_CONFIG_HOME:-$HOME/.config}/kalfa/config.yaml
-root=$PWD
-until [[ -e $root/.git || $root == / ]]; do
-	root=${root%/*}
-	root=${root:-/}
-done
 [[ -e $root/.git ]] && woken && run "$@"
 result_waits && run "$@"
 if [[ -e $root/.git && -f $root/kalfa.yaml ]]; then
-	table=$root/.kalfa/events
 	[[ $table -nt $root/kalfa.yaml ]] || run "$@"
 else
-	table=${XDG_CACHE_HOME:-$HOME/.cache}/kalfa/events
 	[[ -f $table ]] || run "$@"
 fi
 [[ ! -f $config || $table -nt $config ]] || run "$@"

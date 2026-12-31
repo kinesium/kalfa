@@ -35,6 +35,7 @@ A harness that does not say `skills` gets a line in the context that says which 
 | `context-injection` | The agent reads the `context` of an answer |
 | `command-block` | A `block` stops a shell command before it runs |
 | `file-block` | It raises `file.before`, and a `block` stops the change of the file |
+| `tool-block` | It raises `tool.before`, and a `block` stops the call of the tool |
 | `turn-stop` | A `stop` ends the turn after a tool, or lets a prompt start none |
 | `turn-end` | It raises `turn.end` |
 | `compaction` | It raises `compact.before`, gives the answer to its summary, and raises `compact.after` |
@@ -70,6 +71,7 @@ Ask at each session start, and again when a file in `watch` changes.
   They are those of the session that asks, by its `KALFA_AGENT_ROLE`: `file.before` is there for a main session alone.
   `matches` is a regular expression of JavaScript with the flag `u`, over the JSON text of the event that you would send.
   `fromTokens` is a size of the context; with both, either one is enough.
+  `refuse` is a pattern like `matches`, for the events that kalfa has to judge: when one matches it and kalfa gives no answer, [refuse it yourself](#a-step-that-can-cause-a-payment).
 - **`commands`** are patterns of one simple command, where `*` is any text: those that need no question, those that ask the user first, and those that are refused.
 - **`env`** goes into the environment of every command that the agent runs.
   The guard on `git push` works through it, and a `kalfa` command finds the session by it.
@@ -87,8 +89,9 @@ The event has the fields above, `event`, and the fields of its row.
 |---|---|---|
 | `session.start` | Before the first prompt of a session, and when its context starts anew | `source`: `startup`, `resume`, `clear`, `compact`, `fork` or `handoff`; `continues`: the session whose work this one goes on with |
 | `prompt.submit` | When the user or a program sends a prompt, before the turn | `prompt`; `typed`: whether the user typed it |
-| `command.before` | Before a shell command of the agent runs | `command` |
+| `command.before` | Before a shell command of the agent runs, by any tool that runs one | `command`; `tool`: the harness's name of the tool; `call`: its id of this call |
 | `file.before` | Before the agent changes a file with a tool of the harness, one of a subagent too; not for a file in the harness's own folder, such as its settings or a plan draft | `path`, absolute; `tool`: the harness's name of it |
+| `tool.before` | Before a tool of a MCP server runs, one that a subagent calls too | `tool`: its full name, `mcp__<server>__<tool>`; `input`, whole; `call`: the harness's id of this call |
 | `tool.after` | After a tool ran | `tool`; `durationMs`, without the wait for the user |
 | `compact.before` | Before the context is summarised | `trigger`: `auto`, `manual`, or `handoff` where the agent writes it itself and another session goes on; `instructions` of the user |
 | `compact.after` | Once there is a summary | `trigger`; `summary` |
@@ -106,7 +109,7 @@ The event has the fields above, `event`, and the fields of its row.
 - **`context`** is for the agent.
   That of `session.start` belongs into every request of the session, and that of another event goes along with it once.
   On `compact.before` it says what the summary has to keep.
-- **`block`** refuses the prompt, the command or the change of the file, with the reason that the agent reads.
+- **`block`** refuses the prompt, the command, the change of the file or the call of the tool, with the reason that the agent reads.
   With `quiet`, kalfa answered the prompt itself, so do not keep it.
 - **`stop`** ends the turn, with the reason that the user reads.
 - **`notice`** is for the user alone.
@@ -116,7 +119,7 @@ The event has the fields above, `event`, and the fields of its row.
 
 One call takes 90 to 180 ms.
 A question that kalfa cannot read is answered with `{ "protocol": 1, "error": "..." }` and the exit code 1.
-When kalfa fails or does not answer, tell the user and go on: no fault of kalfa stops a session.
+When kalfa fails or does not answer, tell the user and go on: no fault of kalfa stops a session, and it stops no step but those that `refuse` names.
 
 ### What a main session is refused
 
@@ -133,6 +136,54 @@ These get through, so do not count on the guard for them:
 - a tool of the harness that is neither its shell nor one that changes files;
 - work in a clone that lies in a temporary folder, its push too.
 
+### A step that can cause a payment
+
+Every session is refused a step that can cause a payment, whatever its role, and so are its subagents ([ADR 0010](adr/0010-payment-guard.md)).
+On `command.before` that is a shell command or a request with `curl` on kalfa's list, and on `tool.before` a tool of a MCP server on it.
+One thing lets the step through: the [host](#the-question-about-a-payment) of the session says that the user typed a yes to the question for exactly this step.
+kalfa then says nothing at all, so the harness still judges the step by its own rules.
+Without a host, or with one that gives no valid answer, the user runs the step themself.
+
+The line has to show what is bought.
+So a payment that shares its line with something else, that stands in a loop, a pipe or a substitution, or that an expansion makes a part of is refused before the host is asked.
+A `cd <folder> &&` before it is free, and a secret stays in a variable before the program or in a header of `curl`.
+
+kalfa's own list ([own-steps.ts](../src/core/payments/own-steps.ts)) has what can buy at three providers of servers and domains, by a command, by `terraform apply` and by a web request.
+The user adds more in the machine settings, and a repository in its `kalfa.yaml`, both in this form.
+An entry only adds: none takes one of the others away.
+
+```yaml
+payments:
+  commands:
+    - { program: shopctl, words: [order, create], buys: an order at the shop }
+    - { program: shopctl, words: [renew], flags: [--apply], unless: [--dry-run], buys: another year at the shop }
+  requests:
+    - { url: api.shop.example/v1/orders/*/pay, buys: an order at the shop }
+  tools:
+    - { tool: create_order, buys: an order at the shop }
+```
+
+`words` are the subcommands in their order, `flags` those without which nothing is bought, and `unless` those with one of which nothing is.
+A `url` is the host and the path of a `POST`, where `*` is one part and `**` any number of them.
+A `tool` is named without its server, which can have any name.
+
+A guard that fails open is none, so a harness does its part.
+It raises the event also where its user allowed the tool, it waits for the answer, and it refuses the step itself when `refuse` matches and no answer came.
+
+The guard stops a mistake and no attack. These get through:
+
+- a way to pay that is not on the list: a script, a program run by `go run` or by another name, a request made without `curl`, a shell that is not a POSIX one, and a new tool;
+- a click in a page of the browser where the user is signed in, since the event shows a click and no price;
+- what a cluster buys: a volume claim, a Service with a load balancer, a larger database, or a merge that Argo CD brings to it;
+- a cost that comes later: storage, mail and calls that bill by use, and a size that grows by itself;
+- a program outside an agent's session, such as CI, a timer or an automation, and a harness that raises no event before a tool;
+- a line whose program an expansion names, or whose text for `sh -c` it makes as a whole;
+- a step of the machine settings or of `kalfa.yaml` while that file cannot be read; kalfa's own list holds then, and each session start says so;
+- an amount that the agent named wrongly in its question, since the guard compares the step and not the bill;
+- an agent that means to get round it.
+
+For these, no agent has a key that can buy, and a price by use has a limit at its provider.
+
 ## Host
 
 A session host names itself to the sessions it starts with two variables: `KALFA_HOST`, its program, and `KALFA_SESSION`, its own id of the session.
@@ -147,6 +198,7 @@ The program is one word on the PATH, or an absolute path.
 | `close` | `id`, once its turn has ended; `task` and `result`: what it worked on, and a line on it that the user should still see | |
 | `retire` | `id`, whose work is over: `task` and `result`, its closed Task and a line on what came of it, or `request`, its request thread that is done or dropped | |
 | `notify` | `text`, and where it belongs to one `session` or `agent` | |
+| `payment` | `session`, `call`, `step`: [the question about a payment](#the-question-about-a-payment) | `allowed`, and where it is `false`, `why` and `ask` |
 
 - `start` sets the variables of `env` in the new session: `KALFA_AGENT` and `KALFA_AGENT_ROLE` are among them.
   Without `harness` it starts the one that the host uses.
@@ -162,6 +214,27 @@ The program is one word on the PATH, or an absolute path.
 
 A host can leave out a verb: it answers it with an error, and kalfa does without.
 booster and Herdr came before this contract, and kalfa translates for them.
+
+### The question about a payment
+
+kalfa asks the host of the session before each [step that can cause a payment](#a-step-that-can-cause-a-payment), at the moment when the step would run.
+booster gets the document as `booster payment take`, and another host as its verb `payment`.
+Herdr is asked nothing, so there the user runs the step.
+
+```json
+{ "protocol": 1, "session": "01a2", "call": "toolu_01", "step": { "tool": "Bash", "cwd": "/work/shop", "input": { "command": "shopctl order create --plan small" } } }
+```
+
+```json
+{ "allowed": false, "why": "The user typed no yes to this step.", "ask": "Ask with: booster payment ask …" }
+```
+
+- `step` is what is compared, whole: the tool, the folder and the command, or for a tool of a MCP server its full name and its whole `input`, without a folder.
+- `allowed` is `true` only where the user typed a yes to the question for this very step, in a place where no agent can type.
+  That yes is spent with the answer, so the same step asks again the next time.
+  The same `call` gets the same answer, since a harness can run a hook twice for one call. A harness that names no call leaves it out.
+- `why` and `ask` are one line each, for the agent. Leave out `ask` when there is nothing to ask now, such as while a question waits for the user.
+- Both answers have the exit code 0. Every other exit code, an answer that cannot be read, and none in five seconds count as no yes.
 
 ## Data
 

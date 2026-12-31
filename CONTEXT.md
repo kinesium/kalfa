@@ -74,12 +74,20 @@ _Avoid_: role (a session has one), permission, visibility
 ### Events
 
 **Core event**:
-A harness-neutral moment in a session that Modules handle: `session.start`, `prompt.submit`, `command.before`, `file.before`, `tool.after`, `compact.before`, `compact.after`, `turn.end`, `section.close` or `task.close`. The end of a turn is for work that nobody waits for: its handlers run apart from the harness.
+A harness-neutral moment in a session that Modules handle: `session.start`, `prompt.submit`, `command.before`, `file.before`, `tool.before`, `tool.after`, `compact.before`, `compact.after`, `turn.end`, `section.close` or `task.close`. The end of a turn is for work that nobody waits for: its handlers run apart from the harness.
 _Avoid_: hook (for the neutral event), trigger
 
 **Dispatcher**:
 The single entry point that receives a Core event, from a harness hook or through the contract, and runs the handlers of the Core and of the Modules that are on.
 _Avoid_: router, hook runner
+
+**Payment step**:
+A tool call that can cause a payment: a shell command, a web request or a tool of a MCP server on a list of kalfa's own, to which the user and a repository add. Whether it costs something this time does not matter.
+_Avoid_: purchase (what comes of it), paid command
+
+**Payment guard**:
+What refuses each Payment step in every session, until the session host says that the user typed a yes to the question for exactly this step. That yes is good for one run, and nothing else counts as one: no yes in general, none that somebody passed on, no card and no mark.
+_Avoid_: approval, permission (the harness's own, which still holds after it), the guard of a main session (another one)
 
 ### Work
 

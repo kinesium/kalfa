@@ -3,13 +3,12 @@ import { spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { shimText } from '../src/cli/shim-text.ts';
-import type { CoreEventName } from '../src/core/events.ts';
 import { tempDir } from './helpers.ts';
 
-/** Writes the shim into `dir`, with the Core's own events or `events`, and returns its path. */
-export function shimIn(dir: string, events?: readonly CoreEventName[]): string {
+/** Writes the shim into `dir`, with the Core's own events or the lines `table` of an event table, and returns its path. */
+export function shimIn(dir: string, table?: readonly string[]): string {
 	const shim = join(dir, 'kalfa-hook');
-	writeFileSync(shim, shimText(readFileSync('src/cli/kalfa-hook.sh', 'utf8'), events));
+	writeFileSync(shim, shimText(readFileSync('src/cli/kalfa-hook.sh', 'utf8'), table));
 	copyFileSync('src/cli/kalfa-node.sh', join(dir, 'kalfa-node'));
 	chmodSync(join(dir, 'kalfa-node'), 0o755);
 	return shim;

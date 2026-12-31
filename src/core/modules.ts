@@ -22,6 +22,8 @@ export interface DispatchContext {
 	project: Project | undefined;
 	/** The machine settings. */
 	machine: Settings;
+	/** The machine settings, or the project file, could not be read, so what stands in them does not hold. */
+	unreadable?: boolean;
 	env: NodeJS.ProcessEnv;
 	/** The Capabilities of the harness that raised the event. */
 	capabilities: ReadonlySet<Capability>;
@@ -71,6 +73,14 @@ export interface ModuleCode<Own = unknown> {
 	commands?: unknown;
 }
 
+/** One pattern of the calls to stop. */
+export interface StopFilter {
+	/** A plain text that each of them holds: the shim looks for it first, since a pattern costs bash more. */
+	holds: string;
+	/** A POSIX extended regex over the raw hook payload. */
+	matches: string;
+}
+
 export interface ModuleDefinition {
 	name: string;
 	/** As its `module.yaml` has it; none for the Core. */
@@ -96,6 +106,11 @@ export interface ModuleDefinition {
 	 * event with this alone starts no Node in any other session; the handler still checks the role itself.
 	 */
 	roleFilters?: Partial<Record<CoreEventName, Partial<Record<Role, string>>>>;
+	/**
+	 * Per event, the calls that may not run when kalfa itself fails: on a match the shim refuses the call unless Node
+	 * judged it. They can depend on the settings.
+	 */
+	stops?: Partial<Record<CoreEventName, (context: GateContext | undefined) => readonly StopFilter[]>>;
 	/**
 	 * Per event, the context size (tokens) from which the shim also starts Node
 	 * for this Module, as the Adapter's context probe measures it. With a
@@ -163,6 +178,9 @@ export function isWakeOnly(module: ModuleDefinition, name: CoreEventName, contex
 		return false;
 	}
 }
+
+/** Whether the event reaches the Module only for the calls that it stops. */
+export const isForStopsAlone = ({ filters, roleFilters, minContext, stops }: ModuleDefinition, name: CoreEventName): boolean => stops?.[name] !== undefined && filters?.[name] === undefined && roleFilters?.[name] === undefined && minContext?.[name] === undefined;
 
 /** Whether the event reaches the Module only in sessions of some roles, and `role` is none of them. */
 export function isForOtherRoles({ filters, roleFilters, minContext }: ModuleDefinition, name: CoreEventName, role?: string): boolean {

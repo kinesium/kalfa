@@ -39,11 +39,13 @@ const said = z.looseObject({
 });
 
 const trigger = z.string().min(1);
+const call = z.string().min(1).optional();
 const FIELDS: { [Name in CoreEventName]: z.ZodRawShape } = {
 	'session.start': { source: z.enum(['startup', 'resume', 'clear', 'compact', 'fork', 'handoff']), continues: z.string().min(1).optional() },
 	'prompt.submit': { prompt: z.string(), typed: z.boolean().optional() },
-	'command.before': { command: z.string() },
+	'command.before': { command: z.string(), tool: z.string().min(1).optional(), call },
 	'file.before': { path: z.string().startsWith('/', 'an absolute path'), tool: z.string().min(1) },
+	'tool.before': { tool: z.string().min(1), input: z.record(z.string(), z.unknown()), call },
 	'tool.after': { tool: z.string().min(1), durationMs: z.number().nonnegative().optional() },
 	'compact.before': { trigger, instructions: z.string().optional() },
 	'compact.after': { trigger, summary: z.string() },

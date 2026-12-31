@@ -20,9 +20,10 @@ const common = {
 const expected: Record<string, CoreEvent | undefined> = {
 	'session.start': { ...common, name: 'session.start', source: 'startup' },
 	'prompt.submit': { ...common, name: 'prompt.submit', prompt: 'Run the shell command `echo hi` with the Bash tool, then reply with the single word: done.' },
-	'command.before': { ...common, name: 'command.before', command: 'echo hi' },
-	// The recorded call is one of the shell; the tools that change a file have a test of their own below.
+	'command.before': { ...common, name: 'command.before', command: 'echo hi', tool: 'Bash', call: 'toolu_fixture' },
+	// The recorded call is one of the shell; the tools that change a file and those of MCP servers have tests of their own below.
 	'file.before': undefined,
+	'tool.before': undefined,
 	'tool.after': { ...common, name: 'tool.after', tool: 'Bash', durationMs: 350 },
 	'compact.before': { ...common, name: 'compact.before', trigger: 'manual' },
 	'compact.after': { ...common, name: 'compact.after', trigger: 'manual', summary: 'The fixture summary.' },
@@ -55,6 +56,15 @@ for (const version of versions) {
 				assert.deepEqual(said(tool, input), { ...common, name: 'file.before', path: '/a.ts', tool });
 			assert.equal(said('Read', { file_path: '/a.ts' }), undefined);
 			assert.equal(claudeAdapter.toEvent('file.before', { ...preToolUse, agent_id: 'a1', tool_name: 'Edit', tool_input: { file_path: '/a.ts' } })?.subagent, true);
+		});
+		test('the command of a watch raises command.before too, and a watch without one does not', () => {
+			assert.deepEqual(claudeAdapter.toEvent('command.before', { ...preToolUse, tool_name: 'Monitor', tool_input: { command: 'tail -f log', description: 'x' } }), { ...common, name: 'command.before', command: 'tail -f log', tool: 'Monitor', call: 'toolu_fixture' });
+			assert.equal(claudeAdapter.toEvent('command.before', { ...preToolUse, tool_name: 'Monitor', tool_input: { ws: { url: 'wss://a.example' } } }), undefined);
+		});
+		test('a tool of a MCP server raises tool.before with its whole input, and no other tool does', () => {
+			const input = { plan: 'small', nested: { count: 1 } };
+			assert.deepEqual(claudeAdapter.toEvent('tool.before', { ...preToolUse, tool_name: 'mcp__any_server__create_order', tool_input: input }), { ...common, name: 'tool.before', tool: 'mcp__any_server__create_order', input, call: 'toolu_fixture' });
+			assert.equal(claudeAdapter.toEvent('tool.before', { ...preToolUse, tool_name: 'Read', tool_input: { file_path: '/x' } }), undefined);
 		});
 		test('a hook from a subagent marks the event', () => {
 			assert.equal(claudeAdapter.toEvent('command.before', { ...preToolUse, agent_id: 'a1' })?.subagent, true);

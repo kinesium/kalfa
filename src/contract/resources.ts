@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { planApprovals } from '../core/approvals.ts';
 import type { CoreEventName } from '../core/events.ts';
 import { KalfaError } from '../core/errors.ts';
+import { stopFilters } from '../core/fast-path.ts';
 import { hostSessionOf } from '../core/host-session.ts';
 import { readInstallState } from '../core/install.ts';
 import { activeModules } from '../core/listed-modules.ts';
@@ -13,7 +14,7 @@ import { sessionContext } from '../core/memory/session-layers.ts';
 import { holdsHere } from '../core/memory/on-machine.ts';
 import { skillFolders } from '../core/module-skills.ts';
 import { type Approvals, loadModuleSource, type ModuleSource } from '../core/module-source.ts';
-import { CORE_MODULE, type DispatchContext, handlesEvent, isForOtherRoles, isWakeOnly, type ModuleDefinition } from '../core/modules.ts';
+import { CORE_MODULE, type DispatchContext, handlesEvent, isForOtherRoles, isForStopsAlone, isWakeOnly, type ModuleDefinition } from '../core/modules.ts';
 import { loadProject } from '../core/project.ts';
 import type { Registry } from '../core/registry.ts';
 import { packSkillDir, parseSkill, scanPack, SKILL_FILE } from '../core/rules/pack.ts';
@@ -30,6 +31,8 @@ export interface EventCondition {
 	matches?: string;
 	/** The size of the context, in tokens, from which it is raised too. */
 	fromTokens?: number;
+	/** As `matches`: an event that it matches, and that kalfa gives no answer to, is refused by the harness itself. */
+	refuse?: string;
 }
 
 export interface SkillResource {
@@ -78,13 +81,14 @@ function skillIn(dir: string, name: string, module: string): SkillResource {
 /** When the handlers of `modules` need the event in this session, by its role too; none when no handler does. */
 function conditionOf(name: CoreEventName, modules: readonly ModuleDefinition[], context: DispatchContext): EventCondition | undefined {
 	const role = context.env[ROLE_ENV] as Role;
-	const handling = modules.filter((module) => handlesEvent(module, name, context) && !isWakeOnly(module, name, context) && !isForOtherRoles(module, name, role));
-	if (!handling.length) return undefined;
+	const refuse = stopFilters(name, modules, context).map(({ matches }) => `(?:${toJavaScript(matches)})`).join('|');
+	const handling = modules.filter((module) => handlesEvent(module, name, context) && !isWakeOnly(module, name, context) && !isForOtherRoles(module, name, role) && !isForStopsAlone(module, name));
+	if (!handling.length && !refuse) return undefined;
 	const conditions = handling.map((module) => ({ filters: [module.filters?.[name], module.roleFilters?.[name]?.[role]].filter((filter) => filter !== undefined), size: module.minContext?.[name] }));
-	if (conditions.some(({ filters, size }) => !filters.length && size === undefined)) return {};
-	const matches = conditions.flatMap(({ filters }) => filters.map((filter) => `(?:${toJavaScript(filter)})`));
+	if (conditions.some(({ filters, size }) => !filters.length && size === undefined)) return { ...(refuse && { refuse }) };
+	const matches = [...conditions.flatMap(({ filters }) => filters.map((filter) => `(?:${toJavaScript(filter)})`)), ...(refuse ? [refuse] : [])];
 	const tokens = conditions.flatMap(({ size }) => size ?? []);
-	return { ...(matches.length && { matches: matches.join('|') }), ...(tokens.length && { fromTokens: Math.min(...tokens) }) };
+	return { ...(matches.length && { matches: matches.join('|') }), ...(tokens.length && { fromTokens: Math.min(...tokens) }), ...(refuse && { refuse }) };
 }
 
 function eventsOf(modules: readonly ModuleDefinition[], context: DispatchContext): ResourcesAnswer['events'] {

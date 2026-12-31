@@ -3,7 +3,9 @@
 # refuses come from KALFA_LEAK_PATTERN (an extended grep pattern, any case), so
 # the list itself is not in the repository. It scans every file git tracks or
 # would track, and reports a match by file and line only, because a public CI
-# log must not repeat the word. Exit 0: clean, 1: a match, 2: no pattern.
+# log must not repeat the word. One file is left out: the list of the payment
+# guard has to name the API addresses of providers (the user's yes, 2026-12-31).
+# Exit 0: clean, 1: a match, 2: no pattern.
 set -euo pipefail
 pattern=${KALFA_LEAK_PATTERN:-}
 if [[ -z $pattern ]]; then
@@ -11,7 +13,7 @@ if [[ -z $pattern ]]; then
 	exit 2
 fi
 cd "$(dirname "$0")/.."
-matches=$(git ls-files -z --cached --others --exclude-standard | xargs -0 grep -niIE -- "$pattern" | cut -d: -f1,2 || true)
+matches=$(git ls-files -z --cached --others --exclude-standard -- . ':!src/core/payments/own-steps.ts' | xargs -0 grep -niIE -- "$pattern" | cut -d: -f1,2 || true)
 if [[ -n $matches ]]; then
 	printf '%s\n' "$matches"
 	echo "leak scan: personal content in the lines above" >&2

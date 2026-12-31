@@ -196,6 +196,32 @@ test('the extension for pi loads what is on, keeps the report in the system prom
 	}
 });
 
+test('the extension for pi refuses a step that can cause a payment, also when kalfa gives no answer', async () => {
+	const { env, cwd } = machine();
+	writeFileSync(join(env.HOME, '.config/kalfa/config.yaml'), 'schema: 2\nmodules: [guardrails]\npayments:\n  commands:\n    - { program: shopctl, words: [order, create], buys: an order at the invented shop }\n');
+	const handlers = new Map<string, (event: object, context: object) => unknown>();
+	const program = join(tempDir(), 'kalfa');
+	writeFileSync(program, `#!/bin/sh\nexec "${process.execPath}" "${join(import.meta.dirname, '../src/cli/bin.ts')}" "$@"\n`, { mode: 0o755 });
+	const before = { ...process.env };
+	for (const name of Object.keys(process.env)) if (/^(?:BOOSTER|KALFA|XDG)_/.test(name)) delete process.env[name];
+	Object.assign(process.env, env, { KALFA_BIN: program });
+	try {
+		pi({ on: (name, handler) => void handlers.set(name, handler as never), sendMessage: () => {} });
+		const context = { cwd, hasUI: false, ui: {}, sessionManager: { getSessionId: () => 'p1', getSessionFile: () => undefined } };
+		const call = async (command: string) => ((await handlers.get('tool_call')!({ toolName: 'bash', toolCallId: 'c1', input: { command } }, context)) as { reason: string } | undefined)?.reason;
+		await handlers.get('session_start')!({ reason: 'startup' }, context);
+		assert.match((await call('shopctl order create'))!, /can cause a payment: shopctl order create \(an order at the invented shop\)/);
+		assert.equal(await call('shopctl order list'), undefined);
+		assert.match((await call('git push --no-verify'))!, /kalfa guardrails refused/);
+		writeFileSync(program, '#!/bin/sh\necho broken >&2; exit 1\n');
+		assert.match((await call('shopctl order create'))!, /gave no answer \(broken\)/);
+		for (const other of ['shopctl order list', 'git push --no-verify']) assert.equal(await call(other), undefined, 'no other fault of kalfa stops a command');
+	} finally {
+		for (const name of Object.keys(process.env)) if (!(name in before)) delete process.env[name];
+		Object.assign(process.env, before);
+	}
+});
+
 /** A host program that keeps its sessions in a file, and writes down what it was asked. */
 function hostProgram(): { program: string; asked: () => { verb: string; document: Record<string, unknown> }[] } {
 	const dir = tempDir();

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { z } from 'zod';
 import { machineConfigDir } from './machine-paths.ts';
 import { currentNames } from './module-names.ts';
+import { paymentSteps } from './payments/steps.ts';
 import { moduleName, moduleNames } from './project.ts';
 import { syncListProblems } from './sync-list.ts';
 import { readVersioned, type VersionedFormat } from './versioned-file.ts';
@@ -78,6 +79,8 @@ const settingsSchema = z.strictObject({
 	 * checks its part; a key in `kalfa.yaml` overrides the same key here.
 	 */
 	settings: z.record(moduleName, z.unknown()).optional(),
+	/** More steps that can cause a payment (payments/steps.ts). They only add to kalfa's own. */
+	payments: paymentSteps.optional(),
 	/**
 	 * Where more Modules are, after the package's own: folders that hold some or
 	 * are one, on this machine or in a git repository at a commit. The user adds
