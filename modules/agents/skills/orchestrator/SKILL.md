@@ -38,8 +38,8 @@ one here with `kalfa agents continue <part>`, which starts its worker or has the
 one of before go on. A part that it refuses waits; tell the user the reason.
 
 In guided work, what only the user can decide is asked here, in this session, also
-when a part brings it up: the session host shows it as waiting. Ask before the part that needs the answer starts,
-and let the other parts go on.
+when a part brings it up: the session host shows it as waiting. Ask before the part
+that needs the answer starts, and let the other parts go on.
 
 When the first prompt says that the Task is autonomous, that prompt goes before this
 skill, and the user is asked nothing: where a choice is open, take your own

@@ -956,7 +956,9 @@ started the worker or sent the request. It counts while it lives and its own wor
 A part whose owner has ended asks the Operator again, since no one else is there. booster
 knows all of this from its sessions, and it uses the same rule to bring a result to its owner, so
 kalfa reads the owner from booster (`owner` in `booster list -json`) and keeps no rule of
-its own beside that. An older booster has no such field, and there nothing changes.
+its own beside that. An older booster has no such field, and another host has none either.
+There nothing is refused, and a question at the end of a turn reaches the Operator as each
+such question does.
 
 **The question goes at the end of the turn.** booster reads the last text of each turn, and
 gives the question of a part to its owner as a prompt. A question that the harness asks

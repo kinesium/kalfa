@@ -24,9 +24,9 @@
 //   Monitor expiry notice is dropped; a tool result that waited on the
 //   user ends the turn before the request. Some prompts pass: one kalfa
 //   types for another session (a request's nudge, the result of work that
-//   ended, a worker's first prompt) or booster for a part of its work, since with no one there to send it again a
-//   held one is lost and its thread stands still; notifications, scheduled
-//   prompts and slash commands. The user's own words pass, a prompt and a
+//   ended, a worker's first prompt) or booster for a part of its work, since
+//   with no one there to send it again a held one is lost and its thread stands
+//   still; notifications, scheduled prompts and slash commands. The user's own words pass, a prompt and a
 //   late answer or approval, in a session that waits for them (hearsOperator in
 //   src/core/delegation.ts): one they talk to, a conversation, and since 2026-12-14 a worker
 //   and an orchestrator, which ask them in their own session. A request session

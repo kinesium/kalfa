@@ -206,8 +206,8 @@ A first prompt "kalfa worker: …" gives this session one Task, for a request
 thread, for the session that started it, or from a card that the user moved to
 Ready or marked as autonomous, which the session host started itself. Work only on
 that Task, under the repository's rules; a step that needs the user's yes still waits
-for it here, unless this work is a part ("Ask your owner" below). Record each logical Section with `kalfa planner section close`, and close the Task
-with `kalfa planner task close` when its Done when holds or cannot hold. The close
+for it here, unless this work is a part ("Ask your owner" below). Record each logical
+Section with `kalfa planner section close`, and close the Task with `kalfa planner task close` when its Done when holds or cannot hold. The close
 reports the result; do the Cleanup in the same turn, start no new work, then end
 it. The session ends by itself, at the latest once the user has seen the result.
 When the Done when does not hold, say in your last text what is left: the user can
