@@ -148,7 +148,7 @@ The line has to show what is bought.
 So a payment that shares its line with something else, that stands in a loop, a pipe or a substitution, or that an expansion makes a part of is refused before the host is asked.
 A `cd <folder> &&` before it is free, and a secret stays in a variable before the program or in a header of `curl`.
 
-kalfa's own list has what can buy at Hetzner, Cloudflare and OVH, by their commands, by `terraform apply` and by a web request.
+kalfa's own list ([own-steps.ts](../src/core/payments/own-steps.ts)) has what can buy at three providers of servers and domains, by a command, by `terraform apply` and by a web request.
 The user adds more in the machine settings, and a repository in its `kalfa.yaml`, both in this form.
 An entry only adds: none takes one of the others away.
 

@@ -174,6 +174,9 @@ test('a request with curl is a payment when it posts to an address of the list; 
 	assert.equal(found('API=https://api.shop.example/v1; curl -X POST "$API/orders/$ID/cancel"'), undefined);
 });
 
+/** The API of the first provider, `<host>/<version>`. */
+const API = OWN_STEPS.requests[0]!.url.replace(/\/servers$/, '');
+
 /** The lines of kalfa's own list, each with whether it is a payment. */
 const OWN: [string, boolean][] = [
 	['kluster up --apply', true],
@@ -187,7 +190,7 @@ const OWN: [string, boolean][] = [
 	['kluster services seed --apply', true],
 	['kluster ssh close --apply --allow-unexpected', true],
 	['kluster --allow-unexpected node remove x --apply', true],
-	["kluster exec -- sh -c 'curl -X POST -H \"Authorization: Bearer $TF_VAR_HCLOUD_TOKEN\" -d @server.json https://api.hetzner.cloud/v1/servers'", true],
+	[`kluster exec -- sh -c 'curl -X POST -H "Authorization: Bearer $TOKEN" -d @server.json https://${API}/servers'`, true],
 	['kluster exec -- hcloud server create --name x --type cx23', true],
 	['kluster exec -- terraform -chdir=../shared apply x.tfplan', true],
 	['terraform apply -auto-approve', true],
@@ -195,7 +198,7 @@ const OWN: [string, boolean][] = [
 	['hcloud server create --name x', true],
 	['hcloud --context a volume resize v --size 20', true],
 	['hcloud storage-box create', true],
-	['curl -X POST https://api.hetzner.cloud/v1/servers/1/actions/change_type -d x=y', true],
+	[`curl -X POST https://${API}/servers/1/actions/change_type -d x=y`, true],
 	['curl --json @domain.json https://api.cloudflare.com/client/v4/accounts/a1/registrar/registrations', true],
 	['curl -X POST https://eu.api.ovh.com/1.0/order/cart/c1/checkout', true],
 	['kluster up', false],
@@ -205,15 +208,15 @@ const OWN: [string, boolean][] = [
 	['kluster node list', false],
 	['kluster node add x --apply --provisioner manual', false],
 	['kluster exec -- terraform plan', false],
-	['kluster exec -- curl https://api.hetzner.cloud/v1/server_types', false],
+	[`kluster exec -- curl https://${API}/server_types`, false],
 	['kluster secrets list', false],
 	['terraform plan -out apply.tfplan', false],
 	['terraform init && terraform validate', false],
 	['hcloud server list', false],
 	['hcloud server delete x', false],
-	['curl https://api.hetzner.cloud/v1/servers', false],
-	['curl -X DELETE https://api.hetzner.cloud/v1/servers/1', false],
-	['curl -X POST https://api.hetzner.cloud/v1/firewalls/1/actions/set_rules -d @rules.json', false],
+	[`curl https://${API}/servers`, false],
+	[`curl -X DELETE https://${API}/servers/1`, false],
+	[`curl -X POST https://${API}/firewalls/1/actions/set_rules -d @rules.json`, false],
 ];
 
 test("kalfa's own list has what Agent infra named", () => {
@@ -228,7 +231,7 @@ test('an apply of Terraform is a payment unless the lock file of its folder name
 		if (providers.length) writeFileSync(join(root, name, '.terraform.lock.hcl'), providers.map((each) => `provider "registry.terraform.io/${each}" {\n  version = "1.0.0"\n}\n`).join('\n'));
 	};
 	folder('login', 'keycloak/keycloak');
-	folder('cloud', 'hashicorp/http', 'hetznercloud/hcloud');
+	folder('cloud', 'hashicorp/http', 'cloudflare/cloudflare');
 	folder('new', 'someone/unknown');
 	folder('empty');
 	const pays = (line: string, cwd = root) => found(line, cwd) !== undefined;
