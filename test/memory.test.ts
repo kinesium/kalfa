@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import { keyFromRemote, personalLayer, projectKey, projectLayerOfKey } from '../src/core/memory/home.ts';
 import { memoryHome } from '../src/core/memory/homes.ts';
@@ -8,7 +9,7 @@ import { rootHubOf, rootRecord } from '../src/core/memory/root-hub.ts';
 import { budgetProblem, layerView, renderLayer } from '../src/core/memory/standing.ts';
 import { coreModule } from '../src/modules/core.ts';
 import { DEFAULT_SETTINGS } from '../src/core/settings.ts';
-import { gitRepo, legacyRecord, seedRecord, tempRepo } from './helpers.ts';
+import { gitRepo, legacyRecord, otherNames, seedRecord, tempDir, tempRepo } from './helpers.ts';
 import { sessionStart, withModules } from './fakes.ts';
 import type { Project } from '../src/core/project.ts';
 
@@ -31,6 +32,25 @@ test('keyFromRemote reads scp-like, ssh and https remotes, and refuses odd paths
 test('projectKey falls back to the folder name without an origin', () => {
 	const repo = gitRepo();
 	assert.match(projectKey(repo), /^local\/kalfa-test-/);
+});
+
+test('without an origin that names the repository, a checkout has one key by each of its names, and a submodule and a folder outside git have their own', () => {
+	const inDir = (dir: string, ...args: string[]) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'protocol.file.allow=always', ...args], { stdio: 'pipe' });
+	const [repo, library] = [gitRepo(), gitRepo()];
+	for (const root of [repo, library]) inDir(root, 'commit', '-q', '--allow-empty', '-m', 'init');
+	const key = `local/${basename(repo).toLowerCase()}`;
+	const side = join(tempDir(), 'side');
+	inDir(repo, 'worktree', 'add', '-q', '-b', 'side', side);
+	for (const name of [repo, side, ...otherNames.flatMap((named) => [named(repo), named(side)])]) assert.equal(projectKey(name), key, name);
+	inDir(repo, 'remote', 'add', 'origin', library);
+	assert.equal(projectKey(side), key, 'a folder as the origin names no repository');
+
+	inDir(repo, 'submodule', '--quiet', 'add', library, 'part');
+	assert.equal(projectKey(join(repo, 'part')), 'local/part');
+
+	const folder = tempDir();
+	for (const named of otherNames) assert.equal(projectKey(named(folder)), projectKey(folder));
+	assert.match(projectKey(folder), new RegExp(`^local/${basename(folder).toLowerCase()}-[0-9a-f]{8}$`));
 });
 
 test('slugOf cuts at a word end', () => {

@@ -11,8 +11,7 @@ import { basename, dirname, join, relative } from 'node:path';
 import { KalfaError } from '../errors.ts';
 import { dropEmptyFolders } from '../files-below.ts';
 import { gitSync } from '../git-limit.ts';
-import { isInGit } from '../private-dir.ts';
-import { realPath } from '../same-path.ts';
+import { isInGit, mainCheckout } from '../private-dir.ts';
 import { freeLocks, metLock } from './git-locks.ts';
 import { type ChangedFile, conflictIn } from './home-conflict.ts';
 import { formatFile, formatPath, formatWrites, homeFormat, newerFormat } from './home-format.ts';
@@ -75,14 +74,15 @@ export function keyFromRemote(url: string): string | undefined {
 	return [host.toLowerCase(), ...segments].join('/');
 }
 
-/** The key of a project's layer: from its `origin` remote, else `local/<folder name>`, and for a folder outside git with a word for its path. */
+/** The key of a project's layer: from its `origin` remote, else `local/<folder name of its main checkout>`, and for a folder outside git with a word for its path. */
 export function projectKey(root: string): string {
 	const out = gitSync(['remote', 'get-url', 'origin'], { cwd: root, encoding: 'utf8' });
 	const key = out.status === 0 ? keyFromRemote(out.stdout.trim()) : undefined;
 	if (key) return key;
-	const name = basename(root).toLowerCase().replace(/[^a-z0-9._-]+/g, '-');
+	const main = mainCheckout(root);
+	const name = basename(main).toLowerCase().replace(/[^a-z0-9._-]+/g, '-');
 	// Folders outside git with one name are many, such as `notes`, so the path of each counts too.
-	return isInGit(root) ? `local/${name}` : `local/${name}-${createHash('sha256').update(realPath(root)).digest('hex').slice(0, 8)}`;
+	return isInGit(main) ? `local/${name}` : `local/${name}-${createHash('sha256').update(main).digest('hex').slice(0, 8)}`;
 }
 
 export function personalLayer(home: string): Layer {

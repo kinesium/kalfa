@@ -78,6 +78,12 @@ test('the help of a command has its usage, with its Module off too', async () =>
 	assert.match((await run(['sync', '--help'])).out, /^kalfa sync · /, 'of the Module, not of the old command');
 });
 
+test('the help of note add says that --task names the Task that works on the Note, and that a find gets none', async () => {
+	const { code, out } = await run(['planner', 'note', 'add', '--help']);
+	assert.equal(code, 0);
+	assert.match(out, /\n {2}--task +the Task that works on the Note; what a Task finds gets no --task/);
+});
+
 test('a command of a Module that is off is refused with the way to turn it on, but for those that say otherwise', async () => {
 	const off = { HOME: tempRepo({ '.config/kalfa/config.yaml': 'schema: 2\nmodules: []\n' }) };
 	const { code, out, err } = await run(['herdr', 'board'], off);
