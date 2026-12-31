@@ -34,6 +34,8 @@ export interface EventFields {
 	'file.before': { path: string; tool: string };
 	/** A tool of a MCP server that the agent is about to call, as `mcp__<server>__<tool>`, with its whole input. */
 	'tool.before': { tool: string; input: Readonly<Record<string, unknown>>; call?: string };
+	/** The agent is about to ask the user with the harness's own tool for a question; `tool`: the harness's name of it. A question in the agent's text raises nothing. */
+	'question.before': { tool: string };
 	/** `durationMs`: how long the tool ran, without the wait for an approval. */
 	'tool.after': { tool: string; durationMs?: number };
 	/** The context is about to be summarised; `instructions`: what the user said it should keep. */
@@ -69,7 +71,7 @@ export type EventOf<Name extends EventName> = { [Each in Name]: EventBase & { na
 export interface Answer {
 	/** Text the agent reads; on `compact.before`, what the summary must keep. */
 	context?: string;
-	/** Stops the action, with the reason the agent reads. Honoured on `prompt.submit`, `command.before`, `file.before` and `tool.before`. */
+	/** Stops the action, with the reason the agent reads. Honoured on `prompt.submit`, `command.before`, `file.before`, `tool.before` and `question.before`. */
 	block?: string;
 	/** With `block` on `prompt.submit`: the prompt is answered by it and is not kept in the session. */
 	quiet?: boolean;

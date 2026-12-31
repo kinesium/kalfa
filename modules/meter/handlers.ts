@@ -10,7 +10,7 @@
 // (claim.ts). At session start the agent is told the rule.
 import { taskRoleOf } from '../../src/core/agents.ts';
 import { isContinueWord } from '../../src/core/continue-word.ts';
-import { hearsOperator } from '../../src/core/delegation.ts';
+import { hearsOperator, ownerHere } from '../../src/core/delegation.ts';
 import type { CoreEvent, EventOf, HandlerResult } from '../../src/core/events.ts';
 import { isNotification } from '../../src/core/notification.ts';
 import type { HandlerContext, Handlers } from '../../src/core/modules.ts';
@@ -70,7 +70,7 @@ function meter(event: EventOf<'prompt.submit' | 'tool.after'>, context: Context,
 		state: before,
 		compactAt: context.settings['compact-at'],
 		fresh: () => freshStart(context.project, context.env),
-		withOperator: () => hearsOperator(context),
+		withOperator: () => hearsOperator(context) || ownerHere(context.env) !== undefined,
 		host: !!hostOf(context.env),
 		conversation: isConversation(context.env),
 		autoDefault: context.settings.auto,

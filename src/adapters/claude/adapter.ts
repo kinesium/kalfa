@@ -8,7 +8,7 @@ import type { Capability } from '../../core/capabilities.ts';
 import { KalfaError } from '../../core/errors.ts';
 import { contextText, type CoreEvent, type CoreEventName, type DispatchResult, STOPPING_EVENTS } from '../../core/events.ts';
 import type { Adapter, HookOutput, SessionStart } from '../adapter.ts';
-import { CLAUDE_HOOKS, FILE_TOOLS, SHELL_TOOLS } from './hooks.ts';
+import { CLAUDE_HOOKS, FILE_TOOLS, QUESTION_TOOL, SHELL_TOOLS } from './hooks.ts';
 import { claudeProject } from './project.ts';
 import { claudeSkills } from './skills.ts';
 import { claudeUsage } from './transcript.ts';
@@ -35,6 +35,7 @@ const payloads = {
 	'command.before': base.extend({ tool_name: z.string(), tool_use_id: z.string().optional(), tool_input: z.looseObject({ command: z.string().optional() }) }),
 	'file.before': base.extend({ tool_name: z.string(), tool_input: z.looseObject({ file_path: z.string().optional(), notebook_path: z.string().optional() }) }),
 	'tool.before': base.extend({ tool_name: z.string(), tool_use_id: z.string().optional(), tool_input: z.looseObject({}).default({}) }),
+	'question.before': base.extend({ tool_name: z.string() }),
 	'tool.after': base.extend({ tool_name: z.string(), duration_ms: z.number().optional() }),
 	'compact.before': base.extend({ trigger: z.string(), custom_instructions: z.string().nullish() }),
 	'compact.after': base.extend({ trigger: z.string(), compact_summary: z.string() }),
@@ -72,6 +73,10 @@ function toEvent(name: CoreEventName, payload: unknown): CoreEvent | undefined {
 		case 'tool.before': {
 			const { tool_name, tool_input, tool_use_id } = parse(payloads[name], payload, hook);
 			return MCP_TOOL.test(tool_name) ? { ...common, name, tool: tool_name, input: tool_input, ...(tool_use_id && { call: tool_use_id }) } : undefined;
+		}
+		case 'question.before': {
+			const { tool_name } = parse(payloads[name], payload, hook);
+			return tool_name === QUESTION_TOOL ? { ...common, name, tool: tool_name } : undefined;
 		}
 		case 'tool.after': {
 			const { tool_name, duration_ms } = parse(payloads[name], payload, hook);
@@ -130,7 +135,7 @@ const sessionArgs = ({ name, prompt, model }: SessionStart) => ['-n', name, ...(
 
 export const claudeAdapter: Adapter = {
 	name: 'claude',
-	capabilities: new Set<Capability>(['context-injection', 'command-block', 'file-block', 'tool-block', 'transcript', 'task-list', 'status-line', 'background-agent', 'usage', 'turn-stop', 'turn-end', 'compaction', 'instruction-file', 'path-rules', 'skills']),
+	capabilities: new Set<Capability>(['context-injection', 'command-block', 'file-block', 'tool-block', 'question-block', 'transcript', 'task-list', 'status-line', 'background-agent', 'usage', 'turn-stop', 'turn-end', 'compaction', 'instruction-file', 'path-rules', 'skills']),
 	// Claude Code sets CLAUDECODE=1 for the commands it runs.
 	detect: (env) => env.CLAUDECODE === '1',
 	// Not portable: Claude Code gives its commands the session id; another harness may not.

@@ -280,7 +280,7 @@ async function continueWork(env: NodeJS.ProcessEnv, id: string, project: string 
 	const code = branch ? await bring(away, ground, view, deps) : undefined;
 	const dir = code?.path ?? ground.main;
 	const partsAway = view.work.filter((each) => each.partOf?.record === work.record && awayOf(each, view)).map((each) => each.record.id);
-	const prompt = continuePrompt({ work: away, mode: modeInWork(work.record, work.project, env), agent: ground.agent.name, starter: starterOf(work, ground, view), isBack: !!ground.own, code, partsAway });
+	const prompt = continuePrompt({ work: away, mode: modeInWork(work.record, work.project, env), agent: ground.agent.name, starter: starterOf(work, ground, view), isBack: !!ground.own, code, partsAway, isPart: !!work.partOf && !!leaderHere(work.partOf, view) });
 	const session = goOnIn(dir, prompt, away, ground, view);
 	const { bundle, applied } = code?.brought ?? {};
 	const came = bundle && { commits: bundle.commits, edits: !!bundle.edits, files: away.offers[0]!.about?.files, untracked: bundle.untracked.names.length + bundle.untracked.more, leftOut: bundle['left-out'].length, kept: applied?.kept };

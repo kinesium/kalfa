@@ -11,6 +11,7 @@ import type { Place } from '../../src/core/memory/homes.ts';
 import { isModuleOn } from '../../src/core/listed-modules.ts';
 import { mainCheckout } from '../../src/core/private-dir.ts';
 import { loadProject } from '../../src/core/project.ts';
+import { ROLE_ENV } from '../../src/core/session-env.ts';
 import type { Settings } from '../../src/core/settings.ts';
 import { findTask } from '../../src/core/task-arrival.ts';
 import { type After, afterLines, afterOf, type Earlier, earlierLines, earlierOf } from '../../src/core/task-after.ts';
@@ -21,6 +22,7 @@ import type { WorkKind } from '../../src/core/work-kind.ts';
 import type { WorkMode } from '../../src/core/work-mode.ts';
 import type { GitRun } from '../../src/core/worktree.ts';
 import { autonomousLines } from './autonomous.ts';
+import { ownsParts, partLines } from './owner.ts';
 
 export const MODULE = 'agents';
 
@@ -61,6 +63,8 @@ export interface WorkWords {
 	earlier?: Earlier;
 	/** The Task has parts already, which its worker leads. */
 	leads?: boolean;
+	/** The Task is a part of the work of the session that starts it. */
+	isPart?: boolean;
 	hostText?: string;
 }
 
@@ -128,21 +132,22 @@ export const withHostText = (sentences: readonly string[], { hostText }: WorkWor
 export const liveOf = ({ hostText }: Work): Live | undefined => (hostText ? withPart(noLive(), 'Notes', `The session host said at the start:\n\n${hostText.length > HOST_TEXT_IN_TASK ? `${hostText.slice(0, HOST_TEXT_IN_TASK)} …` : hostText}`) : undefined);
 
 /** The sentences of a first prompt that name the Note that the work comes from, the Task that it goes on from and its kind, and say how autonomous work goes; none of what the Task does not have. */
-export const workLines = ({ kind, mode, card, after, earlier, leads }: WorkWords, role: TaskRole, onBranch: boolean): string[] => [
+export const workLines = ({ kind, mode, card, after, earlier, leads, isPart }: WorkWords, role: TaskRole, onBranch: boolean): string[] => [
 	...(card ? [`Read also its Note, which has the user's words: kalfa planner note show ${card.id}.`] : []),
 	...(card ? readyLines(card) : []),
 	...afterLines(after, onBranch),
 	...earlierLines(earlier),
 	...(kind ? [`The kind of this work is ${kind}.`] : []),
 	...autonomousLines(mode, role, leads),
+	...(isPart ? partLines(mode) : []),
 ];
 
 /** The words of the Task `before`, which goes on, or else of the new work. */
-export const wordsOf = (order: Work, before: TaskRecord | undefined): WorkWords => {
+export const wordsOf = (order: Work, before: TaskRecord | undefined, env: NodeJS.ProcessEnv): WorkWords => {
 	const { card, hostText } = order;
 	const { kind, mode } = before?.header ?? order;
 	// A card in Ready is guided, also where its Task began autonomous.
-	return { kind, mode: card?.ready ? undefined : mode, card, after: before ? afterOf(before) : order.after, earlier: before ? earlierOf(before) : order.earlier, leads: !!before?.header.parts?.length, hostText };
+	return { kind, mode: card?.ready ? undefined : mode, card, after: before ? afterOf(before) : order.after, earlier: before ? earlierOf(before) : order.earlier, leads: !!before?.header.parts?.length, isPart: ownsParts(env[ROLE_ENV]), hostText };
 };
 
 /** Refuses a start with no goal or finish line where no earlier one made the Task, which `what` names. The owner of a card in Ready writes the finish line itself. */

@@ -106,7 +106,7 @@ export const isLed = ({ header: { parts } }: Pick<TaskRecord, 'header'>): boolea
 /** How a worker goes on that leads its Task: it is told so with its first part, and at each of its starts. */
 export function leaderLine(record: Pick<TaskRecord, 'header'>): string {
 	const own = taskBranches(record.header).length ? 'its own part itself, in its own worktree' : 'its own part itself, in the main checkout, where it changes no file';
-	return `This worker leads its Task: it is the owner of the parts that it started, and it still does ${own}. Do not wait for a part in a turn: the result of a worker, and what comes back on a request, comes as a prompt of its own, and until then you can end your turn with the Task open. When the parts have ended, test the whole against the Done when line, then close the Task. A part starts no parts. The worker skill says how.`;
+	return `This worker leads its Task: it is the owner of the parts that it started, and it still does ${own}. Do not wait for a part in a turn: the result of a worker, a question of a part, and what comes back on a request, comes as a prompt of its own, and until then you can end your turn with the Task open. When the parts have ended, test the whole against the Done when line, then close the Task. A part starts no parts. The worker skill says how.`;
 }
 
 /** What the session start says to a worker that leads: that it does, and its parts with their state, where the brief that comes with it does not give them. */

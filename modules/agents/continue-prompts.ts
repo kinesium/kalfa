@@ -35,6 +35,8 @@ export interface PromptOf {
 	code?: CodeHere;
 	/** The Tasks that the other machines still have of the parts of this one. */
 	partsAway: readonly string[];
+	/** A session here leads the work that it is a part of. */
+	isPart?: boolean;
 }
 
 function codeLines(from: string, { branch, brought, ahead }: CodeHere): string[] {
@@ -49,7 +51,7 @@ const partLines = (parts: readonly string[]): string[] =>
 	parts.length ? [`These parts are still on another machine: ${parts.join(', ')}. The user's step for this Task is the yes for them too: bring each one here with kalfa agents continue <part>, which starts its worker.`] : [];
 
 /** The prompt that has the session go on. */
-export function continuePrompt({ work, mode, agent, starter, isBack, code, partsAway }: PromptOf): string {
+export function continuePrompt({ work, mode, agent, starter, isBack, code, partsAway, isPart }: PromptOf): string {
 	const { record, role, from: { machine } } = work;
 	const { id, header } = record;
 	const where = code ? `, in this checkout on branch ${code.branch}` : '';
@@ -58,7 +60,7 @@ export function continuePrompt({ work, mode, agent, starter, isBack, code, parts
 			? `kalfa ${role}: Task ${id} is back in this session${where}: ${machine} had it since you last worked on it, and the user has it go on here now. What you know of it is old, and files that you read can be others now.`
 			: `kalfa ${role}: this session of Agent ${agent} goes on with Task ${id}, which ${machine} had until now${where}. The user asked for that.`,
 		readTask(id),
-		...workLines({ kind: header.kind, mode, after: afterOf(record), leads: !!header.parts?.length }, role, !!code),
+		...workLines({ kind: header.kind, mode, after: afterOf(record), leads: !!header.parts?.length, isPart }, role, !!code),
 		...(code ? codeLines(work.codeOn, code) : []),
 		...partLines(partsAway),
 		'Go on from its Next.',

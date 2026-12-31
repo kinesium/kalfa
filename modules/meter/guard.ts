@@ -24,13 +24,14 @@
 //   Monitor expiry notice is dropped; a tool result that waited on the
 //   user ends the turn before the request. Some prompts pass: one kalfa
 //   types for another session (a request's nudge, the result of work that
-//   ended, a worker's first prompt), since with no one there to send it again a
+//   ended, a worker's first prompt) or booster for a part of its work, since with no one there to send it again a
 //   held one is lost and its thread stands still; notifications, scheduled
 //   prompts and slash commands. The user's own words pass, a prompt and a
 //   late answer or approval, in a session that waits for them (hearsOperator in
 //   src/core/delegation.ts): one they talk to, a conversation, and since 2026-12-14 a worker
-//   and an orchestrator, which ask them in their own session. So the hold and
-//   the stop are for request sessions, for free folders and for sessions
+//   and an orchestrator, which ask them in their own session. A request session
+//   that has an owner waits for that one's words in the same way. So the hold and
+//   the stop are for the other request sessions, for free folders and for sessions
 //   outside booster. A result that waits in a session comes with a prompt that
 //   passes, so a held one does not use it up. A prompt that passes begins a
 //   turn, and a wait counts from it: the first tools of the turn can end before
@@ -151,7 +152,7 @@ export interface GuardInput {
 	compactAt: number;
 	/** What the user can do instead of going on here; read only when the idle guard speaks. */
 	fresh: () => string;
-	/** This session waits for the user's words, so their prompt is not held and their late answer ends no turn; read only when the idle guard would do one of them. */
+	/** This session waits for the words of the user or of its owner, so their prompt is not held and their late answer ends no turn; read only when the idle guard would do one of them. */
 	withOperator: () => boolean;
 	/** The session runs in a session host (booster, Herdr), so Auto mode can type its Reset. */
 	host?: boolean;

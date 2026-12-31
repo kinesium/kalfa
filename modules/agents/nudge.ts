@@ -28,6 +28,7 @@ import { type HostSession, isElsewhere, sameSession, sessionHere, sessionWords }
 import { withHomeLock } from '../../src/core/memory/home-lock.ts';
 import { oneLine } from '../../src/core/one-line.ts';
 import { nextSide, waitsElsewhere } from './elsewhere.ts';
+import { ownsParts, REQUEST_PART_LINE } from './owner.ts';
 import { isActor, leaveFor, liveSession, receiverOf, takesPrompts } from './results.ts';
 import { MAIN_STARTER } from './start.ts';
 import { askerWords, isFromConversation, isLive, readThread, type SessionRef, type Thread, type Verb, writeThread } from './threads.ts';
@@ -56,6 +57,8 @@ export interface Nudge {
 	listed: boolean;
 	/** It asks the receiver to take the thread, so a new session for it starts on the machine in use alone. */
 	take?: boolean;
+	/** The session that asked, for the receiver: where that one leads work of its own, the request is a part of it. */
+	asker?: SessionRef;
 	text: string;
 }
 
@@ -68,6 +71,7 @@ export const nudgeTo = (thread: Thread, side: NudgeSide, text: string, start = t
 	sessions: side === 'asker' ? [thread.from.session, thread.sessions?.asker] : [thread.taker, thread.sessions?.receiver],
 	start,
 	listed: isLive(thread) && nextSide(thread) === side,
+	...(side === 'receiver' && thread.from.session && { asker: thread.from.session }),
 	text,
 });
 
@@ -158,7 +162,8 @@ export function deliver(nudge: Nudge, { host, agents, env }: DeliveryDeps): Deli
 	if (!agent.store) return none(`Agent ${name} has no store to start a request session in; ${kept}`);
 	const dir = host.folderOf(agent.store);
 	if (!dir) return none(`its store ${agent.store} is not in ${host.name}'s Project list; ${kept}`);
-	return { agent: name, side, how: 'started', session: sessionHere(host.name, host.start(dir, name, 'request', text), env) };
+	const isPart = ownsParts(liveSession(live, host, nudge.asker, env)?.role);
+	return { agent: name, side, how: 'started', session: sessionHere(host.name, host.start(dir, name, 'request', isPart ? `${text} ${REQUEST_PART_LINE}` : text), env) };
 }
 
 /** Delivers each nudge; a host that fails is a Delivery with its reason, never a failed command, since the thread is already written. */
