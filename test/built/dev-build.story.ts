@@ -23,9 +23,9 @@ function sh(command: string, { cwd = process.cwd(), input = '' } = {}): string {
 const update = (args = ''): BuildsJson => JSON.parse(sh(`kalfa setup update ${args} --json`));
 
 test('the kalfa of this commit passes the trial of a dev build, goes live, and goes back', () => {
-	for (const dir of [join(HOME, '.claude'), join(HOME, '.config/kalfa'), origin, repo]) mkdirSync(dir, { recursive: true });
-	sh(`git archive HEAD | tar -x -C '${origin}'`);
-	sh('git init -q -b develop && git add . && git commit -q -m develop', { cwd: origin });
+	for (const dir of [join(HOME, '.claude'), join(HOME, '.config/kalfa'), repo]) mkdirSync(dir, { recursive: true });
+	const fromThisTree = `git --git-dir='${origin}' --work-tree=.`;
+	sh(`git init -q --bare -b develop '${origin}' && ${fromThisTree} add --all && ${fromThisTree} commit -q -m develop`);
 	const packed = sh(`node scripts/pack.ts '${join(work, 'out')}'`).trim();
 	sh(`KALFA_PACKAGE='${packed}' sh install.sh && kalfa setup install`);
 	writeFileSync(join(HOME, '.config/kalfa/builds.yaml'), 'schema: 1\nfollows: dev\n');
