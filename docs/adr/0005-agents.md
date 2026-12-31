@@ -821,7 +821,8 @@ session. The next nudge of the thread takes the one that came late and writes it
 so does the end of the thread, so that the session ends with it. Nothing in the list of the
 host tells the late sessions of two threads apart. So the request sessions of one Agent
 start one after the other, and a start first brings an open mark of another thread to its
-end.
+end. A start that waited for its turn reads the thread again: another nudge can have
+started the session of that side meanwhile, or the thread can have ended.
 
 One case stays open. When the session comes only after the half minute, and the next call
 has started another one by then, two have one Task or one side of a thread. A longer wait
