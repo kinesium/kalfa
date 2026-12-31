@@ -813,9 +813,17 @@ several that a main session gives out in one go would run into the limit of the 
 `kalfa agents continue` looks in the same way, by the note of its own that names the
 session it was about to start ([ADR 0004](0004-memory-on-more-than-one-machine.md)).
 
+A request session has no Task, and nothing but its thread names it. So the mark says for
+which side of which thread the host was asked, and stays until the thread names the
+session. The next nudge of the thread takes the one that came late and writes it there, and
+so does the end of the thread, so that the session ends with it. Nothing in the list of the
+host tells the late sessions of two threads apart. So the request sessions of one Agent
+start one after the other, and a start first brings an open mark of another thread to its
+end.
+
 One case stays open. When the session comes only after the half minute, and the next call
-has started another one by then, two have one Task. A longer wait would make that rarer,
-but the start of each other card waits behind it.
+has started another one by then, two have one Task or one side of a thread. A longer wait
+would make that rarer, but the start of each other card waits behind it.
 
 `kalfa agents list --json` says with `starts` which kinds of Note the host can start in
 this way, so an application asks an older kalfa for nothing that it cannot do.

@@ -219,7 +219,7 @@ interface Report extends HandlerResult {
  * thread's own session. A done thread has none any more, so its result goes to
  * the Agent's main sessions.
  */
-function reportInThread(id: string, closing: Closing): Report {
+async function reportInThread(id: string, closing: Closing): Promise<Report> {
 	const { record, root, agent, homes, context, host } = closing;
 	try {
 		const thread = readThread(homes, id);
@@ -232,8 +232,8 @@ function reportInThread(id: string, closing: Closing): Report {
 			const report = reportToSession(undefined, closing) ?? { reported: true };
 			return { ...report, context: [noted, report.context].filter(Boolean).join('\n') };
 		}
-		const deliveries = deliverAll([closeNudge(next, record, root)], { host, agents: readRegistries(homes), env: context.env });
-		const { lines } = recordDeliveries(next, deliveries, false, new Date().toISOString());
+		const deliveries = await deliverAll([closeNudge(next, record, root)], { host, agents: readRegistries(homes), env: context.env });
+		const { lines } = recordDeliveries(next, deliveries, false, new Date().toISOString(), context.env);
 		// A thread still in work is found without the nudge; in an answered one the receiver has no next step to look for.
 		const reported = next.status !== 'answered' || deliveries.some((d) => d.how !== 'none');
 		return { reported, context: [noted, ...lines].join('\n') };
@@ -266,7 +266,7 @@ function endsWithTask(role: Role | undefined, { record, root, context: { env } }
  * first, so the report is there when the host looks for it. Nothing is said of a
  * session whose result reached no one: there is no report to see, so it stays open.
  */
-export const taskCloseHandler = (hostOf: HostOf) => (event: EventOf<'task.close'>, context: HandlerContext): HandlerResult | undefined => {
+export const taskCloseHandler = (hostOf: HostOf) => async (event: EventOf<'task.close'>, context: HandlerContext): Promise<HandlerResult | undefined> => {
 	if (!context.project) return undefined;
 	const root = context.project.root;
 	const record = readRecord(root, event.task, context.env);
@@ -275,7 +275,7 @@ export const taskCloseHandler = (hostOf: HostOf) => (event: EventOf<'task.close'
 	if (!thread && !starter) return undefined;
 	const { agent, place } = sessionContext(context.env, context.project);
 	const closing: Closing = { record, root, agent: agent?.agent.name, homes: place.reads, context, host: hostOf(context.env) };
-	const report = thread ? reportInThread(thread, closing) : reportToSession(starter, closing);
+	const report = thread ? await reportInThread(thread, closing) : reportToSession(starter, closing);
 	if (!report) return undefined;
 	const { reported, ...result } = report;
 	const role = agent?.role;
