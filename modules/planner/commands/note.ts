@@ -222,6 +222,7 @@ const addCommand: Command = {
 	audience: 'agent',
 	summary: 'Write down work that is no Task yet',
 	usage: '[--layer project|personal|agent|machine] [--title "<one line>"] [--state inbox|deferred] [--when "<what brings it back>"] [--goal …] [--done-when …] [--kind small|screen|structure|direction|research] [--topic <id>] [--task <id> [--task-project <key>]] [--id <id>] [--json]   (the body on stdin; for the user alone: --operator with --state ready, --mode autonomous or --words "<their words>")',
+	options: [['--task', 'the Task that works on the Note; what a Task finds gets no --task']],
 	async run(args, io) {
 		const { values } = parseCommandArgs(args, { ...layerOption, ...operatorOption, ...jsonOption, ...fieldOptions, id: { type: 'string' }, words: { type: 'string' } });
 		const seen = seenFrom(io);

@@ -475,17 +475,15 @@ const ENDINGS: Record<string, (setup: ReturnType<typeof ownMachine>) => Ending> 
 	}),
 };
 
-const NO_ORIGIN = 'local/proj';
-
 for (const [key, place] of [
 	['github.com/o/infra', (repo) => servedAs(repo, 'o/infra')],
-	[NO_ORIGIN, (repo) => git(repo.main, 'remote', 'remove', 'origin')],
+	['local/proj', (repo) => git(repo.main, 'remote', 'remove', 'origin')],
 ] as [string, (repo: ReturnType<typeof ownMachine>['repo']) => void][]) {
 	test(`booster gets the project key ${key} with the Task of a worker in a worktree and with that of an orchestrator`, async () => {
 		const byWorker = ownMachine();
 		place(byWorker.repo);
 		const { closeIn, worker: own } = await ownClose(byWorker, byWorker.main, 'holds — merged');
-		if (key === NO_ORIGIN) assert.equal(projectKey(byWorker.worktree), 'local/feat-own', 'the folder of the worktree has a key of its own');
+		assert.equal(projectKey(byWorker.worktree), key);
 		const ofWorker = overBooster(byWorker);
 		await closeIn(own);
 		assert.deepEqual(ofWorker[0], ['result', '-agent', 'infra', '-session', 'i1', '-repository', key, 'Task feat-own closed, Done when holds: Make my change']);
