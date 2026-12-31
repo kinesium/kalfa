@@ -6,7 +6,8 @@
 // side), also when it sleeps, and when none of them lives it starts a new request
 // session in the Agent's store and writes it in the thread. One that the host made
 // for an earlier nudge and answered too late comes before a new one
-// (request-start.ts). One whose own work is
+// (request-start.ts), and so does one that another nudge started while this one
+// waited for its turn: the thread is read again then. One whose own work is
 // over (work-over.ts) counts as one that has ended. A session the user talks to is
 // passed over, also when it asked or took the thread: the request session
 // goes on with its side, and only the end of the thread is left for it, which the
@@ -33,7 +34,7 @@ import { ownsParts, requestPartLine } from './owner.ts';
 import { aloneForAgent, endMark, isAsked, startRequest, takeLate, withLate } from './request-start.ts';
 import { isActor, leaveFor, liveSession, receiverOf, takesPrompts } from './results.ts';
 import { MAIN_STARTER } from './start.ts';
-import { askerWords, isFromConversation, isLive, type SessionRef, type Thread, type Verb, writeReached } from './threads.ts';
+import { askerWords, isFromConversation, isLive, readThread, type SessionRef, type Thread, type Verb, writeReached } from './threads.ts';
 import { isWorkOver } from './work-over.ts';
 
 /** How long a receiver may leave its thread untaken before `kalfa agents request nudge` sends again. */
@@ -51,8 +52,10 @@ export interface Nudge {
 	/** The home of the thread, whose registry names the Agent. */
 	home: string;
 	side: NudgeSide;
-	/** The sessions on the thread for its side, tried in order. */
+	/** The sessions on the thread for its side when the nudge was made, tried in order. */
 	sessions: (SessionRef | undefined)[];
+	/** The user goes on here with a side that a session on another machine held, so none of `sessions` gets it. */
+	goesOn?: boolean;
 	/** Whether a new request session starts when none of them lives. */
 	start: boolean;
 	/** Whether the session start of its Agent lists the thread: the next step is this side's. */
@@ -64,13 +67,15 @@ export interface Nudge {
 	text: string;
 }
 
+const sessionsOn = ({ from, taker, sessions }: Thread, side: NudgeSide): Nudge['sessions'] => (side === 'asker' ? [from.session, sessions?.asker] : [taker, sessions?.receiver]);
+
 /** The nudge of `text` to one side of `thread`. */
 export const nudgeTo = (thread: Thread, side: NudgeSide, text: string, start = true): Nudge => ({
 	agent: side === 'asker' ? thread.from.agent : thread.to,
 	thread: thread.id,
 	home: thread.home,
 	side,
-	sessions: side === 'asker' ? [thread.from.session, thread.sessions?.asker] : [thread.taker, thread.sessions?.receiver],
+	sessions: sessionsOn(thread, side),
 	start,
 	listed: isLive(thread) && nextSide(thread) === side,
 	...(side === 'receiver' && thread.from.session && { asker: thread.from.session }),
@@ -85,11 +90,11 @@ export const takeText = (t: Thread): string => `kalfa request ${t.id}: ${askerWo
 /** The nudge that asks the receiver of `thread` to take it; also where the user is not, when they ask for it there (`here`). */
 export const takeNudge = (thread: Thread, here = false): Nudge => ({ ...nudgeTo(thread, 'receiver', takeText(thread)), take: !here });
 
-/** The nudge that starts a request session here for the side of `thread` that a session on another machine held, after the user's yes: no session of this machine is on it. */
+/** The nudge that starts a request session here for the side of `thread` that a session on another machine held, after the user's yes. */
 export function goOnNudge(thread: Thread, side: NudgeSide): Nudge {
 	const work = side === 'asker' ? `as the asking Agent ${thread.from.agent}: answer the question, or check the answer's proof` : thread.taker ? `as the receiving Agent ${thread.to}: go on with its work` : `as the receiving Agent ${thread.to}: take it at once (kalfa agents request take ${thread.id})`;
 	const text = `kalfa request ${thread.id}: this session goes on here with the thread "${thread.summary}", which a session on another machine had. Read it (${show(thread.id)}), then work it ${work}.`;
-	return { ...nudgeTo(thread, side, text), sessions: [] };
+	return { ...nudgeTo(thread, side, text), goesOn: true };
 }
 
 const TEXTS: Partial<Record<Verb, (t: Thread, by: string) => string>> = {
@@ -138,6 +143,7 @@ export interface DeliveryDeps {
 
 type Reached =
 	| { agent: string; side: NudgeSide; how: 'session'; id: string }
+	| { agent: string; side: NudgeSide; how: 'beside'; id: string }
 	| { agent: string; side: NudgeSide; how: 'started'; session: HostSession }
 	| { agent: string; side: NudgeSide; how: 'late'; session: HostSession };
 export type Delivery = Reached | { agent: string; side: NudgeSide; how: 'none'; why: string };
@@ -160,19 +166,22 @@ function placeToStart(nudge: Nudge, host: AgentHost, { agents, env }: DeliveryDe
 	return dir ? { dir } : { why: `its store ${agent.store} is not in ${host.name}'s Project list; ${keptWords(nudge)}` };
 }
 
-/** Types the nudge into a live session on the thread that still has work and that the user does not talk to, or into one that the host made too late for an earlier nudge, or starts a request session for it in the Agent's store. */
+/** Types the nudge into a live session on the thread that still has work and that the user does not talk to, or into one that the host made too late for an earlier nudge or that another nudge started meanwhile, or starts a request session for it in the Agent's store. */
 async function deliver(nudge: Nudge, deps: DeliveryDeps): Promise<Delivery> {
 	const { host, env } = deps;
 	const { agent: name, side, text } = nudge;
 	const none = (why: string): Delivery => ({ agent: name, side, how: 'none', why });
 	if (!host) return none(`no session host with Agents, such as booster or Casterm, on this machine; ${keptWords(nudge)}`);
 	const live = host.sessions();
-	const own = nudge.sessions.map((ref) => liveSession(live, host, ref, env)).find((session) => session && takesPrompts(session, env) && !isWorkOver(session, host, env, nudge.thread));
-	if (own) {
-		host.prompt(own.id, text);
-		return { agent: name, side, how: 'session', id: own.id };
-	}
-	const away = nudge.sessions.find((ref) => isElsewhere(ref, env));
+	const workingOf = (refs: Nudge['sessions'], sessions = live) => refs.map((ref) => liveSession(sessions, host, ref, env)).find((session) => session && takesPrompts(session, env) && !isWorkOver(session, host, env, nudge.thread));
+	const typedInto = (id: string): Delivery => {
+		host.prompt(id, text);
+		return { agent: name, side, how: 'session', id };
+	};
+	const tried = nudge.goesOn ? [] : nudge.sessions;
+	const own = workingOf(tried);
+	if (own) return typedInto(own.id);
+	const away = tried.find((ref) => isElsewhere(ref, env));
 	if (away) return none(heldThere(away));
 	const place = placeToStart(nudge, host, deps);
 	if ('why' in place && !isAsked(nudge, env)) return none(place.why);
@@ -183,7 +192,15 @@ async function deliver(nudge: Nudge, deps: DeliveryDeps): Promise<Delivery> {
 			if (!nudge.take) host.prompt(late.id, text);
 			return { agent: name, side, how: 'late', session: late };
 		}
+		// Only after takeLate: a mark is gone once the thread names its session, so one of the two says it.
+		const now = readThread([nudge.home], nudge.thread);
+		const since = sessionsOn(now, side).filter((ref) => ref && !nudge.sessions.some((known) => sameSession(known, ref)));
+		const beside = workingOf(since, host.sessions());
+		if (beside) return nudge.take || nudge.goesOn ? { agent: name, side, how: 'beside', id: beside.id } : typedInto(beside.id);
+		const moved = since.find((ref) => isElsewhere(ref, env));
+		if (moved) return none(heldThere(moved));
 		if ('why' in place) return none(place.why);
+		if (!isLive(now)) return none(`the thread is ${now.status} now`);
 		const isPart = ownsParts(liveSession(live, host, nudge.asker, env)?.role);
 		return { agent: name, side, how: 'started', session: startRequest(nudge, place.dir, isPart ? `${text} ${requestPartLine(nudge.thread)}` : text, host, env) };
 	});
@@ -202,6 +219,8 @@ export function deliveryLine(d: Delivery): string {
 	switch (d.how) {
 		case 'session':
 			return `nudged Agent ${d.agent} in session ${d.id}, the one on the thread`;
+		case 'beside':
+			return `session ${d.id} of Agent ${d.agent} is on the thread now, by another nudge at the same time: no second one was started`;
 		case 'started':
 			return `started request session ${d.session.id} of Agent ${d.agent} for the thread, with the nudge`;
 		case 'late':

@@ -1,14 +1,18 @@
 // A request session that the session host makes, but whose answer comes too late
 // (ADR 0005): the next nudge of the thread takes that one, also when it shows only
-// then, writes it in the thread and starts no second one.
+// then, writes it in the thread and starts no second one. Nor does a nudge at the
+// same time as another one.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 import type { AgentHost } from '../../src/core/agent-host.ts';
 import { HostRefused } from '../../src/core/errors.ts';
 import { memoryHome } from '../../src/core/memory/homes.ts';
 import { lateHost, letPass, marks, showsAfterLook, starts, TOO_LATE } from '../../test/late-fixtures.ts';
 import { end, fakeHost, inSession, machine, named, promptsOf, request } from '../../test/request-fixtures.ts';
-import { readThread } from './threads.ts';
+import { moveSide } from './elsewhere.ts';
+import { aloneForAgent } from './request-start.ts';
+import { readThread, writeReached } from './threads.ts';
 
 const ID = 'a-database';
 
@@ -16,7 +20,7 @@ function twoAgents() {
 	const setup = machine();
 	const { base, app, infra } = setup;
 	const fake = fakeHost([{ id: 'im', dir: infra, agent: 'infra', role: 'main' }], { 'github.com/o/infra': infra, 'github.com/o/app': app });
-	const ask = (summary: string, by: AgentHost) => request(app, base, ['new', '--to', 'infra', '--summary', summary], 'Please.', by);
+	const ask = (summary: string, by?: AgentHost) => request(app, base, ['new', '--to', 'infra', '--summary', summary], 'Please.', by);
 	return { ...setup, ...fake, ask, thread: (id = ID) => readThread([memoryHome(base)], id) };
 }
 
@@ -122,3 +126,49 @@ test('a session that ended is no late one: the next nudge starts another', async
 	assert.match((await request(app, base, ['nudge', ID], '', host)).out, /^started request session/);
 	assert.deepEqual([starts(setup), thread().sessions], [2, { receiver: named(sessions.at(-1)!.id) }]);
 });
+
+const sideBySide = <T>(run: () => Promise<T>) => Promise.all([run(), run()]);
+
+test('two nudges of one thread side by side start one session, which the thread names', async () => {
+	const setup = twoAgents();
+	const { base, app, host, calls, sessions, ask, thread } = setup;
+	await ask('A database');
+	const [first, second] = await sideBySide(() => request(app, base, ['nudge', ID], '', host));
+	const { id } = sessions.at(-1)!;
+	assert.match(first.out, new RegExp(`^started request session ${id} of Agent infra`));
+	assert.match(second.out, new RegExp(`^session ${id} of Agent infra is on the thread now, by another nudge at the same time: no second one was started$`));
+	assert.deepEqual([first.code, second.code, starts(setup), promptsOf(calls).length], [0, 0, 1, 1]);
+	assert.deepEqual([thread().sessions, marks(setup)], [{ receiver: named(id) }, []]);
+});
+
+test('two that go on here side by side with what a session on another machine held start one session', async () => {
+	const setup = twoAgents();
+	const { base, infra, host, sessions, ask, thread } = setup;
+	await ask('A database');
+	await request(infra, inSession(base, 'im'), ['take', ID]);
+	moveSide(thread(), 'receiver', named('there', 'two'));
+	const both = await sideBySide(() => request(infra, base, ['nudge', ID, '--here'], '', host));
+	const { id } = sessions.at(-1)!;
+	assert.deepEqual([both.map(({ code }) => code), starts(setup), marks(setup)], [[0, 0], 1, []]);
+	assert.deepEqual([thread().taker, thread().sessions], [named(id), { receiver: named(id) }]);
+});
+
+for (const [what, change, why] of [
+	['is dropped', ({ app, base }) => request(app, base, ['drop', ID], 'Not needed.'), /the thread is dropped now/],
+	['goes to a session on another machine', ({ thread }) => writeReached(thread(), { sessions: { receiver: named('there', 'two') } }, 'from the sync'), /booster session there on two holds its side of the thread/],
+] as [string, (setup: ReturnType<typeof twoAgents>) => unknown, RegExp][]) {
+	test(`a nudge starts nothing for a thread that ${what} while it waits for its turn`, async () => {
+		const setup = twoAgents();
+		const { base, app, host, ask } = setup;
+		await ask('A database');
+		const side = { agent: 'infra', home: memoryHome(base), thread: ID, side: 'receiver' } as const;
+		const { nudge } = await aloneForAgent(side, base, async () => {
+			const nudge = request(app, base, ['nudge', ID], '', host);
+			await setImmediate();
+			await change(setup);
+			return { nudge };
+		});
+		assert.match((await nudge).out, why);
+		assert.equal(starts(setup), 0);
+	});
+}
