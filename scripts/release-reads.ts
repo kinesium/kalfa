@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WRITTEN_FORMAT } from '../src/core/memory/home-format.ts';
-import { ONLY_READ, type SettingsFile } from '../src/core/only-read-keys.ts';
+import { onlyReadKeys, type SettingsFile } from '../src/core/only-read-keys.ts';
 import { type GitHub, gh, REPOSITORY } from './release-github.ts';
 import { KEYS_FILE, type SettingsKeys, settingsKeys } from './settings-keys.ts';
 
@@ -64,13 +64,13 @@ function isRead(known: ReadonlySet<string>, key: string): boolean {
 
 const isWithin = (key: string, top: string): boolean => key === top || key.startsWith(`${top}/`) || key.startsWith(`${top}=`);
 
-export function settingsFaults(github: GitHub, release: string, { keys, onlyRead, before }: { keys: SettingsKeys; onlyRead: Readonly<Record<SettingsFile, readonly string[]>>; before: SettingsKeys }): string[] {
+export function settingsFaults(github: GitHub, release: string, { keys, onlyRead, before }: { keys: SettingsKeys; onlyRead: SettingsKeys; before: SettingsKeys }): string[] {
 	const ofRelease = keysOfRelease(github, release, before);
 	return (Object.keys(keys) as SettingsFile[]).flatMap((file) => {
 		const known = new Set(ofRelease[file]);
 		const refused = keys[file].filter((key) => !isRead(known, key) && !onlyRead[file].some((top) => isWithin(key, top)));
 		const tops = refused.filter((key) => !refused.some((other) => other !== key && isWithin(key, other)));
-		return tops.map((key) => `${release} refuses a ${file} with ${key}, and this kalfa does not hold it back: name it under ${file} in ONLY_READ (src/core/only-read-keys.ts), and take it out in a change of its own after a release that reads it`);
+		return tops.map((key) => `${release} refuses a ${file} with ${key}, and this kalfa does not hold it back: name it with ${release.replace(/^v/, '')} under ${file} in ONLY_READ (src/core/only-read-keys.ts), and take it out in a change of its own after a release that reads it`);
 	});
 }
 
@@ -78,7 +78,7 @@ if (import.meta.main) {
 	try {
 		const root = fileURLToPath(new URL('..', import.meta.url));
 		const { release, faults: ofHome } = readByRelease(gh, snapshotsHere(root));
-		const faults = [...ofHome, ...settingsFaults(gh, release, { keys: settingsKeys(root), onlyRead: ONLY_READ, before: keysBeforeSnapshots(root) })];
+		const faults = [...ofHome, ...settingsFaults(gh, release, { keys: settingsKeys(root), onlyRead: { 'config.yaml': onlyReadKeys('config.yaml'), 'kalfa.yaml': onlyReadKeys('kalfa.yaml'), 'module.yaml': onlyReadKeys('module.yaml') }, before: keysBeforeSnapshots(root) })];
 		for (const fault of faults) console.error(`::error::${fault}`);
 		if (faults.length > 0) process.exitCode = 1;
 		else console.log(`${release} reads what this kalfa writes: the numbers up to ${WRITTEN_FORMAT} of the Memory home, and the keys of the settings files`);

@@ -28,6 +28,9 @@ export const currentLink = (env: NodeJS.ProcessEnv): string => join(versionsFold
 export const programOf = (dir: string): string => join(dir, 'dist', 'kalfa');
 export const runsFromVersions = (env: NodeJS.ProcessEnv, root: string): boolean => existsSync(currentLink(env)) && samePath(dirname(root), versionsFolder(env));
 
+/** Whether the kalfa in `root` was built from a commit, as a dev build or a try, and is no release. */
+export const isDevBuild = (root: string): boolean => existsSync(join(root, DESCRIPTION));
+
 const jsonAt = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'));
 
 function buildAt(dir: string, since: Date): Build | undefined {

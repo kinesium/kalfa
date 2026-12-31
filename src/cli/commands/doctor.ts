@@ -2,7 +2,8 @@
 // kalfa runs from, whether the harnesses' user settings hold what `kalfa
 // setup install` writes (hooks, settings kalfa owns), whether the programs the hooks
 // run are there, what the machine Modules' own steps would still change, the
-// machine settings, the project file and its Plans, the
+// machine settings, the project file and its Plans, on a dev build the keys in
+// these files that the release before it refuses, the
 // Capabilities each harness lacks with what the Core and the Modules do
 // without them, the size of the last session start's context against the
 // harness's cap, each layer's Rule pack against its Instruction files, and
@@ -19,7 +20,7 @@ import { delimiter, join } from 'node:path';
 import type { Adapter } from '../../adapters/adapter.ts';
 import { ownersOf, placementProblems, readRegistries, registryPath, registryProblems, sessionAgentLine } from '../../core/agents.ts';
 import { type BoosterProject, boosterProjects } from '../../core/booster.ts';
-import { runsFromVersions } from '../../core/builds/folder.ts';
+import { isDevBuild, runsFromVersions } from '../../core/builds/folder.ts';
 import { contextSizeLine, contextSizes } from '../../core/context-size.ts';
 import { KalfaError } from '../../core/errors.ts';
 import type { HomeSyncOf } from '../../core/home-sync.ts';
@@ -35,7 +36,8 @@ import { holdsHere, machinesNamed, recordsHere } from '../../core/memory/on-mach
 import { sessionContext, sessionLayers } from '../../core/memory/session-layers.ts';
 import { type ModuleDirs, moduleDirOrigin } from '../../core/module-dirs.ts';
 import { activeModules, listNotice, machineList, machineModules, projectList } from '../../core/listed-modules.ts';
-import { holding, loadModuleSource, moduleFolders } from '../../core/module-source.ts';
+import { holding, loadModuleSource, MODULE_FILE, moduleFolders, moduleIn } from '../../core/module-source.ts';
+import { keysRefusedBy, ONLY_READ, type OnlyRead, type SettingsFile } from '../../core/only-read-keys.ts';
 import { findPlans, isOpenPlan } from '../../core/plans.ts';
 import { AGENTS_FILE, loadProject, type Project, PROJECT_FILE } from '../../core/project.ts';
 import { OLD_NAME_DAYS, type OldNameUse, oldNamesUsed } from '../../core/old-names.ts';
@@ -149,15 +151,24 @@ function capabilityLines(project: Project | undefined, adapters: ReadonlyMap<str
 	return ['', ...lines];
 }
 
-/** Each Module folder in order with the Modules it holds, with a missing one and a Module name in two folders flagged. */
-function moduleFolderLines(dirs: readonly string[], env: NodeJS.ProcessEnv): string[] {
+type WayBack = (file: SettingsFile, path: string) => string[];
+
+/** What stops the way of a dev build to its release in a settings file: the release refuses the whole file for a key that it does not know. */
+function wayBackLines(onlyRead: OnlyRead, file: SettingsFile, path: string): string[] {
+	if (!existsSync(path)) return [];
+	return keysRefusedBy(version, onlyRead[file], readFileSync(path, 'utf8')).map((key) => `problem: release ${version} does not read ${key} and refuses the whole file for it; take it out of ${path} before you go back to that release`);
+}
+
+/** Each Module folder in order with the Modules it holds, with a missing one, a Module name in two folders and what stops the way back to a release flagged. */
+function moduleFolderLines(dirs: readonly string[], env: NodeJS.ProcessEnv, wayBack: WayBack): string[] {
 	const lines = dirs.map((dir, i) => {
 		if (!existsSync(dir)) return `${dir} (${moduleDirOrigin(i, env)}): problem: not found`;
 		const names = moduleFolders([dir]);
 		return `${dir} (${moduleDirOrigin(i, env)}): ${names.length ? names.join(', ') : 'no Modules'}`;
 	});
 	const twice = moduleFolders(dirs).filter((name) => holding(dirs, name).length > 1);
-	return [`${dirs.length} (kalfa setup modules says what each Module does)`, ...lines, ...twice.map((name) => `problem: Module '${name}' is in more than one folder`)];
+	const refused = dirs.slice(1).flatMap((dir) => moduleFolders([dir]).flatMap((name) => wayBack(MODULE_FILE, join(moduleIn(dir, name)!, MODULE_FILE))));
+	return [`${dirs.length} (kalfa setup modules says what each Module does)`, ...lines, ...twice.map((name) => `problem: Module '${name}' is in more than one folder`), ...refused];
 }
 
 /**
@@ -383,6 +394,7 @@ export function doctorCommand(
 	packageRoot: () => string,
 	homeSyncOf?: HomeSyncOf,
 	projects: () => BoosterProject[] | undefined = boosterProjects,
+	onlyRead: OnlyRead = ONLY_READ,
 ): Command {
 	return {
 		name: 'doctor',
@@ -409,13 +421,14 @@ export function doctorCommand(
 			part(io, 'user settings', () => userSettingLines(adapters, io.env, machine(), packageRoot()));
 			part(io, 'hook programs', () => hookProgramLines(adapters, io.env));
 			part(io, 'machine steps', () => machineStepLines(io.env, machine()));
+			const wayBack: WayBack = isDevBuild(packageRoot()) ? (file, at) => wayBackLines(onlyRead, file, at) : () => [];
 			const path = settingsPath(io.env);
 			part(io, 'machine settings', () => {
 				const settings = loadSettings(io.env);
 				const names = machineModules(settings, new FolderModules(moduleDirs(io.env)), io.env);
-				return [`${path}${existsSync(path) ? '' : ' (not found, defaults)'}; Modules: ${names.length ? names.join(', ') : 'none'}${settings.modules ? '' : ' (nobody chose yet: the ones that kalfa recommends)'}`];
+				return [`${path}${existsSync(path) ? '' : ' (not found, defaults)'}; Modules: ${names.length ? names.join(', ') : 'none'}${settings.modules ? '' : ' (nobody chose yet: the ones that kalfa recommends)'}`, ...wayBack('config.yaml', path)];
 			});
-			part(io, 'Module folders', () => moduleFolderLines(moduleDirs(io.env), io.env));
+			part(io, 'Module folders', () => moduleFolderLines(moduleDirs(io.env), io.env, wayBack));
 
 			const project = loadProject(io.cwd);
 			const listed = listedNotice(io.env, project);
@@ -437,7 +450,7 @@ export function doctorCommand(
 			if (!project.file) fact('project file', `none (no ${PROJECT_FILE}, so the machine's Modules only)`);
 			else {
 				const { file } = project;
-				fact('project file', `${PROJECT_FILE} schema ${file.schema}; Modules: ${file.modules.length ? file.modules.join(', ') : 'none'}`);
+				part(io, 'project file', () => [`${PROJECT_FILE} schema ${file.schema}; Modules: ${file.modules.length ? file.modules.join(', ') : 'none'}`, ...wayBack(PROJECT_FILE, join(project.root, PROJECT_FILE))]);
 				if (file.plans.length) {
 					part(io, 'Plans', () => {
 						const { plans, problems } = findPlans(project.root, file.plans);

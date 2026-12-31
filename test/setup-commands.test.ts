@@ -6,6 +6,7 @@ import { claudeAdapter } from '../src/adapters/claude/adapter.ts';
 import { doctorCommand } from '../src/cli/commands/doctor.ts';
 import { initCommand } from '../src/cli/commands/init.ts';
 import { linkCommand, unlinkCommand } from '../src/cli/commands/link.ts';
+import { version } from '../src/cli/version.ts';
 import { fakeAdapter } from './fakes.ts';
 import { captureIo, factLines, gitRepo, tempDir, tempRepo } from './helpers.ts';
 
@@ -159,6 +160,26 @@ test('doctor tells a kalfa that runs from the folder of versions from one linked
 	assert.equal(installed.line, `install: runs from the folder of versions, by the link ${installed.link}`);
 	const linked = await installLine(checkout());
 	assert.equal(linked.line, `install: linked to this checkout (${linked.link})`, 'a checkout on a machine that has a folder of versions too');
+});
+
+test('doctor on a dev build names each key that its release refuses, and its file', async () => {
+	const own = tempRepo({ 'mine/module.yaml': 'schema: 2\nsummary: d\nevents:\n  file.before:\n    in-role: {main: .}\n' });
+	const home = tempRepo({ '.config/kalfa/config.yaml': `schema: 2\nmodules: []\nrecap: {after-days: 3}\npayments: {}\nmodule-dirs: [${own}]\n` });
+	const root = gitRepo({ '.gitignore': '.kalfa/\n', 'kalfa.yaml': 'schema: 1\nmodules: []\nplans: []\npayments: {}\n' });
+	const asOf = (release: string) => ({ 'config.yaml': { payments: release }, 'kalfa.yaml': { payments: release }, 'module.yaml': { 'events/*/in-role': release } });
+	const refusals = async (pkg: string, release: string) => {
+		const doctor = doctorCommand(adapters, () => [modulesDir, own], () => pkg, undefined, () => undefined, asOf(release));
+		const { out } = await run(doctor, root, [], { HOME: home });
+		return [...out.matchAll(/problem: release (\S+) does not read (\S+) and refuses the whole file for it; take it out of (\S+) before/g)].map(([, ...found]) => found);
+	};
+	const devBuild = tempRepo({ 'package.json': '{}', 'build.json': '{"commit":"0123456789012345678901234567890123456789"}' });
+	assert.deepEqual(await refusals(devBuild, version), [
+		[version, 'payments', join(home, '.config/kalfa/config.yaml')],
+		[version, 'events/*/in-role', join(own, 'mine/module.yaml')],
+		[version, 'payments', join(root, 'kalfa.yaml')],
+	]);
+	assert.deepEqual(await refusals(devBuild, '0.0.1'), [], 'the release of this build reads them');
+	assert.deepEqual(await refusals(checkout(), version), [], 'a release has no build.json');
 });
 
 test('doctor names what each Module that is on loses on a harness, and a name in a list that is gone', async () => {

@@ -9,7 +9,7 @@ import { parse } from 'yaml';
 import { KEYS_FILE, keysIn, settingsKeys } from '../scripts/settings-keys.ts';
 import { initCommand } from '../src/cli/commands/init.ts';
 import { newModule } from '../src/core/new-module.ts';
-import { keysHeld, ONLY_READ, type SettingsFile } from '../src/core/only-read-keys.ts';
+import { keysHeld, keysRefusedBy, ONLY_READ, onlyReadKeys, type SettingsFile } from '../src/core/only-read-keys.ts';
 import { modulesRoot } from '../src/core/package-root.ts';
 import { editSettings } from '../src/core/settings-edit.ts';
 import { settingsPath } from '../src/core/settings.ts';
@@ -23,7 +23,7 @@ test('the snapshot has the keys of the settings files as they are', () => {
 
 test('each key that is only read is one of its file', () => {
 	const keys = settingsKeys(ROOT);
-	for (const [file, onlyRead] of Object.entries(ONLY_READ)) assert.deepEqual(onlyRead.filter((key) => !keys[file as SettingsFile].includes(key)), [], file);
+	for (const file of Object.keys(ONLY_READ) as SettingsFile[]) assert.deepEqual(onlyReadKeys(file).filter((key) => !keys[file].includes(key)), [], file);
 });
 
 test('the keys of a schema: those in lists and unions, listed values, names of any kind, and what nothing checks', () => {
@@ -46,6 +46,16 @@ test('a key is found in settings by its path, its listed value or its name', () 
 	assert.deepEqual(keysHeld(data, [...held, 'schema=2', 'payments', 'events/*/matches', 'events/*=tool.before', 'needs/[]/capability=usage', 'schema/below']), held);
 });
 
+test('a release refuses the keys that have its number, and a later one reads them', () => {
+	const onlyRead = { payments: '1.0.0', 'recap/after-days': '1.1.0' };
+	const text = 'schema: 2\npayments: {}\nrecap:\n  after-days: 3\n';
+	assert.deepEqual(keysRefusedBy('1.0.0', onlyRead, text), ['payments']);
+	assert.deepEqual(keysRefusedBy('1.1.0', onlyRead, text), ['recap/after-days']);
+	assert.deepEqual(keysRefusedBy('1.2.0', onlyRead, text), []);
+	assert.deepEqual(keysRefusedBy('1.0.0', onlyRead, 'schema: 2\n'), []);
+	assert.deepEqual(keysRefusedBy('1.0.0', onlyRead, 'payments: ['), [], 'a text that cannot be read has its problem elsewhere');
+});
+
 test('a command writes no key that is only read, and leaves one that a person wrote', () => {
 	const env = { HOME: tempDir() };
 	const path = settingsPath(env);
@@ -65,5 +75,5 @@ test('the files that kalfa makes for a repository and for a new Module have no k
 	assert.equal(await initCommand(new Map(), () => [modulesRoot({})]).run(['--module', 'docs', '--plans', 'docs/*.md'], captureIo(repo)), 0);
 	const { dir } = newModule('mine', tempDir());
 	const made: [SettingsFile, string][] = [['kalfa.yaml', repo], ['module.yaml', dir]];
-	for (const [file, folder] of made) assert.deepEqual(keysHeld(parse(readFileSync(join(folder, file), 'utf8')), ONLY_READ[file]), [], file);
+	for (const [file, folder] of made) assert.deepEqual(keysHeld(parse(readFileSync(join(folder, file), 'utf8')), onlyReadKeys(file)), [], file);
 });
