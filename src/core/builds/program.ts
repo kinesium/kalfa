@@ -2,6 +2,9 @@ import { spawnSync } from 'node:child_process';
 import { KalfaError } from '../errors.ts';
 import { msLeft } from '../git-limit.ts';
 
+/** What the trial of a build runs besides Node. */
+export const TRIAL_PROGRAMS = ['git', 'jq', 'bash'] as const;
+
 export class Overran extends KalfaError {}
 
 export interface Ran {

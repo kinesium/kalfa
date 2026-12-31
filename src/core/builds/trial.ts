@@ -12,7 +12,7 @@ import { loadSettings, settingsPath } from '../settings.ts';
 import { programOf } from './folder.ts';
 import { HOST_READS } from './host-reads.ts';
 import { Fell, Paused } from './outcome.ts';
-import { type Ran, run } from './program.ts';
+import { type Ran, run, TRIAL_PROGRAMS } from './program.ts';
 import { withThisNode } from './source.ts';
 
 const SMOKE_MS = 360_000;
@@ -75,7 +75,7 @@ function toolsFor(env: NodeJS.ProcessEnv, root: string): string {
 	const tools = join(root, 'tools');
 	mkdirSync(tools);
 	symlinkSync(process.execPath, join(tools, 'node'));
-	for (const program of ['git', 'jq', 'bash']) {
+	for (const program of TRIAL_PROGRAMS) {
 		const [path] = programsOnPath(env, program);
 		if (path) symlinkSync(path, join(tools, program));
 	}

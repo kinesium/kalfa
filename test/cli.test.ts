@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { main, version } from '../src/cli/main.ts';
-import { captureIo, tempDir, tempRepo } from './helpers.ts';
+import { captureIo, pathOf, tempDir, tempRepo } from './helpers.ts';
 
 test('--version prints the package version', async () => {
 	const io = captureIo(tempDir());
@@ -35,6 +35,12 @@ test('doctor outside a repository', async () => {
 	const io = captureIo(tempDir());
 	assert.equal(await main(['setup', 'doctor'], io), 0);
 	assert.match(io.stdout.join('\n'), /not found, defaults[\s\S]*\nproject {3,}none/);
+});
+
+test('the smoke names a program that it needs and that is not there', async () => {
+	const io = captureIo(tempDir(), { HOME: tempDir(), PATH: pathOf('git', 'bash') });
+	assert.equal(await main(['setup', 'doctor', '--smoke'], io), 1);
+	assert.equal(io.stderr.join('\n'), 'kalfa setup doctor: the smoke needs jq, which is not on PATH');
 });
 
 test('doctor names the enabled Modules', async () => {
