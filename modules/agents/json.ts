@@ -258,7 +258,7 @@ export type StartReason =
 	| 'busy'
 	/** The session host does not answer. */
 	| 'no-host'
-	/** The session host did not start the session. The Task is made and tied; `task` has the id. */
+	/** The session host did not say that it started the session: it said no, or its answer did not come. The Task is made and tied; `task` has the id. A session can still come after that, and the same command finds it. */
 	| 'not-started';
 
 /** Why `kalfa agents add` or `kalfa agents remove` did not change the registry. */

@@ -140,6 +140,7 @@ The program is one word on the PATH, or an absolute path.
 - A host without `retire` answers it with an error, and must not end the session.
   kalfa then sends `close` for a Task that holds and for a request, and nothing for a Task that does not hold, so that session stays open.
 - A verb that fails answers with `error` and an exit code other than 0.
+  With `start` that says that no session started. After no answer in 20 seconds, or one that cannot be read, the session can still come: a start from a Note looks for it in `sessions` before it asks again.
 
 A host can leave out a verb: it answers it with an error, and kalfa does without.
 booster and Herdr came before this contract, and kalfa translates for them.

@@ -9,7 +9,7 @@
 // so a session in Herdr gets its threads at its session start instead.
 import { type Role, ROLES } from './agents.ts';
 import { type BoosterExec, boosterCli, boosterProjects, boosterWithin } from './booster.ts';
-import { KalfaError } from './errors.ts';
+import { HostRefused, KalfaError } from './errors.ts';
 import { contractHost, hostExec } from '../contract/host.ts';
 import { type HostName, hostNameOf, hostSessionOf } from './host-session.ts';
 import { projectKey } from './memory/home.ts';
@@ -42,7 +42,7 @@ export interface HostAgentSession {
 export type EndedWork = { task: string; text: string } | { request: string };
 
 /** The host is older than the role: it starts no session with it, and nothing was started. */
-export class UnknownRole extends KalfaError {}
+export class UnknownRole extends HostRefused {}
 
 export interface AgentHost {
 	readonly name: HostName;
@@ -50,7 +50,7 @@ export interface AgentHost {
 	sessions(): HostAgentSession[];
 	/** The folder of the repository with the project key `key`, from the host's Project list. */
 	folderOf(key: string): string | undefined;
-	/** Starts an agent session for `agent` in `dir` with `prompt` as its first; returns its id. Throws UnknownRole when the host is older than `role`. */
+	/** Starts an agent session for `agent` in `dir` with `prompt` as its first; returns its id. Throws HostRefused when the host itself says that it started none, as UnknownRole when it is older than `role`; after another fault the session can still come. */
 	start(dir: string, agent: string, role: Role, prompt: string): string;
 	/** Sends `text` to the session `id` as its agent's next turn: booster keeps it while the agent works or asks, and while the user's unsent text stands in the input. Throws why, in a few words, when the host did not take it. */
 	prompt(id: string, text: string): void;
@@ -132,6 +132,8 @@ function boosterFailure(command: string, error: unknown): string {
 
 /** How booster's core says that it does not know a session's role. */
 const REFUSED_ROLE = /\bis not a role\b/;
+/** How booster passes on that its core answered, and started no session: with the request, then the reason. A core that did not answer in time can still start it. */
+const REFUSED_START = /^booster new: POST \/api\/sessions: /;
 
 /** booster through its command line: `list -json`, `project list -json`, `new`, `prompt`, `close -idle`, with `-until-seen` for a session whose work is over, and `result`. */
 export function boosterAgentHost(exec: BoosterExec = boosterCli): AgentHost {
@@ -161,7 +163,8 @@ export function boosterAgentHost(exec: BoosterExec = boosterCli): AgentHost {
 				return exec(['new', '-kind', 'claude', '-dir', dir, '-agent', agent, '-role', role, '-prompt', prompt]).trim();
 			} catch (error) {
 				const reason = boosterFailure('new', error);
-				throw REFUSED_ROLE.test(reason) ? new UnknownRole(reason) : new KalfaError(reason);
+				if (REFUSED_ROLE.test(reason)) throw new UnknownRole(reason);
+				throw (error as { status?: number }).status === BOOSTER_USAGE || REFUSED_START.test(reason) ? new HostRefused(reason) : new KalfaError(reason);
 			}
 		},
 		prompt,

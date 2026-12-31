@@ -11,8 +11,11 @@
 // Note names the new one and that is not made yet; and that the session host was
 // asked for a session, before the session's line of work is written. A session
 // with a name runs in the main checkout beside others, so only the mark tells it.
+// The host can also make the session and answer too late, or not so that it can be
+// read. So the mark stays after each fault but a no of the host itself, and the
+// next call looks for the session before it asks for one again.
 import { createHash } from 'node:crypto';
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import type { Adapter } from '../../src/adapters/adapter.ts';
@@ -20,8 +23,8 @@ import { UsageError } from '../../src/cli/command.ts';
 import { currentHarness } from '../../src/cli/current-harness.ts';
 import { Refusal } from '../../src/cli/refusal.ts';
 import type { AgentHost, HostAgentSession } from '../../src/core/agent-host.ts';
-import type { Agent, TaskRole } from '../../src/core/agents.ts';
-import { KalfaError } from '../../src/core/errors.ts';
+import { type Agent, TASK_ROLES, type TaskRole } from '../../src/core/agents.ts';
+import { HostRefused, KalfaError } from '../../src/core/errors.ts';
 import { type HostSession, sessionHere, workSessionOf } from '../../src/core/host-session.ts';
 import { readLine, writeLine } from '../../src/core/line-of-work.ts';
 import { machineCacheDir } from '../../src/core/machine-paths.ts';
@@ -74,8 +77,8 @@ export interface NoteStarted extends Started {
 }
 
 const OTHER_START_MS = 45_000;
-/** How long the session host can take to show a session that a run asked for just before it was cut off. */
-const ASKED_MS = 5_000;
+/** How long the session host can take to show a session that a run asked for, from the ask of a run that was cut off, or from the fault that ended it: longer than one answer of a host may take, and shorter than another start waits. */
+const ASKED_MS = 30_000;
 const LOOK_AGAIN_MS = 200;
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -116,11 +119,25 @@ async function alone<T>({ env, waitMs = OTHER_START_MS }: NoteStartDeps, work: (
 	}
 }
 
+const spotSchema = z.object({
+	task: z.string(),
+	/** The main checkout of its repository. */
+	main: z.string(),
+	/** The checkout that its session works in. */
+	dir: z.string(),
+	role: z.enum(TASK_ROLES),
+	onBranch: z.boolean(),
+});
+/** Where the Task of a start is. */
+type Spot = z.infer<typeof spotSchema>;
+
 const markSchema = z.object({
 	/** The Task that the card had before. */
 	before: z.string().optional(),
-	/** The session host was asked for a session: when, and which ones lived then. */
+	/** The session host was asked for a session: when it was last known to be at it, and which ones lived before. */
 	asked: z.object({ at: z.iso.datetime({ offset: true }), others: z.array(z.string()) }).optional(),
+	/** For what it was asked. */
+	spot: spotSchema.optional(),
 });
 type Mark = z.infer<typeof markSchema>;
 
@@ -128,8 +145,18 @@ type Mark = z.infer<typeof markSchema>;
 class StartMark {
 	private readonly path: string;
 
-	constructor(env: NodeJS.ProcessEnv, project: string, task: string) {
-		this.path = join(startsDir(env), `${createHash('sha256').update(`${project} ${task}`).digest('hex').slice(0, 24)}.json`);
+	private constructor(path: string) {
+		this.path = path;
+	}
+
+	static of(env: NodeJS.ProcessEnv, project: string, task: string): StartMark {
+		return new StartMark(join(startsDir(env), `${createHash('sha256').update(`${project} ${task}`).digest('hex').slice(0, 24)}.json`));
+	}
+
+	static all(env: NodeJS.ProcessEnv): StartMark[] {
+		return readdirSync(startsDir(env))
+			.filter((name) => name.endsWith('.json'))
+			.map((name) => new StartMark(join(startsDir(env), name)));
 	}
 
 	read(): Mark {
@@ -144,16 +171,19 @@ class StartMark {
 		rmSync(this.path, { force: true });
 	}
 
-	/** The host that marks when it is asked for a session, and takes that back when it says that it started none. */
-	watch(host: AgentHost, mark: Mark): AgentHost {
+	/** The host that marks when it is asked for a session, and takes that back when it says itself that it started none. */
+	watch(host: AgentHost, mark: Mark, spot: Spot): AgentHost {
 		return {
 			...host,
 			start: (...order) => {
-				this.write({ ...mark, asked: { at: new Date().toISOString(), others: host.sessions().map(({ id }) => id) } });
+				const others = host.sessions().map(({ id }) => id);
+				const markAsked = () => this.write({ ...mark, asked: { at: new Date().toISOString(), others }, spot });
+				markAsked();
 				try {
 					return host.start(...order);
 				} catch (error) {
-					if (error instanceof KalfaError) this.write(mark);
+					if (error instanceof HostRefused) this.write(mark);
+					else if (error instanceof KalfaError) markAsked();
 					throw error;
 				}
 			},
@@ -171,17 +201,6 @@ function answering(host: AgentHost): AgentHost {
 		}
 	};
 	return { ...host, sessions: () => asked(() => host.sessions()).filter(({ ended }) => !ended), folderOf: (key) => asked(() => host.folderOf(key)) };
-}
-
-/** Where the Task of a start is. */
-interface Spot {
-	task: string;
-	/** The main checkout of its repository. */
-	main: string;
-	/** The checkout that its session works in. */
-	dir: string;
-	role: TaskRole;
-	onBranch: boolean;
 }
 
 /** The live session on the Task: the worker in its worktree, or for a session with a name the one whose line of work says so, or that has none and was not there when a run asked for one. */
@@ -204,6 +223,28 @@ async function sessionThere(spot: Spot, mark: Mark, host: AgentHost, env: NodeJS
 	}
 }
 
+/** Writes what the run that asked for the session did not come to. */
+function takeSession({ task, main, dir, onBranch }: Spot, { id }: HostAgentSession, host: AgentHost, env: NodeJS.ProcessEnv): void {
+	const session = sessionHere(host.name, id, env);
+	if (!readLine(env, session)) writeLine(env, session, { task, repo: dir });
+	if (!onBranch) nameSession(main, task, session, env);
+}
+
+/**
+ * Brings the open asks of other Tasks for a session in the same main checkout to
+ * their end, before one more: until its line of work says so, nothing tells which
+ * of two late sessions there has which Task.
+ */
+async function endOtherAsks({ task, main, role }: Spot, host: AgentHost, env: NodeJS.ProcessEnv): Promise<void> {
+	for (const other of StartMark.all(env)) {
+		const { spot, ...mark } = other.read();
+		if (!mark.asked || !spot || spot.onBranch || spot.role !== role || spot.task === task || !samePath(spot.main, main)) continue;
+		const session = await sessionThere(spot, mark, host, env);
+		if (session) takeSession(spot, session, host, env);
+		other.write({ before: mark.before });
+	}
+}
+
 /** Whether the Note names the Task of this start, and that is open. */
 function isBegun(note: string, { task, main }: Spot, agent: Agent, place: Place, env: NodeJS.ProcessEnv): boolean {
 	const has = noteOf(note, { env, place, store: agent.store }).value.task;
@@ -220,22 +261,21 @@ async function start({ note, role, where, plan, hostText }: NoteOrder, caller: N
 	const task = taskIdOf(onBranch ? where.branch : where.name);
 	if (!task) throw new UsageError('--branch or --name names no Task: give letters, digits or dashes');
 	const spot: Spot = { task, main, dir: onBranch ? worktreePath(main, task) : main, role, onBranch };
-	const mark = new StartMark(env, taskProject(main, env), task);
+	const mark = StartMark.of(env, taskProject(main, env), task);
 	const left = mark.read();
 
 	const there = findsSession && isBegun(note, spot, agent, place, env) ? await sessionThere(spot, left, host, env) : undefined;
 	if (there) {
-		const session = sessionHere(host.name, there.id, env);
-		if (!readLine(env, session)) writeLine(env, session, { task, repo: spot.dir });
-		if (!onBranch) nameSession(main, task, session, env);
+		takeSession(spot, there, host, env);
 		mark.remove();
 		return { how: 'here', agent, task, dir: spot.dir, session: there.id, notes: [`${host.name} session ${there.id} has Task ${task} already, so nothing was started`] };
 	}
 
 	const work = workOfNote(note, { agent, env, place, main, task, onBranch, base: onBranch ? where.base : undefined, cardBefore: left.before });
 	const from: Mark = { ...(work.earlier && { before: work.earlier.task }) };
-	mark.write(from);
-	const watched = { ...base, host: mark.watch(host, from) };
+	mark.write({ ...from, asked: left.asked, spot: left.spot });
+	if (!onBranch) await endOtherAsks(spot, host, env);
+	const watched = { ...base, host: mark.watch(host, from, spot) };
 	const source: Extract<WorkSource, { starter: HostSession }> = 'session' in caller ? { starter: caller.session } : { starter: sessionHere(host.name, caller.starter ?? MAIN_STARTER, env), byHost: true };
 	const order = { ...where, ...work, hostText };
 	const started = role === 'worker' ? startWorker(source, agent, order, watched) : startOrchestrator(source, agent, { ...order, name: task, plan }, watched);
