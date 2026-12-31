@@ -53,7 +53,7 @@ Neither does one that differs from it in pages alone, which is the same kalfa.
 The next commit gets a trial of its own, and `kalfa setup update --again` takes the same one once more.
 
 Only a fault of the commit counts.
-Without the network, without npm or with the memory in use, the live build stays and the next look goes on.
+Without the network, without a program that the build or its trial needs, such as npm or jq, or with the memory in use, the live build stays and the next look goes on.
 A run that hits its limit of ten minutes, or a step that hits its own, gets one more go, because a busy or sleeping machine looks the same as a build that hangs.
 The second time counts as a fault, since the machine would otherwise build it again each minute.
 

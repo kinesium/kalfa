@@ -19,6 +19,7 @@ echo "@NAME@ $*" >> "$HOME/calls"
 case "$fault $*" in
 'smoke setup doctor --smoke') echo 'ok    one step'; echo 'FAIL  hooks fire: no answer'; exit 1 ;;
 'hangs setup doctor --smoke') sleep 60 ;;
+*' setup doctor --smoke') command -v jq > /dev/null || { echo 'FAIL  memory: the second prompt started Node'; exit 1; } ;;
 'install setup install') echo 'kalfa setup install: the settings are gone' >&2; exit 1 ;;
 *' setup install') [ ! -e "$HOME/no-install" ] || exit 1 ;;
 'update setup update state --json') exit 1 ;;

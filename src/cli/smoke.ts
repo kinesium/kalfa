@@ -12,9 +12,10 @@ import { delimiter, dirname, join, relative } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { parse, stringify } from 'yaml';
 import { HOST_READS } from '../core/builds/host-reads.ts';
+import { TRIAL_PROGRAMS } from '../core/builds/program.ts';
 import { KalfaError } from '../core/errors.ts';
 import { homeLinePath, homeLockPath } from '../core/memory/home-lock.ts';
-import { programsOnPath } from '../core/path-lookup.ts';
+import { missingOnPath, programsOnPath } from '../core/path-lookup.ts';
 import { sleepSync } from '../core/sleep.ts';
 import type { Io } from './io.ts';
 import { JSON_SCHEMA } from './json.ts';
@@ -564,6 +565,8 @@ function setUp(packageRoot: string): World {
 }
 
 export function runSmoke(packageRoot: string, io: Io): number {
+	const missing = missingOnPath(io.env, TRIAL_PROGRAMS);
+	if (missing) throw new KalfaError(`the smoke needs ${missing}`);
 	for (const file of Object.values(LINKED)) {
 		if (!existsSync(join(packageRoot, 'dist', file))) throw new KalfaError(`${join(packageRoot, 'dist', file)} does not exist; run npm run build`);
 	}
