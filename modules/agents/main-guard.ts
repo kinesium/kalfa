@@ -8,7 +8,7 @@
 //
 // The guard is against a mistake and no wall. A shell command that writes a file
 // itself (`sed -i`, a redirect), `git pull` without --ff-only, any other command of
-// git and gh, and what shell-line.ts cannot see get through; a clone in a temporary
+// git and gh, and what src/core/shell/line.ts cannot see get through; a clone in a temporary
 // folder is free, its push too. So a fault in here is a notice, and the action goes on.
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';

@@ -2,9 +2,12 @@
 // several lines, the body of a heredoc, a comment and a substitution are what
 // they are there, so a text that only names a command is no command. Nothing is
 // run or expanded. A word that an expansion can change is not `sure`, and what
-// cannot be read ends the reading: the commands before it stay, and the rest
-// counts as not there. A command in a script, in `bash -c "…"`, in `eval`, or in
+// cannot be read ends the reading: the commands before it stay, and the rest is
+// given as text. A command in a script, in `bash -c "…"`, in `eval`, or in
 // a `$(…)` inside the body of a heredoc is not seen.
+//
+// Two guards read with it: that of a main session (modules/agents/main-guard.ts)
+// and that of the payments (src/core/payments/line.ts).
 //
 // The reader in modules/guardrails/shell-rule.ts is another one on purpose: it
 // looks for forms that skip the push check, and takes each line of a text for a
@@ -23,7 +26,15 @@ export interface ShellCommand {
 	words: Word[];
 	/** What runs for it in a shell of its own: a subshell, or a substitution in one of its words. */
 	inner: ShellCommand[][];
+	/** Where its redirects lead; that of a heredoc is not `sure` when an expansion can change its body. */
+	redirects: Word[];
 	end: End;
+}
+
+export interface ShellText {
+	commands: ShellCommand[];
+	/** What was not read, from the start of the command in which the reading ended. */
+	unread: string;
 }
 
 class Unreadable extends Error {}
@@ -34,22 +45,26 @@ class Reader {
 	readonly #text: string;
 	readonly #home: string | undefined;
 	#at = 0;
+	/** Where the command of the outermost list begins that is read now. */
+	#begun = 0;
+	#unread = '';
 	/** The heredocs whose bodies begin after this line. */
-	#bodies: { end: string; tabs: boolean }[] = [];
+	#bodies: { word: Word; quoted: boolean; tabs: boolean }[] = [];
 
 	constructor(text: string, home: string | undefined) {
 		this.#text = text;
 		this.#home = home;
 	}
 
-	commands(): ShellCommand[] {
+	read(): ShellText {
 		const commands: ShellCommand[] = [];
 		try {
 			this.#list(commands);
 		} catch (error) {
 			if (!(error instanceof Unreadable)) throw error;
+			this.#unread += this.#text.slice(this.#begun);
 		}
-		return commands;
+		return { commands, unread: this.#unread };
 	}
 
 	#is(text: string): boolean {
@@ -58,17 +73,19 @@ class Reader {
 
 	/** Reads commands into `commands`, up to the end, or as a `nested` list up to its closing parenthesis. */
 	#list(commands: ShellCommand[], nested = false): void {
-		let [words, inner]: [Word[], ShellCommand[][]] = [[], []];
+		let [words, inner, redirects]: [Word[], ShellCommand[][], Word[]] = [[], [], []];
 		const close = (end: End, length: number) => {
-			if (words.length || inner.length) commands.push({ words, inner, end });
-			[words, inner] = [[], []];
+			if (words.length || inner.length) commands.push({ words, inner, redirects, end });
+			[words, inner, redirects] = [[], [], []];
 			this.#at += length;
+			if (!nested) this.#begun = this.#at;
 		};
 		while (this.#at < this.#text.length) {
 			const char = this.#text[this.#at]!;
 			if (char === '\n') {
 				close(';', 1);
 				this.#skipBodies();
+				if (!nested) this.#begun = this.#at;
 			} else if (/\s/.test(char)) this.#at++;
 			else if (this.#is('\\\n')) this.#at += 2;
 			else if (char === '#') this.#at = this.#lineEnd();
@@ -83,7 +100,7 @@ class Reader {
 				if (words.length) throw new Unreadable();
 				this.#at++;
 				inner.push(this.#nested());
-			} else if (REDIRECT.test(this.#text.slice(this.#at, this.#at + 3))) this.#redirect(words, inner);
+			} else if (REDIRECT.test(this.#text.slice(this.#at, this.#at + 3))) this.#redirect(words, inner, redirects);
 			else if (this.#is('&&')) close('&&', 2);
 			else if (this.#is('||')) close('||', 2);
 			else if (char === '|') close('|', this.#is('|&') ? 2 : 1);
@@ -112,17 +129,18 @@ class Reader {
 	}
 
 	#skipBodies(): void {
-		for (const { end, tabs } of this.#bodies) {
+		for (const { word, quoted, tabs } of this.#bodies) {
 			while (this.#at < this.#text.length) {
 				const line = this.#text.slice(this.#at, this.#lineEnd());
 				this.#at = Math.min(this.#lineEnd() + 1, this.#text.length);
-				if ((tabs ? line.replace(/^\t+/, '') : line) === end) break;
+				if ((tabs ? line.replace(/^\t+/, '') : line) === word.text) break;
+				if (!quoted && /[$`]/.test(line)) word.sure = false;
 			}
 		}
 		this.#bodies = [];
 	}
 
-	#redirect(words: Word[], inner: ShellCommand[][]): void {
+	#redirect(words: Word[], inner: ShellCommand[][], redirects: Word[]): void {
 		const [operator] = REDIRECT.exec(this.#text.slice(this.#at, this.#at + 3))!;
 		this.#at += operator.length;
 		if (operator.endsWith('(')) {
@@ -131,8 +149,10 @@ class Reader {
 			return;
 		}
 		while (/[ \t]/.test(this.#text[this.#at] ?? '')) this.#at++;
+		const from = this.#at;
 		const target = this.#word(inner);
-		if (operator === '<<' || operator === '<<-') this.#bodies.push({ end: target.text, tabs: operator === '<<-' });
+		redirects.push(target);
+		if (operator === '<<' || operator === '<<-') this.#bodies.push({ word: target, quoted: this.#text.slice(from, this.#at) !== target.text, tabs: operator === '<<-' });
 	}
 
 	#word(inner: ShellCommand[][]): Word {
@@ -209,7 +229,9 @@ class Reader {
 	/** Passes a `$` or a backquote: the text that stays of it, or none for an expansion, whose commands go into `inner`. */
 	#expansion(inner: ShellCommand[][], quoted: boolean): string | undefined {
 		if (this.#text[this.#at] === '`') {
-			inner.push(new Reader(this.#backquoted(), this.#home).commands());
+			const { commands, unread } = new Reader(this.#backquoted(), this.#home).read();
+			inner.push(commands);
+			this.#unread += unread;
 			return undefined;
 		}
 		this.#at++;
@@ -268,5 +290,5 @@ class Reader {
 	}
 }
 
-/** The commands of the shell line `text`; `home` is what a `~` stands for. */
-export const shellCommands = (text: string, home?: string): ShellCommand[] => new Reader(text.replace(/\r\n/g, '\n'), home).commands();
+/** The shell line `text`; `home` is what a `~` stands for. */
+export const readShell = (text: string, home?: string): ShellText => new Reader(text.replace(/\r\n/g, '\n'), home).read();
