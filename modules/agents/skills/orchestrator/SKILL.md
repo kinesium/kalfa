@@ -37,8 +37,8 @@ are still there. The user's yes for the Task holds for them too: bring each
 one here with `kalfa agents continue <part>`, which starts its worker or has the
 one of before go on. A part that it refuses waits; tell the user the reason.
 
-In guided work, what only the user can decide is asked here, in this session: the
-session host shows it as waiting. Ask before the part that needs the answer starts,
+In guided work, what only the user can decide is asked here, in this session, also
+when a part brings it up: the session host shows it as waiting. Ask before the part that needs the answer starts,
 and let the other parts go on.
 
 When the first prompt says that the Task is autonomous, that prompt goes before this
@@ -96,6 +96,26 @@ wakes the session (the skill `wait-for-ci`, where there is one).
   done <id>`. What is missing or has to change is a `kalfa agents request reply <id>`
   in the same thread, also when another part brought it up. It is never a new
   request: the receiver has the context in that thread.
+
+- "booster part <id> asks: …": a part ended its turn with a question, and the user
+  does not see it. Read all that it said (`booster transcript <id>`) and answer
+  from the goal and the decisions here: `booster prompt <id> '<answer>'`. When only
+  the user can answer, ask them here, in your own words and with what is at stake,
+  and pass the answer on. Never send them to the session of the part. In an
+  autonomous Task answer with your own recommendation and write the decision down.
+- "booster part <id> stopped: …": a part ended its turn with its work open and names
+  nothing that it waits for. Read its last words in the same way, then have it go on
+  with `booster prompt <id> '<what to do>'`, or do what it needs. When it waits for
+  something from outside that neither of you can bring about, leave it and end the
+  turn: booster then shows the whole as stuck to the user.
+
+A step that needs the user's own yes, such as a release or an install, is never done
+by a part: the harness's check does not take a yes that an agent passed on. Ask the
+user here and do the step here after their yes. It is the one work that an
+orchestrator does itself. In an autonomous Task it is a reason to stop.
+
+The two prompts and the commands of `booster` are of that session host. With another
+one a part asks the user in its own session.
 
 Then start the parts that waited for this one. Record a Section (`kalfa planner section
 close "<title>"`) at each logical end, such as a part that is merged: the state

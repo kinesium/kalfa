@@ -206,7 +206,7 @@ A first prompt "kalfa worker: …" gives this session one Task, for a request
 thread, for the session that started it, or from a card that the user moved to
 Ready or marked as autonomous, which the session host started itself. Work only on
 that Task, under the repository's rules; a step that needs the user's yes still waits
-for it here. Record each logical Section with `kalfa planner section close`, and close the Task
+for it here, unless this work is a part ("Ask your owner" below). Record each logical Section with `kalfa planner section close`, and close the Task
 with `kalfa planner task close` when its Done when holds or cannot hold. The close
 reports the result; do the Cleanup in the same turn, start no new work, then end
 it. The session ends by itself, at the latest once the user has seen the result.
@@ -282,8 +282,10 @@ and still does its own part itself. Beside that it does what an owner does:
 - It does not wait for a part in a turn. It goes on with its own part, and ends
   the turn with the Task open when nothing else is left, in guided and in
   autonomous work.
-- "kalfa worker result: Task <task> closed …" and "kalfa request <id>: …" come
-  as prompts. Act on each as the orchestrator skill says under "Act on a result".
+- "kalfa worker result: Task <task> closed …", "kalfa request <id>: …", and from
+  booster "booster part <id> asks: …" and "booster part <id> stopped: …" come as
+  prompts. Act on each as the orchestrator skill says under "Act on a result": you
+  answer the questions of your parts, and only you ask the user.
 - After a `/clear` or a compaction the session start names the parts with their
   state, and `kalfa planner task show --brief` does so at any time.
 - Once each part has ended, test the whole against the Done when line, from the
@@ -299,11 +301,35 @@ close of its Task what else there is to do: under **Next:**, and as "not met"
 where its own work cannot end without it. The close reaches the owner at once,
 and the owner starts the rest.
 
+### Ask your owner
+
+Work that a worker, an orchestrator or a request session started is a part, and
+that session is its owner. The first prompt says so. A part asks its owner in place
+of the user, in guided and in autonomous work:
+
+- Decide what the Task, the records and the rules answer. Ask only the rest.
+- End the turn with the question as its last paragraph: a short background, the
+  options with their trade-offs, a recommendation, and the question itself as a
+  sentence with a question mark. The Task stays open. The session host gives the
+  question to the owner, and the answer comes as a prompt.
+- Do not use the harness's question tool. In booster it is refused while the owner
+  lives (in Claude Code `AskUserQuestion`).
+- Never send the user to another session, and never tell them to answer there.
+- A step that needs the user's own yes, such as a release or an install, is the
+  owner's. The harness's check does not take a yes that an agent passed on. Prepare
+  the step, name it with its exact command, in the question or under **Next:** of the
+  close, and leave it.
+- A turn that ends with the Task open names what it waits for (CI, another card).
+  Else the owner is told that this part stopped.
+
+When the owner has ended, its part asks the user, as the next part says. A
+permission that the harness itself asks for goes to the user in each session.
+
 ### Talk with the user
 
-This part is for guided work; in an autonomous Task nothing is asked. A choice that
-is the user's is asked in this session, not in the one that started it. For a design
-or a plan:
+This part is for guided work that is no part of another session's; in an autonomous
+Task the user is asked nothing. A choice that is the user's is asked in this session,
+not in the main session that started it. For a design or a plan:
 
 1. Read first: the code, the records and the pages, so that no question asks
    what they already answer.

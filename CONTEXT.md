@@ -74,7 +74,7 @@ _Avoid_: role (a session has one), permission, visibility
 ### Events
 
 **Core event**:
-A harness-neutral moment in a session that Modules handle: `session.start`, `prompt.submit`, `command.before`, `file.before`, `tool.before`, `tool.after`, `compact.before`, `compact.after`, `turn.end`, `section.close` or `task.close`. The end of a turn is for work that nobody waits for: its handlers run apart from the harness.
+A harness-neutral moment in a session that Modules handle: `session.start`, `prompt.submit`, `command.before`, `file.before`, `tool.before`, `question.before`, `tool.after`, `compact.before`, `compact.after`, `turn.end`, `section.close` or `task.close`. The end of a turn is for work that nobody waits for: its handlers run apart from the harness.
 _Avoid_: hook (for the neutral event), trigger
 
 **Dispatcher**:
@@ -216,7 +216,7 @@ A session of an Agent that is the user's first interface to it. An Agent can hav
 _Avoid_: entrypoint, coordinator, lead session, orchestrator (a session of its own)
 
 **Owner**:
-The session that leads a piece of work with parts: its Task lists them, the Tasks of the workers it started and the request threads it sent, each with its state from its own record. It starts the parts, gets their results as prompts, tests the whole against the finish line and reports once. An orchestrator session is one from its start and does no part itself; a worker session becomes one with the first part that it starts, keeps its branch and its role, and still does its own part. The request session of a thread is the owner of that thread's work. A part starts no parts: it tells its owner in the close of its Task what else there is to do.
+The session that leads a piece of work with parts: its Task lists them, the Tasks of the workers it started and the request threads it sent, each with its state from its own record. It starts the parts, gets their results as prompts, tests the whole against the finish line and reports once. An orchestrator session is one from its start and does no part itself; a worker session becomes one with the first part that it starts, keeps its branch and its role, and still does its own part. The request session of a thread is the owner of that thread's work. A part starts no parts: it tells its owner in the close of its Task what else there is to do. A part also asks its owner and not the user, as long as the owner lives and has work: the owner answers from its goal and its decisions, or asks the user in its own session and passes the answer on. A step that needs the user's own yes, such as a release or an install, is the owner's to do.
 _Avoid_: parent, lead, coordinator, the owner of a repository (its Agent)
 
 **Orchestrator session**:
