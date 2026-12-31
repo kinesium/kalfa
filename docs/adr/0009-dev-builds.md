@@ -36,7 +36,11 @@ The kalfa that is live runs the trial and judges it.
 2. *The memory.* The build reads a copy of this machine's Memory homes and settings. It has to answer everything that a session host reads, the first hooks of a session, an install without a write, and the question about its own state, since a build that cannot do that would be the last one that comes by itself.
 
 The copy is made under the lock of the homes, so it never holds half of a write, and the sync is off in it and git may reach no remote.
-It lies in kalfa's cache, where one run at a time works, and each run first removes what a killed one left there.
+That lock does not hold git's own upkeep, which packs and removes objects in the background, so a copy of the files of `.git` could fail or miss an object without a word.
+git therefore copies the history: a clone that has the refs and reads the objects of the real home, where git never writes from a clone.
+A full clone was rejected because its time under the lock grows with the history.
+The upkeep is off in the copy, so nothing works there when the trial removes it.
+The copy lies in kalfa's cache, where one run at a time works, and each run first removes what a killed one left there.
 The temporary folder of the system is no place for it, since the trials of other homes lie there too and nothing tells a running one from a left one.
 Reading the real files with a promise not to write was rejected, because the promise would be that of the build on trial.
 A read that changes the copy is a fault for that reason.

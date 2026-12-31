@@ -9,6 +9,7 @@ import { allHomes, withEveryHomeLocked } from '../memory/homes.ts';
 import { programsOnPath } from '../path-lookup.ts';
 import { loadSettings, settingsPath } from '../settings.ts';
 import { programOf } from './folder.ts';
+import { copyHome } from './home-copy.ts';
 import { HOST_READS } from './host-reads.ts';
 import { Fell, Paused } from './outcome.ts';
 import { type Ran, run, TRIAL_PROGRAMS } from './program.ts';
@@ -58,9 +59,6 @@ interface Copy {
 
 const isMissing = (path: string): boolean => !existsSync(path);
 const copy = (from: string, to: string): void => cpSync(from, to, { recursive: true, dereference: true, mode: constants.COPYFILE_FICLONE });
-
-/** The homes keep their links as they are: git and the lock have some of their own. */
-const copyHome = (from: string, to: string): void => cpSync(from, to, { recursive: true, verbatimSymlinks: true, mode: constants.COPYFILE_FICLONE });
 
 function withoutSync(path: string): void {
 	if (isMissing(path)) return;
@@ -115,7 +113,7 @@ function copyOfMachine(env: NodeJS.ProcessEnv, adapters: Iterable<Adapter>, root
 		if (settings && existsSync(settings)) copy(settings, join(home, user.settings));
 	}
 	const homes = allHomes(there);
-	withEveryHomeLocked(env, () => allHomes(env).forEach((from, i) => existsSync(from) && copyHome(from, homes[i]!)));
+	withEveryHomeLocked(env, () => allHomes(env).forEach((from, i) => existsSync(from) && copyHome(from, homes[i]!, there)));
 	const known = homes.filter((dir) => existsSync(dir));
 	return { root, homes: known, env: there, repository: repositoryOfLargest(root, known, there) };
 }
