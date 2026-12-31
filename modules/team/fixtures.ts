@@ -8,7 +8,7 @@ import { captureIo, tempDir } from '../../test/helpers.ts';
 import { fakeHost, inSession } from '../../test/request-fixtures.ts';
 import { cloned, servedAs } from '../../test/space-fixtures.ts';
 import { adapters } from '../../src/adapters/index.ts';
-import type { HostAgentSession } from '../../src/core/agent-host.ts';
+import type { AgentHost, HostAgentSession } from '../../src/core/agent-host.ts';
 import { KalfaError } from '../../src/core/errors.ts';
 import { rememberFolder } from '../../src/core/known-folders.ts';
 import { errandCommands } from './command.ts';
@@ -51,7 +51,9 @@ export async function anasMachine(terms: Partial<Terms> = {}, name?: string) {
 	const api = await github.start();
 	const env = machineOf('ana', api, { name });
 	const repo = checkout(env);
-	const { host, calls, sessions } = fakeHost();
+	const { host: fake, calls, sessions } = fakeHost();
+	// What a host says is how it was then, and does not change with it.
+	const host: AgentHost = { ...fake, sessions: () => structuredClone(sessions) };
 	const logged: string[] = [];
 	const seen = nothingSeen();
 	const clock = { at: Date.now() };

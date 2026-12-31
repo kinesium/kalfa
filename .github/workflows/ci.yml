@@ -69,10 +69,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
+      # Those around an errand's session (modules/team/walls.ts), which this Ubuntu lets a user put up once it is told to.
+      - name: Bubblewrap for the walls
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -yqq --no-install-recommends bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Unit and Adapter contract tests
         run: npm test
         env:
           NODE_OPTIONS: --test-shard=${{ matrix.shard }}
+          KALFA_TEST_WALLS: "1"
   sync:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.pages-only != 'true' && needs.changes.outputs.sync != 'false' }}

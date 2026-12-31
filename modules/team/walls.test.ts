@@ -48,6 +48,7 @@ test('what is shut can be neither read nor written, and the work goes on', { ski
 	works(`echo ref > '${main}/.git/HEAD' && cat '${main}/.git/HEAD'`, 'ref\n');
 	works('cd .. && cd errand-1 && pwd -P', `${worktree}\n`);
 	works(`node -p 'require("fs").realpathSync(".")'`, `${worktree}\n`);
+	assert.equal(run('ps -o pid= -p $$').status, 0);
 	fails(`cat '${other}/file.txt'`);
 	fails(`cat '${documents}/file.txt'`);
 	fails(`echo mine > '${main}/file.txt'`);

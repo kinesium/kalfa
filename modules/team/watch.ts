@@ -189,6 +189,8 @@ class Watched {
 	#start(held: Held, prompt: string, open: Terms, host: AgentHost): string {
 		const { env } = this.#deps;
 		const { harness, walls: hasWalls, shut = [] } = open;
+		// The list from before does not have it.
+		this.#sessions = undefined;
 		if (!hasWalls && !open.env) return host.startPlain(held.dir, prompt, harness);
 		if (!harness) throw new KalfaError('its settings name no harness (kalfa team open --harness)');
 		const walls: Walls | undefined = hasWalls ? { shut: [...shut, ...alsoShut(open, env)], worktree: held.dir, main: held.main, sockets: host.sockets() } : undefined;

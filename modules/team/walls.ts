@@ -64,6 +64,8 @@ export function seatbelt({ shut, worktree, main, sockets }: Walls): string {
 	return [
 		'(version 1)',
 		'(allow default)',
+		// ps has rights of its own, and macOS refuses such programs in a sandbox. Many tools ask it what runs; sudo stays refused.
+		'(allow process-exec (literal "/bin/ps") (with no-sandbox))',
 		...rule('deny file-read* file-write*', 'subpath', shut.map(real)),
 		// Whoever goes to a folder asks for the name of each one above it.
 		...rule('allow file-read-metadata', 'literal', [...new Set([...above(folder), ...above(checkout)])]),
