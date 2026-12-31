@@ -34,6 +34,7 @@ A harness that does not say `skills` gets a line in the context that says which 
 |---|---|
 | `context-injection` | The agent reads the `context` of an answer |
 | `command-block` | A `block` stops a shell command before it runs |
+| `file-block` | It raises `file.before`, and a `block` stops the change of the file |
 | `turn-stop` | A `stop` ends the turn after a tool, or lets a prompt start none |
 | `turn-end` | It raises `turn.end` |
 | `compaction` | It raises `compact.before`, gives the answer to its summary, and raises `compact.after` |
@@ -66,6 +67,7 @@ Ask at each session start, and again when a file in `watch` changes.
 
 - **`events`** are the ones to raise.
   One that is not there needs no call, and one with conditions needs it only when a condition holds.
+  They are those of the session that asks, by its `KALFA_AGENT_ROLE`: `file.before` is there for a main session alone.
   `matches` is a regular expression of JavaScript with the flag `u`, over the JSON text of the event that you would send.
   `fromTokens` is a size of the context; with both, either one is enough.
 - **`commands`** are patterns of one simple command, where `*` is any text: those that need no question, those that ask the user first, and those that are refused.
@@ -86,6 +88,7 @@ The event has the fields above, `event`, and the fields of its row.
 | `session.start` | Before the first prompt of a session, and when its context starts anew | `source`: `startup`, `resume`, `clear`, `compact`, `fork` or `handoff`; `continues`: the session whose work this one goes on with |
 | `prompt.submit` | When the user or a program sends a prompt, before the turn | `prompt`; `typed`: whether the user typed it |
 | `command.before` | Before a shell command of the agent runs | `command` |
+| `file.before` | Before the agent changes a file with a tool of the harness, one of a subagent too; not for a file in the harness's own folder, such as its settings or a plan draft | `path`, absolute; `tool`: the harness's name of it |
 | `tool.after` | After a tool ran | `tool`; `durationMs`, without the wait for the user |
 | `compact.before` | Before the context is summarised | `trigger`: `auto`, `manual`, or `handoff` where the agent writes it itself and another session goes on; `instructions` of the user |
 | `compact.after` | Once there is a summary | `trigger`; `summary` |
@@ -103,7 +106,7 @@ The event has the fields above, `event`, and the fields of its row.
 - **`context`** is for the agent.
   That of `session.start` belongs into every request of the session, and that of another event goes along with it once.
   On `compact.before` it says what the summary has to keep.
-- **`block`** refuses the prompt or the command, with the reason that the agent reads.
+- **`block`** refuses the prompt, the command or the change of the file, with the reason that the agent reads.
   With `quiet`, kalfa answered the prompt itself, so do not keep it.
 - **`stop`** ends the turn, with the reason that the user reads.
 - **`notice`** is for the user alone.
@@ -114,6 +117,21 @@ The event has the fields above, `event`, and the fields of its row.
 One call takes 90 to 180 ms.
 A question that kalfa cannot read is answered with `{ "protocol": 1, "error": "..." }` and the exit code 1.
 When kalfa fails or does not answer, tell the user and go on: no fault of kalfa stops a session.
+
+### What a main session is refused
+
+Where the session host starts workers, a main session of an Agent (`KALFA_AGENT_ROLE` is `main`) is refused work on a repository, and so are its subagents ([ADR 0005](adr/0005-agents.md#amendment-2026-12-31-a-main-session-is-refused-work)).
+On `file.before` that is a change of a file in the work tree of a git repository.
+On `command.before` it is `git commit`, `merge`, `rebase`, `cherry-pick`, `revert`, `am` and `push`, and `gh pr create` and `merge`.
+A harness that does not raise `file.before` has the second half alone.
+
+These get through, so do not count on the guard for them:
+
+- a shell command that writes a file itself, such as `sed -i` or a redirect;
+- `git pull` without `--ff-only`, and every other command of git and gh;
+- a command in a script, in `bash -c`, in `eval` or behind an alias, and one whose words an expansion makes;
+- a tool of the harness that is neither its shell nor one that changes files;
+- work in a clone that lies in a temporary folder, its push too.
 
 ## Host
 

@@ -19,6 +19,14 @@ Do in this session:
 - write memory and rules, and keep the Tasks and the requests;
 - start workers, and take in their results.
 
+In a main session, where the session host starts workers, the rest is also refused, for its
+subagents too: a change of a file in a repository, git commit, merge, rebase,
+cherry-pick, revert, am and push, and gh pr create and merge. A refusal is no
+fault to go round, with `sed -i` or a script for example: start the worker that it
+names. Free are kalfa's own commands, a Memory home, the scratch folder and a plan
+draft, and all that only reads, `git fetch` and `git pull --ff-only` too. Changes of a
+file that already lie in the main checkout are named in the goal of the worker.
+
 Everything else goes to a worker, whatever its kind: code, research, a
 diagnosis, a measurement, a plan, a design, an install or another live step, a
 larger move of memory records. No clock and no count of commands draws the line.
