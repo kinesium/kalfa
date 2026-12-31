@@ -1,5 +1,5 @@
 // `kalfa team`: what goes on in the team, and the errands of each side (ADR
-// 0009). Whoever gives one writes, reads and ends it here or on GitHub, which is
+// 0010). Whoever gives one writes, reads and ends it here or on GitHub, which is
 // the same; the agent that works on it says how far it is, asks and answers.
 import { setTimeout as sleep } from 'node:timers/promises';
 import { type Command, parseCommandArgs, UsageError } from '../../src/cli/command.ts';

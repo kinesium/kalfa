@@ -133,7 +133,7 @@ The program is one word on the PATH, or an absolute path.
 - `start` sets the variables of `env` in the new session: `KALFA_AGENT` and `KALFA_AGENT_ROLE` are among them.
   Without `harness` it starts the one that the host uses.
   An absolute path there is a program of kalfa's that starts the harness of that name, such as `/…/castro`; the host runs it with the prompt as it would the harness.
-- `sockets` are what kalfa shuts to a session that works for somebody else ([ADR 0009](adr/0009-errands.md)), since whoever reaches one can type into every other terminal.
+- `sockets` are what kalfa shuts to a session that works for somebody else ([ADR 0010](adr/0010-errands.md)), since whoever reaches one can type into every other terminal.
 - `sessions` gives back in `agent` and `role` what `start` was given in these two.
 - `queued` keeps the prompt until the agent can take it.
 - `retire` comes after the `notify` of the result, also for a Task whose finish line does not hold; `result` says so then.

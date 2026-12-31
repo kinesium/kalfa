@@ -1,4 +1,4 @@
-// The watcher as a service of the user's (ADR 0009): launchd starts it on macOS
+// The watcher as a service of the user's (ADR 0010): launchd starts it on macOS
 // and systemd on Linux, at login and again whenever it ends, so that a machine
 // takes errands with no window open. `kalfa team open` puts it there and
 // `kalfa team close` takes it away.

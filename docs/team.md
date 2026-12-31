@@ -7,7 +7,7 @@ title: Work for each other
 
 Your workstation can work for the people you work with while you are away, and theirs for you.
 A piece of work that you give to somebody's machine is an *errand*: an issue in a private repository that you share.
-[ADR 0009](adr/0009-errands.md) says why it is made this way.
+[ADR 0010](adr/0010-errands.md) says why it is made this way.
 
 ## Set it up
 

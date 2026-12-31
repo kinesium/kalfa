@@ -1,4 +1,4 @@
-// One look of the watcher (ADR 0009): it takes the errands that this machine is
+// One look of the watcher (ADR 0010): it takes the errands that this machine is
 // open to, gives their agents what people wrote since, and tells these when an
 // agent stands still without a word. What it has to know after a restart is on
 // GitHub and in the held errands (held.ts), so a look that fails half-way is

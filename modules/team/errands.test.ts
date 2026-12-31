@@ -1,4 +1,4 @@
-// Errands from the first word to the last (ADR 0009), against a stand-in for
+// Errands from the first word to the last (ADR 0010), against a stand-in for
 // GitHub and a fake session host: what starts, whose words reach the agent,
 // what its people hear, and what is not taken.
 import assert from 'node:assert/strict';

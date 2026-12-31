@@ -1,4 +1,4 @@
-// An errand as it stands on GitHub (ADR 0009): an issue of the team's
+// An errand as it stands on GitHub (ADR 0010): an issue of the team's
 // repository, assigned to the person whose machine is asked. What a machine
 // writes there comes from its owner's account, so it carries a mark, a comment of
 // HTML that GitHub does not show; words without one are a person's. A label says

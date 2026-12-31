@@ -1,6 +1,6 @@
 ---
 name: errand
-description: Gives work to a teammate's machine, follows it and answers its questions, and works on an errand that somebody gave to this one (kalfa team, ADR 0009). Use when the user wants another person's machine or agents to do something ("have Stefan's laptop run this", "ask Ana's agent to take the issue"), asks what goes on in the team or which machines are open, or when a prompt starts with "kalfa errand".
+description: Gives work to a teammate's machine, follows it and answers its questions, and works on an errand that somebody gave to this one (kalfa team, ADR 0010). Use when the user wants another person's machine or agents to do something ("have Stefan's laptop run this", "ask Ana's agent to take the issue"), asks what goes on in the team or which machines are open, or when a prompt starts with "kalfa errand".
 ---
 
 # Errands

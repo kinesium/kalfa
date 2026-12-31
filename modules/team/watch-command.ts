@@ -1,4 +1,4 @@
-// `kalfa team watch` (ADR 0009): the service that looks at the errands every
+// `kalfa team watch` (ADR 0010): the service that looks at the errands every
 // twenty seconds for as long as the machine is open, and after that until those
 // it holds have ended. GitHub does not count a look that finds nothing new.
 import { type ChildProcess, spawn } from 'node:child_process';

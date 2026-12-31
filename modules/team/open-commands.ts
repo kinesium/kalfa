@@ -1,4 +1,4 @@
-// The commands by which a machine joins a team and works for it (ADR 0009). All
+// The commands by which a machine joins a team and works for it (ADR 0010). All
 // are the user's: an agent's shell is refused them (handlers.ts), so none can
 // open the machine it runs on. The terms stay while the machine is closed, so
 // opening it for the next holiday is one word.

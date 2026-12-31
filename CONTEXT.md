@@ -246,7 +246,7 @@ _Avoid_: round, bounce, a message that crosses to the other Agent
 ### Team
 
 **Team**:
-People who let their machines work for each other, joined by one private repository on GitHub (ADR 0009).
+People who let their machines work for each other, joined by one private repository on GitHub (ADR 0010).
 _Avoid_: organization, group, workspace
 
 **Errand**:

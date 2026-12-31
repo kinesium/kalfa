@@ -1,4 +1,4 @@
-// How a machine joins a team, opens and closes (ADR 0009): what its owner has to
+// How a machine joins a team, opens and closes (ADR 0010): what its owner has to
 // say first, what stays, the service, and that no agent does it.
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';

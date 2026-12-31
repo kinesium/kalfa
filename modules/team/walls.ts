@@ -1,4 +1,4 @@
-// The walls around an errand's session (ADR 0009): folders that its owner shut
+// The walls around an errand's session (ADR 0010): folders that its owner shut
 // can be neither read nor written there, whatever the harness and the agent do,
 // since the system refuses it. The checkout around the worktree can be read, and
 // of it only git's own folder is written, so what the owner left open there

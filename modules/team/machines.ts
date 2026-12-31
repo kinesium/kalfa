@@ -1,4 +1,4 @@
-// How a machine shows its team that it is open (ADR 0009): an issue with the
+// How a machine shows its team that it is open (ADR 0010): an issue with the
 // label `machine` and its name, which the watcher writes again as something
 // changes, and every ten minutes so that one that sleeps is known by its silence.
 // GitHub tells nobody of a changed text.

@@ -1,7 +1,7 @@
 // The settings of the Module `team`, `settings.team`: the repository of the
 // errands and whom this machine is open to. They are read from the machine
 // settings alone, since neither a repository nor a teammate may say what this
-// machine does (ADR 0009). `kalfa team join`, `open`, `close` and `leave` write
+// machine does (ADR 0010). `kalfa team join`, `open`, `close` and `leave` write
 // them, which an agent's shell is refused.
 import type { Document } from 'yaml';
 import { KalfaError } from '../../src/core/errors.ts';

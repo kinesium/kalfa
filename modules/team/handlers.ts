@@ -1,4 +1,4 @@
-// What the Module `team` does in a session (ADR 0009): one that works on an
+// What the Module `team` does in a session (ADR 0010): one that works on an
 // errand hears at each start of its context how to speak to its people, and at
 // the close of its Task that these wait for the answer. An agent's shell is
 // refused the commands that open a machine.

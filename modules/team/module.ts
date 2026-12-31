@@ -1,4 +1,4 @@
-// What the team Module does (ADR 0009): it lets a machine work for the people
+// What the team Module does (ADR 0010): it lets a machine work for the people
 // that its owner opened it to, and has `kalfa team`.
 import type { KalfaModule } from '../../src/cli/module-commands.ts';
 import { refuseOwners, sessionStart, taskClose } from './handlers.ts';
