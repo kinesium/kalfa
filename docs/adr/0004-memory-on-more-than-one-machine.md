@@ -264,7 +264,8 @@ machine settings exists.
 
 **The machine in use is a mark, not a lock.** It is the machine where the
 Operator typed last. A prompt that kalfa had the session host type, such as a
-nudge, a worker's result or the continue word of a Reset, does not move it. Only
+nudge, a worker's result or the continue word of a Reset, does not move it, and
+neither does one that a program or an agent sent through booster. Only
 on that machine does the session host start request sessions, so one open thread
 does not get a session on each. The mark decides nothing else: every session goes
 on where it is, also when the mark is old or its machine is offline, and the next
@@ -277,9 +278,10 @@ ahead by some minutes keeps the mark for as long after a prompt elsewhere. Nothi
 is built against that.
 
 The prompt hook notes the time without Node, in a file that is there only on a
-machine that syncs. It knows what nobody typed by how the prompt starts, which it
-reads in the payload of Claude Code; a harness with another payload needs its own
-pattern. A plain "continue" counts as typed.
+machine that syncs. It knows what nobody typed by how the prompt starts, or by the
+line at its end in which booster names a sender that is not the user. It reads both
+in the payload of Claude Code; a harness with another payload needs its own
+pattern. A plain "continue" without that line counts as typed.
 
 **Each machine says of itself what the others need.** It has a ref on the remote,
 `refs/kalfa/machines/<name>`, beside the branch: one commit without a parent, which

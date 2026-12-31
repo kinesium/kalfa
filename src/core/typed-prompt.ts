@@ -9,9 +9,10 @@
 // harness with other ones needs a pattern of its own.
 import { join } from 'node:path';
 import { machineDataDir } from './machine-paths.ts';
+import { SENDER_LINE_IN_JSON } from './sender-line.ts';
 import { NAMES_RESULT } from './waiting-results.ts';
 
-/** How the prompts begin that a session host types for kalfa, or for a part of the session's work (agent-host.ts, continue-word.ts). A plain `continue` is the user's word as well, so it counts as typed; only a Reset that a person asked for, with no Task, types it. */
+/** How the prompts begin that a session host types for kalfa, or for a part of the session's work (agent-host.ts, continue-word.ts). A plain `continue` is the user's word as well, so it counts as typed, unless the sender's line stands below it. */
 const BY_HOST = `kalfa (request [^ ]+|worker|worker result|orchestrator): |kalfa ${NAMES_RESULT}|booster part [^ ]+ (asks|stopped): |continue: Task `;
 /** The tags of the prompts that the harness makes: a name with a dash in it, such as <task-notification> or <cross-session-message from="…">. */
 const BY_HARNESS = '<[a-z]+(-[a-z]+)+[ >]';
@@ -20,4 +21,4 @@ const BY_HARNESS = '<[a-z]+(-[a-z]+)+[ >]';
 export const typedMark = (env: NodeJS.ProcessEnv): string => join(machineDataDir(env), 'memory-shared.sync', 'typed');
 
 /** What the raw payload of a prompt holds that nobody typed. */
-export const UNTYPED_PROMPT = `"prompt": ?"([[:space:]]|\\\\n)*(${BY_HOST}|${BY_HARNESS})`;
+export const UNTYPED_PROMPT = `"prompt": ?"([[:space:]]|\\\\n)*(${BY_HOST}|${BY_HARNESS})|${SENDER_LINE_IN_JSON}`;

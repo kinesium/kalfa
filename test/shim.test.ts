@@ -5,12 +5,13 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { toJavaScript } from '../src/contract/pattern.ts';
 import { isAgentPrompt } from '../src/core/agent-host.ts';
 import { continuePrompt } from '../src/core/continue-word.ts';
 import { writeMachineEventTable } from '../src/core/fast-path.ts';
 import { UNTYPED_PROMPT } from '../src/core/typed-prompt.ts';
 import { claimResult, leaveResult, waitingResults } from '../src/core/waiting-results.ts';
-import { pathOf, tempDir, tempRepo } from './helpers.ts';
+import { pathOf, SENDER_LINES, tempDir, tempRepo } from './helpers.ts';
 import { shimIn } from './shim-fixtures.ts';
 import { ownModule } from './fakes.ts';
 
@@ -279,11 +280,15 @@ const UNTYPED = [
 	'<task-notification>\n<task-id>a1</task-id>',
 	'\n  <cross-session-message from="uds:/run/x.sock">hello</cross-session-message>',
 	'<agent-message from="a1">done</agent-message>',
+	...SENDER_LINES.flatMap((line) => [`continue\n\n${line}`, `say "a\\b" to it\n\nand go on\n\n${line}\n`]),
 ];
-const TYPED = ['continue', 'c', '/where-was-i', 'say "kalfa worker: x" to it', '"prompt":"kalfa worker: x"', 'kalfa agents worker feat-x is done?', 'kalfa agents request list', 'booster part 1a2b3c asks what?', 'say "booster part 1a2b3c asks: x" to it', 'a\nbooster part 1a2b3c stopped: b', '<div> is too wide', 'continue: the other one', 'a\nkalfa worker: b', ''];
+const TYPED = ['continue', 'c', '/where-was-i', 'say "kalfa worker: x" to it', '"prompt":"kalfa worker: x"', 'kalfa agents worker feat-x is done?', 'kalfa agents request list', 'booster part 1a2b3c asks what?', 'say "booster part 1a2b3c asks: x" to it', 'a\nbooster part 1a2b3c stopped: b', '<div> is too wide', 'continue: the other one', 'a\nkalfa worker: b', '',
+	'continue\n\nSent by hand',
+	...SENDER_LINES.flatMap((line) => [`What is this?\n\n${line}\n\nIt stands below each prompt.`, `What is "continue\n\n${line}"`, `Why does it say ${line}`]),
+];
 
 test('the prompts that nobody typed are the ones that kalfa or the harness makes', () => {
-	const isUntyped = (prompt: string) => new RegExp(UNTYPED_PROMPT.replace('[[:space:]]', '\\s')).test(JSON.stringify({ session_id: 's', cwd: '/repo', prompt }));
+	const isUntyped = (prompt: string) => new RegExp(toJavaScript(UNTYPED_PROMPT), 'u').test(JSON.stringify({ session_id: 's', cwd: '/repo', prompt }));
 	assert.deepEqual(UNTYPED.filter((prompt) => !isUntyped(prompt)), []);
 	assert.deepEqual(TYPED.filter(isUntyped), []);
 	assert.deepEqual(UNTYPED.slice(0, 8).filter((prompt) => !isAgentPrompt(prompt)), [], 'and each that the host types is one of these');

@@ -15,6 +15,7 @@ import { sessionContext, sessionLayers } from '../../src/core/memory/session-lay
 import type { HandlerContext } from '../../src/core/modules.ts';
 import { ownOpenTask } from '../../src/core/own-task.ts';
 import type { Project } from '../../src/core/project.ts';
+import { withoutSenderLine } from '../../src/core/sender-line.ts';
 import { isConversation } from '../../src/core/session-env.ts';
 import { memoryBudgets, type Settings } from '../../src/core/settings.ts';
 import type { TaskRecord } from '../../src/core/task-record.ts';
@@ -173,7 +174,8 @@ interface PromptScope {
 	search: (query: string, limit: number, options?: SearchOptions) => Hit[];
 }
 
-function promptScope(prompt: string, context: Context): PromptScope {
+function promptScope(sent: string, context: Context): PromptScope {
+	const prompt = withoutSenderLine(sent);
 	const task = context.project && ownOpenTask(context.project.root, context.env);
 	const here = holdsHere(context.env);
 	let hubs: Set<string> | undefined;

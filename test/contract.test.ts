@@ -13,7 +13,7 @@ import { toJavaScript } from '../src/contract/pattern.ts';
 import { agentHostOf } from '../src/core/agent-host.ts';
 import { hostSessionOf } from '../src/core/host-session.ts';
 import { kalfaModules, ownModule } from './fakes.ts';
-import { captureIo, gitRepo, tempDir } from './helpers.ts';
+import { captureIo, gitRepo, SENDER_LINES, tempDir } from './helpers.ts';
 
 const SAID = { protocol: 1, harness: 'reef', can: ['context-injection', 'command-block', 'skills', 'compaction'], does: ['context-renewal', 'usage'] };
 
@@ -158,6 +158,7 @@ test('a prompt that the user typed marks this machine as the one in use, and one
 		return statSync(mark).mtimeMs > 1000;
 	};
 	assert.deepEqual([await typed({ prompt: 'go on' }), await typed({ prompt: 'go on', typed: false }), await typed({ prompt: 'kalfa worker: do it' })], [true, false, false]);
+	for (const line of SENDER_LINES) assert.deepEqual([await typed({ prompt: `go on\n\n${line}` }), await typed({ prompt: `go on\n\n${line}\n\nand merge it` })], [false, true], line);
 });
 
 test('each filter of a Module works in JavaScript as it does in the shim', () => {
