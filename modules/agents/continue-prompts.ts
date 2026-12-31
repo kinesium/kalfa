@@ -33,7 +33,7 @@ export interface PromptOf {
 	/** Whether it has the Task from before. */
 	isBack: boolean;
 	code?: CodeHere;
-	/** The Tasks that the other machines still have of an orchestrator's parts. */
+	/** The Tasks that the other machines still have of the parts of this one. */
 	partsAway: readonly string[];
 }
 
@@ -58,7 +58,7 @@ export function continuePrompt({ work, mode, agent, starter, isBack, code, parts
 			? `kalfa ${role}: Task ${id} is back in this session${where}: ${machine} had it since you last worked on it, and the user has it go on here now. What you know of it is old, and files that you read can be others now.`
 			: `kalfa ${role}: this session of Agent ${agent} goes on with Task ${id}, which ${machine} had until now${where}. The user asked for that.`,
 		readTask(id),
-		...workLines({ kind: header.kind, mode, after: afterOf(record) }, role, !!code),
+		...workLines({ kind: header.kind, mode, after: afterOf(record), leads: !!header.parts?.length }, role, !!code),
 		...(code ? codeLines(work.codeOn, code) : []),
 		...partLines(partsAway),
 		'Go on from its Next.',

@@ -1,11 +1,15 @@
 // The mode of a Task in work (ADR 0005). Its record says how it began; whether
 // it is still autonomous says the Note that names it, since the user can
-// make the card guided at any time, on any machine. For a worker of an
-// orchestrator that is the Note of the orchestrator's Task. Where no Note names
+// make the card guided at any time, on any machine. For a part of other work
+// that is the Note of the Task that it is a part of, an orchestrator's or that of
+// a worker that leads. Where no Note names
 // the Task any more, nobody has a yes to it, so it is guided; a Note that cannot
 // be read says nothing, and the record holds.
+import { existsSync } from 'node:fs';
+import { agentHostOf, type HostOf } from './agent-host.ts';
 import { KalfaError } from './errors.ts';
-import { sameSession } from './host-session.ts';
+import { type HostSession, sameSession } from './host-session.ts';
+import { readLine } from './line-of-work.ts';
 import { projectLayerOfKey } from './memory/home.ts';
 import { homeOfKey, placeOf } from './memory/homes.ts';
 import type { Note } from './planner/note.ts';
@@ -14,7 +18,8 @@ import { placesOfProject } from './planner/note-places.ts';
 import { newestReply } from './planner/reply.ts';
 import { afterOf, isAfter } from './task-after.ts';
 import type { TaskRecord } from './task-record.ts';
-import { readRecordOf, scanRecordsOf } from './task-store.ts';
+import { roleOfTask } from './task-role.ts';
+import { readRecordOf, scanRecordsOf, taskProject } from './task-store.ts';
 import type { WorkMode } from './work-mode.ts';
 
 const layerOf = (key: string, env: NodeJS.ProcessEnv) => projectLayerOfKey(homeOfKey(env, key), key);
@@ -31,11 +36,20 @@ const namesTask = ({ value: { task } }: Kept<Note>, id: string, key: string): bo
 /** The Notes of the project `key` that name its Task `id`. */
 export const notesOfTask = (id: string, key: string, env: NodeJS.ProcessEnv): Kept<Note>[] => notesOf(key, env).notes.filter((note) => namesTask(note, id, key));
 
-/** The open orchestrator's Task that the worker's Task `record` is a part of. It lists the part once the worker has started, and until then the record has its session as the starter. */
-const wholeOf = ({ id, header: { starter } }: TaskRecord, key: string, env: NodeJS.ProcessEnv): TaskRecord | undefined =>
-	scanRecordsOf(layerOf(key, env)).records.find(
-		({ header: { parts, session, status } }) => status === 'open' && !!parts && (parts.some((part) => 'task' in part && part.task === id && (part.project ?? key) === key) || (!!starter && sameSession(session, starter))),
-	);
+/** The Task of the project `key` that the line of work of `session` names. */
+function taskOnLine(session: HostSession, key: string, env: NodeJS.ProcessEnv): string | undefined {
+	const line = readLine(env, session);
+	return line && existsSync(line.repo) && taskProject(line.repo, env) === key ? line.task : undefined;
+}
+
+/** The open Task that the worker's Task `record` is a part of. It lists the part once the worker has started, and until then the record has the session that leads it as the starter: a Task with a name says which session that is, and for one with a branch the line of work of that session does. */
+function wholeOf({ id, header: { starter } }: TaskRecord, key: string, env: NodeJS.ProcessEnv): TaskRecord | undefined {
+	const open = scanRecordsOf(layerOf(key, env)).records.filter((record) => record.header.status === 'open' && record.id !== id);
+	const listing = open.find(({ header: { parts = [] } }) => parts.some((part) => 'task' in part && part.task === id && (part.project ?? key) === key));
+	if (listing || !starter) return listing;
+	const led = taskOnLine(starter, key, env);
+	return open.find(({ id: task, header }) => !!header.starter && (sameSession(header.session, starter) || task === led));
+}
 
 /** Whether the close of this Task, which took back the work of its card, has freed the Note and did not come to its end. */
 const isFreedBy = (record: TaskRecord, { value: { task, words } }: Kept<Note>): boolean => {
@@ -77,7 +91,7 @@ export interface Tell {
 }
 
 /** What the sessions in work on the Task `id` hear once a change took the mark from its Note: its own, and those of its workers. Nothing where it is still autonomous, has ended or cannot be read. */
-export function tellsOf({ id, key }: { id: string; key: string }, env: NodeJS.ProcessEnv): Tell[] {
+export function tellsOf({ id, key }: { id: string; key: string }, env: NodeJS.ProcessEnv, hostOf: HostOf = agentHostOf): Tell[] {
 	const layer = layerOf(key, env);
 	const read = (task: string): TaskRecord | undefined => {
 		try {
@@ -89,7 +103,7 @@ export function tellsOf({ id, key }: { id: string; key: string }, env: NodeJS.Pr
 	};
 	const tell = (record: TaskRecord | undefined): Tell[] => {
 		if (record?.header.status !== 'open') return [];
-		return guidedNowLines(record, modeInWork(record, key, env)).map((line) => ({ task: record.id, text: `kalfa ${record.header.parts ? 'orchestrator' : 'worker'}: ${line}` }));
+		return guidedNowLines(record, modeInWork(record, key, env)).map((line) => ({ task: record.id, text: `kalfa ${roleOfTask(record, env, () => hostOf(env)) ?? (record.header.parts ? 'orchestrator' : 'worker')}: ${line}` }));
 	};
 	const own = read(id);
 	const told = tell(own);

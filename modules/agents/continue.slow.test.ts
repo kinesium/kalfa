@@ -227,6 +227,29 @@ test("an orchestrator's Task goes on with its parts: each comes with the same co
 	assert.deepEqual([(await two.taskJson('look')).moved, (await two.taskJson('whole')).moved!.since], [{ to: 'one', session: look.json.session }, movedAt(two, 'whole', 'one')]);
 });
 
+test("a worker's Task with parts goes on in a worker: where a name leaves its role open the other machine says it, and a part reports to the worker here", async () => {
+	const { one, two } = await twoPlaces();
+	const starter = named('one-main');
+	await started(one, { parts: [{ task: 'part-y' }] });
+	task(one, 'part-y', { branch: 'feat/y', starter: named('one-worker') });
+	for (const [id, role, session] of [['look', 'worker', 'w8'], ['whole', 'orchestrator', 'o1']] as const) {
+		task(one, id, { starter, session: named(session), parts: [{ task: `part-of-${id}` }] });
+		opens(one, session, one.app, { role, task: id });
+	}
+	await one.leaves();
+	const listed = await two.lists();
+	assert.deepEqual(listed.map(({ id, role, partOf }) => [id, role, partOf]).sort(), [['feat-x', 'worker', undefined], ['look', 'worker', undefined], ['part-y', 'worker', 'feat-x'], ['whole', 'orchestrator', undefined]]);
+
+	const lead = await two.continues(['feat-x']);
+	assert.deepEqual([lead.err, lead.json.role, lead.json.branch], ['', 'worker', 'feat/x']);
+	assert.match(promptsOf(two.calls).at(-1)!, /^kalfa worker: .* These parts are still on another machine: part-y\. /);
+	assert.equal((await two.continues(['part-y'])).err, '');
+	assert.deepEqual(two.record('part-y').header.starter, lead.json.session, 'its record names no session, but the line of work of the worker does');
+	const look = await two.continues(['look']);
+	assert.deepEqual([look.err, look.json.role, two.record('look').header.session], ['', 'worker', look.json.session]);
+	assert.match(promptsOf(two.calls).at(-1)!, /^kalfa worker: /);
+});
+
 test("a request's Task moves its thread too, and one that was started by hand goes on in a worker", async () => {
 	const { one, two } = await twoPlaces();
 	await started(one, { starter: undefined, thread: 'a-database' });

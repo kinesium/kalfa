@@ -9,8 +9,8 @@
 // agents worker --for` gives a thread's work to a worker session, and `kalfa
 // agents worker` gives one the work the user asked of this session (worker.ts).
 // `kalfa agents orchestrator` gives work with several parts to an orchestrator session
-// (orchestrator.ts); in such a session a new request and a new worker become
-// parts of its Task. A conversation, a session of no Agent, is the asker of the
+// (orchestrator.ts); in such a session, and in a worker that finds a second part,
+// a new request and a new worker become parts of its Task (leads.ts). A conversation, a session of no Agent, is the asker of the
 // requests that its own session sent, and gets what comes back on them as
 // results (conversation.ts).
 import type { Adapter } from '../../src/adapters/adapter.ts';
@@ -45,7 +45,8 @@ import { isAskedBy, NO_WORKERS, tellConversation, waitsToBeTold } from './conver
 import { goOnHere, heldSide, heldThread, knowsOthers, moveSide, nextSide } from './elsewhere.ts';
 import { addAgent, changeAgent, removeAgent } from './registry.ts';
 import { closeSessions, type DeliveryDeps, deliverAll, deliveryLine, goOnNudge, leaveEnds, nudgesOf, recordDeliveries, renudgeDue, takeNudge } from './nudge.ts';
-import { listPart, partsList, startOrchestrator, taskPart } from './orchestrator.ts';
+import { type LedTask, listPart, partsList, taskPart } from './leads.ts';
+import { startOrchestrator } from './orchestrator.ts';
 import { applyVerb, checkWritable, heldBy, isFromConversation, isLive, newThreadId, noteStep, openThread, readThread, type SessionRef, type Side, scanThreads, takeAnswerBack, type Thread, type Verb, writeThread } from './threads.ts';
 import { requestDetailJson, requestJson, threadDetail, threadItem, waitLine } from './view.ts';
 import { hostTextIn, isFromNoSession, type NoteCaller, type NoteOrder, type NoteStarted, startedJson, starterIn, startFromNote } from './note-start.ts';
@@ -54,8 +55,8 @@ import { checkThreadStart, startThreadWorker, startWorker, type WorkerDeps, type
 
 interface Context {
 	place: Place;
-	/** Whether it runs in a repository. */
-	inProject: boolean;
+	/** The checkout it runs in, when that is a repository. */
+	root?: string;
 	agents: Agent[];
 	/** The Agent this session acts as. */
 	agent?: string;
@@ -84,7 +85,7 @@ function contextOf(io: Io, hostOf: HostOf): Context {
 	const theHost = () => (host === null ? (host = hostOf(io.env)) : host);
 	return {
 		place,
-		inProject: !!project,
+		root: project?.root,
 		agents,
 		agent: agent?.agent.name,
 		name: talks ? CONVERSATION : agent?.agent.name,
@@ -147,6 +148,9 @@ function refuseCrossing({ agents, agent, agentHome, isConversation, place }: Con
 	}
 }
 
+/** How the Task goes on now, which its parts take from it. */
+const modeOf = ({ record, repo }: LedTask, env: NodeJS.ProcessEnv): Work['mode'] => modeInWork(record, taskProject(repo, env), env);
+
 async function create(args: string[], io: Io, hostOf: HostOf): Promise<number> {
 	const { values } = parseCommandArgs(args, { to: { type: 'string' }, summary: { type: 'string' }, for: { type: 'string' } });
 	if (!values.to || !values.summary) throw new UsageError('give --to <agent> and --summary "<one line>", and the request on stdin');
@@ -158,7 +162,7 @@ async function create(args: string[], io: Io, hostOf: HostOf): Promise<number> {
 	refuseCrossing(ctx, values.to);
 	const text = await textOf(io);
 	if (!text) throw new UsageError('give the request on stdin: what, why, which commit, and the proof you need');
-	const own = partsList(io.env);
+	const own = partsList(ctx.root, ctx.host(), io.env);
 	const { to, summary } = values;
 	const { home, reads } = ctx.place;
 	const thread = withHomeLock(home, () => {
@@ -168,7 +172,7 @@ async function create(args: string[], io: Io, hostOf: HostOf): Promise<number> {
 		return thread;
 	});
 	say(io, `Thread ${thread.id}: ${ctx.isConversation ? 'this conversation' : `Agent ${thread.from.agent}`} asks Agent ${thread.to} (hop ${thread.hops}${thread.parent ? `, it serves ${thread.parent}` : ''}).`);
-	if (own) io.out(listPart(own, { thread: thread.id }, io.env));
+	if (own) io.out(listPart(own, { thread: thread.id }, modeOf(own, io.env), io.env));
 	if (thread.waits) {
 		say(io, `It is past ${thread.hops - 1} requests in a chain, so ${waitLine(thread)}.`);
 		return 0;
@@ -295,11 +299,8 @@ function startDeps(ctx: Context, io: Io, role: TaskRole): StartDeps {
 	return { host, env: io.env, settings: loadSettings(io.env), place: ctx.place, now: now() };
 }
 
-/** What a worker start needs; refused in a worker session. */
-function workerDeps(ctx: Context, io: Io, adapters: ReadonlyMap<string, Adapter>): WorkerDeps {
-	if (ctx.role === 'worker') throw new KalfaError('a worker session starts no workers: its Task is its work');
-	return { ...startDeps(ctx, io, 'worker'), adapters };
-}
+/** What a worker start needs. */
+const workerDeps = (ctx: Context, io: Io, adapters: ReadonlyMap<string, Adapter>): WorkerDeps => ({ ...startDeps(ctx, io, 'worker'), adapters });
 
 const shortIdOfStart = ({ dir, task }: Started, env: NodeJS.ProcessEnv): string => `Its short id is ${taskShortId(taskProject(dir, env), task)}: name the session to the user by its name and this id.`;
 
@@ -316,6 +317,7 @@ async function threadWorker(id: string, { values, words }: WorkerArgs, io: Io, m
 	const order = orderOf(values, words);
 	if (!order) throw new UsageError(`give kalfa agents worker --for ${id} ${ORDER}`);
 	const ctx = contextOf(io, machine.hostOf);
+	if (ctx.role === 'worker') throw new KalfaError(`a worker session does not give the work of a request to a worker: the request session of '${id}' does`);
 	const thread = readThread(ctx.place.reads, id);
 	if (sideOf(thread, ctx, false) !== 'receiver') throw new KalfaError(`only the receiving Agent, ${thread.to}, gives '${id}' to a worker`);
 	checkWritable(thread);
@@ -353,14 +355,14 @@ interface Starting<Deps extends StartDeps> {
 	deps: Deps;
 }
 
-/** This session as one that starts workers; refused where it is none. */
-function workerStarter(io: Io, machine: Machine): Starting<WorkerDeps> {
+/** This session as one that starts workers, with the Task that lists them where it leads one; refused where it is none. */
+function workerStarter(io: Io, machine: Machine): Starting<WorkerDeps> & { own?: LedTask } {
 	const ctx = contextOf(io, machine.hostOf);
 	if (!ctx.agent) throw new KalfaError(noStarter(ctx));
 	if (ctx.role === 'request') throw new KalfaError("a request session gives its thread's work to a worker: kalfa agents worker --for <id>");
 	const deps = workerDeps(ctx, io, machine.adapters);
 	if (!ctx.session) throw new KalfaError(`run it in a session of ${deps.host.name}: the result of the worker's Task is for the session that starts it`);
-	return { ctx, agent: agentNamed(ctx.agents, ctx.agent, ctx.agentHome)!, session: ctx.session, deps };
+	return { ctx, agent: agentNamed(ctx.agents, ctx.agent, ctx.agentHome)!, session: ctx.session, deps, own: partsList(ctx.root, deps.host, io.env) };
 }
 
 const tellsLater = (ctx: Context): string => (ctx.withOperator() ? RESULT_WAITS : 'Its Task close tells this session the result, as a later prompt');
@@ -369,15 +371,14 @@ const tellsLater = (ctx: Context): string => (ctx.withOperator() ? RESULT_WAITS 
 async function ownWorker({ values, words }: WorkerArgs, io: Io, machine: Machine): Promise<number> {
 	const [where, given] = [whereOf(values), workOf(values, words)];
 	if (!where || !given) throw new UsageError(`give ${ORDER}`);
-	const { ctx, agent, session, deps } = workerStarter(io, machine);
+	const { ctx, agent, session, deps, own } = workerStarter(io, machine);
 	checkOldRepo(values.repo, agent, io);
-	const own = partsList(io.env);
-	const order: WorkerOrder = { ...where, ...given, mode: own && modeInWork(own.record, taskProject(own.repo, io.env), io.env) };
+	const order: WorkerOrder = { ...where, ...given, mode: own && modeOf(own, io.env) };
 	const goesOn = { ...deps, here: values.here };
 	for (const line of await bringTask(agent, 'worker', order, goesOn, machine.homeSyncOf)) say(io, line);
 	const started = startWorker({ starter: session }, agent, order, goesOn);
 	printStart(io, agent, started, '', tellsLater(ctx));
-	if (own) io.out(listPart(own, taskPart(own, started.task, mainCheckout(started.dir)), io.env));
+	if (own) io.out(listPart(own, taskPart(own, started.task, mainCheckout(started.dir)), order.mode, io.env));
 	return 0;
 }
 
@@ -402,19 +403,19 @@ async function startByHost(order: NoteOrder, starter: string | undefined, json: 
 
 /** A session starts the work of a Note, as its own. */
 async function startByThis(order: NoteOrder, values: { json?: boolean; repo?: string }, io: Io, machine: Machine): Promise<number> {
-	const { ctx, agent, session, deps } = order.role === 'worker' ? workerStarter(io, machine) : orchestratorStarter(io, machine);
+	const starting: Starting<StartDeps> & { own?: LedTask } = order.role === 'worker' ? workerStarter(io, machine) : orchestratorStarter(io, machine);
+	const { ctx, agent, session, deps, own } = starting;
 	if (!values.json) checkOldRepo(values.repo, agent, io);
-	const own = order.role === 'worker' ? partsList(io.env) : undefined;
 	const started = await noteStart(order, { session, agent, place: ctx.place }, deps.host, values.json, io, machine);
-	const part = own && taskPart(own, started.task, mainCheckout(started.dir));
+	const listed = own && listPart(own, taskPart(own, started.task, mainCheckout(started.dir)), modeOf(own, io.env), io.env);
 	if (values.json) {
-		const notes = own ? [...started.notes, listPart(own, part!, io.env)] : started.notes;
+		const notes = listed ? [...started.notes, listed] : started.notes;
 		printJson(io, { ...startedJson({ ...started, notes }, order, deps.host, io.env) });
 		return 0;
 	}
 	if (order.role === 'worker') printStart(io, agent, started, '', tellsLater(ctx));
 	else printOrchestrator(io, agent, started, started.mode);
-	if (own) io.out(listPart(own, part!, io.env));
+	if (listed) io.out(listed);
 	return 0;
 }
 
@@ -517,7 +518,7 @@ async function nudge(args: string[], io: Io, hostOf: HostOf): Promise<number> {
 	const ctx = contextOf(io, hostOf);
 	if (id) return nudgeOne(readThread(ctx.place.reads, id), !!values.here, ctx, io);
 	let others: boolean | undefined;
-	const { threads } = scanThreads(ctx.inProject ? [ctx.place.home] : ctx.place.reads);
+	const { threads } = scanThreads(ctx.root ? [ctx.place.home] : ctx.place.reads);
 	for (const thread of threads.filter((t) => waitsToBeTold(t, io.env))) for (const line of tellConversation(thread, ctx.delivery())) say(io, `${thread.id}: ${line}`);
 	const due = threads.filter((t) => renudgeDue(t, Date.now(), () => (others ??= knowsOthers(io.env))));
 	if (!due.length) return 0;
@@ -656,7 +657,7 @@ export function workerCommand(adapters: ReadonlyMap<string, Adapter>, hostOf: Ho
 			'--for <request> …',
 			'--branch <name> | --name <name> --here',
 		],
-		about: "The worker runs in this Agent's repository. Its result waits in this session until the user's next prompt brings it (an orchestrator gets it as a prompt). With the close of its Task the worker's work is over: its session ends by itself, at the latest once the user has seen the result.",
+		about: "The worker runs in this Agent's repository. Its result waits in this session until the user's next prompt brings it. An orchestrator gets it as a prompt, and so does a worker, which leads its Task from the first part that it starts; a worker that is itself a part, or does the work of a request, starts none. With the close of its Task the worker's work is over: its session ends by itself, at the latest once the user has seen the result.",
 		options: [
 			['--branch', "a worktree of its own on that branch, from origin's default branch or --base"],
 			['--name', 'work with no file of the repository as its result, such as research, a diagnosis or an install: no branch and no worktree; the session runs in the main checkout, changes no file there, and its result is the answer in the Task Record'],

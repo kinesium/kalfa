@@ -7,7 +7,7 @@ import { markActiveDay } from '../../src/core/active-days.ts';
 import type { ContextPart } from '../../src/core/context-fit.ts';
 import { taskRoleOf } from '../../src/core/agents.ts';
 import type { SessionStartSource } from '../../src/core/events.ts';
-import { hasNamedTask, heldElsewhere, isOrchestrator, ownTaskId } from '../../src/core/own-task.ts';
+import { hasNamedTask, heldElsewhere, ownTaskId } from '../../src/core/own-task.ts';
 import { findPlans, isOpenPlan, planSummary } from '../../src/core/plans.ts';
 import type { Project } from '../../src/core/project.ts';
 import { idleDays, lastActivity, markSession, recapTask, recapView } from '../../src/core/recap.ts';
@@ -47,9 +47,9 @@ function clearReport({ record, repo, from }: Continuation, root: string, env: No
 	const elsewhere = samePath(repo, root) ? '' : ` in ${repo}`;
 	const what = from === 'line' ? `the line of work of this session, ${record.header.status}${elsewhere}` : 'open on this branch';
 	const handoff = `kalfa planner task show --brief --task ${record.id}${elsewhere}`;
-	// A worker and an orchestrator have no work but their Task: the first prompt can be the user's answer to what they asked, or the result of an orchestrator's part.
+	// A worker and an orchestrator have no work but their Task: the first prompt can be the user's answer to what they asked, or the result of a part.
 	const other = taskRoleOf(env)
-		? `Any other first prompt is about this Task too (${isOrchestrator(env) ? 'a result or an answer of a part, or ' : ''}the user's word): read the brief first (${handoff}).`
+		? `Any other first prompt is about this Task too (${record.header.parts ? 'a result or an answer of a part, or ' : ''}the user's word): read the brief first (${handoff}).`
 		: `Any other first prompt is a new task: read the brief (${handoff}) only when the prompt is about Task ${record.id}.`;
 	return {
 		context: [

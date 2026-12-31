@@ -3,4 +3,4 @@
 // home from before the Notes.
 export { openRecord, startTask, taskId } from './commands/task.ts';
 export { parseItem } from './deferred.ts';
-export { briefPart, originLines } from './parts.ts';
+export { briefPart, originLines, partsInShort } from './parts.ts';

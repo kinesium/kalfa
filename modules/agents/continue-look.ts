@@ -8,20 +8,21 @@ import { existsSync } from 'node:fs';
 import type { CodeThereJson, ContinueReason } from './json.ts';
 import { Refusal } from '../../src/cli/refusal.ts';
 import type { AgentHost, Doing, HostAgentSession, HostOf } from '../../src/core/agent-host.ts';
-import { type Agent, ownersOf, readRegistry, type TaskRole } from '../../src/core/agents.ts';
+import { type Agent, ownersOf, readRegistry, TASK_ROLES, type TaskRole } from '../../src/core/agents.ts';
 import { KalfaError } from '../../src/core/errors.ts';
 import { checkoutsOf } from '../../src/core/git.ts';
 import { type HostSession, isElsewhere, sessionHere } from '../../src/core/host-session.ts';
 import { readLine } from '../../src/core/line-of-work.ts';
 import { allLayers, projectKey } from '../../src/core/memory/home.ts';
 import { isShared, placeOf, twoHomes } from '../../src/core/memory/homes.ts';
-import { isLineOf } from '../../src/core/own-task.ts';
+import { isLineOf, namedRoles } from '../../src/core/own-task.ts';
 import { mainCheckout } from '../../src/core/private-dir.ts';
 import { repoRootOf } from '../../src/core/project.ts';
 import { samePath } from '../../src/core/same-path.ts';
 import { loadSettings } from '../../src/core/settings.ts';
 import { knownCheckouts, MOVE_RECORDS, outsideLayer } from '../../src/core/task-checkouts.ts';
 import { taskBranches, type TaskRecord } from '../../src/core/task-record.ts';
+import { roleOfTask } from '../../src/core/task-role.ts';
 import { lastWrite, scanRecordsOf } from '../../src/core/task-store.ts';
 import { type Block, bothWentOn, type CodeStop, codeThere, type CodeThere, isJoinedIn, isSameThere, type Machines, machinesOf, newestOf, type Offer, offersOf, type OtherMachine, readStop, reasonLine, stateHere, stopBlock, type StopKind, type Trouble } from '../sync/api.ts';
 import { reportingCheckout } from './start.ts';
@@ -33,7 +34,7 @@ export interface Work {
 	record: TaskRecord;
 	project: string;
 	role: TaskRole;
-	/** The orchestrator's Task that lists it as a part. */
+	/** The Task that lists it as a part: an orchestrator's, or that of a worker that leads. */
 	partOf?: Work;
 }
 
@@ -87,7 +88,12 @@ function perKey<T>(make: (key: string) => T): (key: string) => T {
 	};
 }
 
-const roleOf = ({ header }: TaskRecord): TaskRole => (header.parts ? 'orchestrator' : 'worker');
+/** The role of the session that goes on with the Task: where the record leaves two, the one that has it says it, here or on the machine that said it is in work there. */
+function roleOf(record: TaskRecord, project: string, { others }: Machines, env: NodeJS.ProcessEnv, hostOf: () => AgentHost | undefined): TaskRole {
+	if (namedRoles(record).length < 2) return roleOfTask(record, env, hostOf) ?? 'worker';
+	const said = others.flatMap(({ state }) => state?.sessions ?? []).find((session) => session.task === record.id && session.project === project);
+	return roleOfTask(record, env, hostOf) ?? TASK_ROLES.find((role) => role === said?.role) ?? 'orchestrator';
+}
 
 const NO_HOST = 'going on with work here needs a session host with Agents, such as booster or Casterm, on this machine';
 
@@ -103,15 +109,15 @@ function asked<T>(ask: () => T): T {
 /** The live sessions that a prompt can reach. */
 export const agentSessions = (host: AgentHost): HostAgentSession[] => asked(() => host.sessions()).filter(({ shell, ended }) => !shell && !ended);
 
-/** The Task Records of every Shared project, with the orchestrator's one that has a Task as its part. */
-function sharedWork(env: NodeJS.ProcessEnv, home: string): Pick<View, 'work' | 'problems'> {
+/** The Task Records of every Shared project, each with the one that has it as its part. */
+function sharedWork(env: NodeJS.ProcessEnv, home: string, roleIn: (record: TaskRecord, project: string) => TaskRole): Pick<View, 'work' | 'problems'> {
 	const problems: string[] = [];
 	const work = allLayers(home)
 		.filter(({ name, label }) => name === 'project' && isShared(env, label))
 		.flatMap((layer): Work[] => {
 			const scan = scanRecordsOf(layer);
 			problems.push(...scan.problems);
-			return scan.records.map((record) => ({ record, project: layer.label, role: roleOf(record) }));
+			return scan.records.map((record) => ({ record, project: layer.label, role: roleIn(record, layer.label) }));
 		})
 		.sort((a, b) => lastWrite(b.record).getTime() - lastWrite(a.record).getTime());
 	for (const whole of work) {
@@ -142,7 +148,7 @@ export function viewOf(env: NodeJS.ProcessEnv, hostOf: HostOf): View | undefined
 		env,
 		home,
 		machines,
-		...sharedWork(env, home),
+		...sharedWork(env, home, (record, project) => roleOf(record, project, machines, env, theHost)),
 		agentOf: (project) => ownersOf(agents(), project)[0],
 		threadOf: (id) => threads().find((thread) => thread.id === id),
 		host() {
@@ -258,6 +264,21 @@ export function hasWork({ record }: Pick<Work, 'record'>, main: string, path: st
 	if (line) return isLineOf(record, main, line);
 	if (!taskBranches(record.header).length || session.role === 'orchestrator' || session.role === 'request') return false;
 	return session.role !== 'worker' || !samePath(path, main);
+}
+
+/** The session of this machine that leads the work: the one its record names, or for a Task with a branch the live worker on it; none while another machine has it. */
+export function leaderHere(work: Work, view: View): HostSession | undefined {
+	const { record, project } = work;
+	const { env } = view;
+	if (record.header.session) return isElsewhere(record.header.session, env) ? undefined : record.header.session;
+	const main = view.folderOf(project);
+	if (!main || !taskBranches(record.header).length || awayOf(work, view)) return undefined;
+	const { host, sessions } = view.host();
+	const lead = sessions.find(({ id, role }) => {
+		const line = role === 'worker' ? readLine(env, sessionHere(host.name, id, env)) : undefined;
+		return !!line && isLineOf(record, main, line);
+	});
+	return lead && sessionHere(host.name, lead.id, env);
 }
 
 /** The live sessions in the checkout `path`. */

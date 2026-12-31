@@ -508,7 +508,7 @@ test("a worker start is refused where its close could not report, or where the w
 	const { base, app, infra, repo, main, host } = await takenByMain('Work here', id);
 	const cases: [string, NodeJS.ProcessEnv, string[], AgentHost | undefined, RegExp][] = [
 		[app, base, workerArgs(id), host, /only the receiving Agent, infra, gives 'work-here' to a worker/],
-		[infra, { ...main, KALFA_AGENT_ROLE: 'worker' }, workerArgs(id), host, /a worker session starts no workers: its Task is its work/],
+		[infra, { ...main, KALFA_AGENT_ROLE: 'worker' }, workerArgs(id), host, /a worker session does not give the work of a request to a worker: the request session of 'work-here' does/],
 		[infra, main, [...workerArgs(id), '--repo', 'github.com/o/app'], host, /a worker of Agent infra works in the Agent's repository, github\.com\/o\/infra, not in github\.com\/o\/app; work in another Agent's repository is a request to that Agent \(kalfa agents request new\)/],
 		[infra, main, workerArgs(id), fakeHost().host, /github\.com\/o\/infra is not in booster's Project list/],
 		[infra, main, workerArgs(id), undefined, /a worker session needs a session host with Agents/],
@@ -775,7 +775,7 @@ test('a session that loaded the skills before --repo went still starts a worker 
 test('kalfa agents worker is refused where the work or its report has no place', async () => {
 	const { base, infra, repo, host, main } = ownMachine();
 	const cases: [NodeJS.ProcessEnv, string[], AgentHost | undefined, RegExp][] = [
-		[{ ...main, KALFA_AGENT_ROLE: 'worker' }, ownArgs(), host, /a worker session starts no workers: its Task is its work/],
+		[{ ...main, KALFA_AGENT_ROLE: 'worker' }, ownArgs(), host, /this worker session has no Task here to list the part in/],
 		[{ ...main, KALFA_AGENT_ROLE: 'request' }, ownArgs(), host, /a request session gives its thread's work to a worker: kalfa agents worker --for <id>/],
 		[main, [...ownArgs(), '--repo', 'github.com/o/app'], host, /a worker of Agent infra works in the Agent's repository, github\.com\/o\/infra, not in github\.com\/o\/app/],
 		[main, ownArgs(), undefined, /a worker session needs a session host with Agents/],

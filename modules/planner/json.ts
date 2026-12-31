@@ -48,7 +48,7 @@ export interface TaskJson {
 	thread?: string;
 	/** The session that started the Task's worker or orchestrator for the user's own work. For a Task that went on on another machine (`kalfa agents continue`), a session there: its orchestrator's, the user's own that works on it, or, with the `id` `main`, whichever main session of its Agent the user types in next; one with a `thread` has it only then. */
 	starter?: HostSessionJson;
-	/** The session that has the Task as its own where the Task has no `branch`: an orchestrator (the Task has `parts`) or a worker that was started with a name (it has none). The last one where it started more than once, also after the Task closed. Absent for any other Task, whose session is the one on its branch, and for an orchestrator's Task from before 2026-12-13 that its session has not written since. */
+	/** The session that has the Task as its own where the Task has no `branch`: an orchestrator, whose Task has `parts` from its start, or a worker that was started with a name, whose Task has them once it leads. The last one where it started more than once, also after the Task closed. Absent for any other Task, whose session is the one on its branch, and for an orchestrator's Task from before 2026-12-13 that its session has not written since. */
 	session?: HostSessionJson;
 	/** The Task went on on another machine: which one, since when, and the session of this machine that had it, live or not. Absent for every other Task. `since` is absent once the Task is closed, and where the history of the memory does not say it. */
 	moved?: { to: string; since?: string; session: HostSessionJson };
@@ -70,6 +70,8 @@ export interface TaskJson {
 	sectionTimes: (string | null)[];
 	/** What comes next in one line: the first open step, else the first line of the Next part of the close or of the last Section. */
 	next?: string;
+	/** The parts of a Task that its session leads, in the order they started: on an orchestrator's Task from its start, also with none yet, and on that of a worker from the first part that it started. Absent for any other Task. A Task with a `branch` and `parts` is of a worker that leads. */
+	parts?: WorkPartJson[];
 	/** The ids of the Notes that the close names as the next steps; absent where it names none. A Note of another project is among them by its id alone. */
 	nextCards?: string[];
 	/** Where the work stands now; absent when nobody wrote it down. */
@@ -90,7 +92,7 @@ export interface LiveJson {
 	notes?: string;
 }
 
-/** A part of an orchestrator's work: the Task of one of its workers, or a request thread it sent. Its state is read from the part's own record when the command runs. */
+/** A part of the work of an orchestrator, or of a worker that leads: the Task of a worker that it started, or a request thread it sent. Its state is read from the part's own record when the command runs. */
 export interface WorkPartJson {
 	kind: 'task' | 'thread';
 	/** The Task's id (`kalfa planner task show`), or the thread's (`kalfa agents request show`). */
@@ -134,8 +136,6 @@ export interface EarlierTaskJson {
 
 /** `kalfa planner task show --json`: `{ schema, task: TaskDetailJson }`; it reads an archived Task too. */
 export interface TaskDetailJson extends TaskJson {
-	/** The parts of an orchestrator's Task, in the order they started; absent for any other Task. */
-	parts?: WorkPartJson[];
 	sections: SectionJson[];
 	/** The closing parts. `Not checked` says what nobody checked, or the word none; without it the close did not say. */
 	close?: PartJson[];
@@ -332,7 +332,7 @@ export const noteConflictJson = ({ id, why, note, topic }: Conflict): NoteConfli
 
 const partsJson = (parts: Parts): PartJson[] => [...parts].map(([name, text]) => ({ name: partName(name), text }));
 
-export function taskJson(record: TaskRecord, project: string, moved?: TaskJson['moved']): TaskJson {
+export function taskJson(record: TaskRecord, project: string, moved?: TaskJson['moved'], parts?: readonly PartState[]): TaskJson {
 	const { id, path, header, sections } = record;
 	const after = afterOf(record);
 	return {
@@ -362,6 +362,7 @@ export function taskJson(record: TaskRecord, project: string, moved?: TaskJson['
 		sectionTitles: sections.map((s) => s.title),
 		sectionTimes: sections.map((s) => s.closedAt ?? null),
 		next: nextLine(record),
+		parts: parts?.map(workPartJson),
 		nextCards: nextCardsOf(record),
 		live: record.live && liveJson(record.live),
 	};
@@ -375,8 +376,7 @@ const earlierTaskJson = ({ id, record }: { id: string; record?: TaskRecord }): E
 
 export function taskDetailJson(record: TaskRecord, project: string, parts?: readonly PartState[], moved?: TaskJson['moved'], before: readonly { id: string; record?: TaskRecord }[] = []): TaskDetailJson {
 	return {
-		...taskJson(record, project, moved),
-		parts: parts?.map(workPartJson),
+		...taskJson(record, project, moved, parts),
 		sections: record.sections.map(({ title, parts, machine, commit, unpushed }) => ({ title, parts: partsJson(parts), machine, commit, unpushed })),
 		close: record.close && partsJson(spokenParts(record.close)),
 		brief: debriefOf(record),

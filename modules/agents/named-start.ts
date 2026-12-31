@@ -13,11 +13,12 @@ import { type Agent, aRole, type TaskRole } from '../../src/core/agents.ts';
 import { KalfaError } from '../../src/core/errors.ts';
 import { sessionHere } from '../../src/core/host-session.ts';
 import { readLine, writeLine } from '../../src/core/line-of-work.ts';
-import { nameSession, namedRole } from '../../src/core/own-task.ts';
+import { nameSession, namedRoles } from '../../src/core/own-task.ts';
 import { mainCheckout } from '../../src/core/private-dir.ts';
 import { loadProject } from '../../src/core/project.ts';
 import { samePath } from '../../src/core/same-path.ts';
 import { type TaskRecord, taskIdOf } from '../../src/core/task-record.ts';
+import { roleOfTask } from '../../src/core/task-role.ts';
 import { readRecord } from '../../src/core/task-store.ts';
 import { gitRun } from '../../src/core/worktree.ts';
 import { goOnHere, heldTask, taskHeldBy } from './elsewhere.ts';
@@ -54,9 +55,9 @@ const branchOfTask = (main: string, task: string, git = gitRun): string | undefi
 const isFrom = ({ header }: TaskRecord, source: WorkSource): boolean => ('thread' in source ? header.thread === source.thread : !!header.starter);
 
 /** The open Task that an earlier start of this kind made, if any, with what is known of it when a session on another machine holds it; a name that another Task has is refused. */
-function earlierTask(main: string, task: string, { role, source, command }: NamedKind, { git, env, here }: StartDeps): { record: TaskRecord; notes: string[] } | undefined {
+function earlierTask(main: string, task: string, { role, source, command }: NamedKind, { host, git, env, here }: StartDeps): { record: TaskRecord; notes: string[] } | undefined {
 	const record = readRecord(main, task, env);
-	const isOfKind = !!record && namedRole(record) === role;
+	const isOfKind = !!record && namedRoles(record).includes(role) && (roleOfTask(record, env, () => host) ?? role) === role;
 	if (record && isOfKind && record.header.status === 'open' && isFrom(record, source)) {
 		const held = taskHeldBy(task, main, record.header.session, env);
 		return { record, notes: held ? goOnHere(heldTask(record, main, held, `${command} --name ${task} --here`, env), here, env) : [] };

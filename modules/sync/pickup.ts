@@ -18,7 +18,7 @@ import { twoHomes } from '../../src/core/memory/homes.ts';
 import { ago } from '../../src/core/recap.ts';
 import { repoRootOf } from '../../src/core/project.ts';
 import { samePath } from '../../src/core/same-path.ts';
-import { taskIdOf } from '../../src/core/task-record.ts';
+import { taskBranches, taskIdOf } from '../../src/core/task-record.ts';
 import { readRecord } from '../../src/core/task-store.ts';
 import { isFinished } from '../agents/api.ts';
 import { startApart } from './apart.ts';
@@ -108,7 +108,7 @@ function checkoutOn(env: NodeJS.ProcessEnv, main: string, { bundle: { branch } }
 function nextLine(env: NodeJS.ProcessEnv, path: string, { task, branch }: CodeBundle): string {
 	const header = task ? readRecord(path, task, env)?.header : undefined;
 	if (task && !header) return `Go on in ${path}, when the record of Task ${task} is here too: kalfa sync now brings it`;
-	if (header?.status === 'open' && header.starter && !header.parts) {
+	if (header?.status === 'open' && header.starter && (taskBranches(header).length || !header.parts)) {
 		const command = header.thread ? `kalfa agents worker --for ${header.thread} --branch ${branch} --here` : `kalfa agents worker --branch ${branch} --here`;
 		return `Task ${task} is of a worker session. To go on with it here: ${command}`;
 	}

@@ -9,6 +9,11 @@
 // Reset do not change, and it stays on the session's own Task whatever other Task
 // the session writes to. The Task Record names that session too, for a program
 // that has the record and looks for its session, as booster's view does.
+// A worker can lead its Task: once it has started a part, the record lists it
+// (`parts`), as an orchestrator's does from its start. A branch then says that a
+// worker has the Task. With a name both can have it, and the record does not tell
+// them apart: a session knows its own role, and for another one the session host
+// says it (task-role.ts).
 import { existsSync } from 'node:fs';
 import { type TaskRole, taskRoleOf } from './agents.ts';
 import { currentBranch, defaultBranch } from './git.ts';
@@ -24,10 +29,21 @@ import { changeRecord, lastWrite, readRecord, scanRecords, taskStore } from './t
 
 export const isOrchestrator = (env: NodeJS.ProcessEnv): boolean => taskRoleOf(env) === 'orchestrator';
 
-/** The role of the session that a Task with a name and no branch belongs to; none for a Task that has a branch, or that no other session started. */
-export function namedRole({ header }: TaskRecord): TaskRole | undefined {
-	if (header.parts) return 'orchestrator';
-	return !taskBranches(header).length && (header.starter || header.thread) ? 'worker' : undefined;
+/** The roles that the session of a Task with a name and no branch can have: both where it has a part, since a worker that leads has parts too; none for a Task that has a branch, or that no other session started. */
+export function namedRoles({ header }: Pick<TaskRecord, 'header'>): readonly TaskRole[] {
+	if (taskBranches(header).length) return [];
+	if (header.parts) return header.parts.length ? ['orchestrator', 'worker'] : ['orchestrator'];
+	return header.starter || header.thread ? ['worker'] : [];
+}
+
+/** Whether the Task has a name and no branch, so its session works in the main checkout. */
+export const isNamed = (record: Pick<TaskRecord, 'header'>): boolean => namedRoles(record).length > 0;
+
+/** Whether the Task that the line of work of this session names is its own named one. A line from before 2026-12-31 can name the Task of an orchestrator that a worker wrote to, and that record names another session here. */
+function isOwnNamed(record: TaskRecord, role: TaskRole, env: NodeJS.ProcessEnv): boolean {
+	const { parts, session } = record.header;
+	const isOfOther = role === 'worker' && !!parts && !!session && !isElsewhere(session, env) && !sameSession(session, hostSessionOf(env));
+	return namedRoles(record).includes(role) && !isOfOther;
 }
 
 /** The record that a line of work names; one that is gone or cannot be read counts as none. */
@@ -55,7 +71,7 @@ export function namedTask(env: NodeJS.ProcessEnv): NamedTask | undefined {
 	const role = taskRoleOf(env);
 	const line = role && lineOf(env);
 	const record = line && lineRecord(line, env);
-	return record && namedRole(record) === role ? { record, repo: mainCheckout(line.repo) } : undefined;
+	return record && isOwnNamed(record, role, env) ? { record, repo: mainCheckout(line.repo) } : undefined;
 }
 
 /** Whether the branch of a checkout says nothing about the Task of the session this runs in, since that has a name. */
@@ -158,9 +174,8 @@ export function nameSession(root: string, task: string, session: HostSession, en
 function mayBecomeOwn(record: TaskRecord | undefined, env: NodeJS.ProcessEnv): boolean {
 	if (isConversation(env)) return false;
 	const role = taskRoleOf(env);
-	const isNamed = !!record && namedRole(record) === role;
-	if (role === 'orchestrator') return isNamed;
-	return role !== 'worker' || !isNamed || sameSession(record.header.session, hostSessionOf(env));
+	if (role === 'orchestrator') return !!record && namedRoles(record).includes(role);
+	return role !== 'worker' || !record || !isNamed(record) || sameSession(record.header.session, hostSessionOf(env));
 }
 
 /** Makes a Task that this session starts, switches to or opens again its own, for as long as its checkout stays on the branch. */
@@ -180,7 +195,7 @@ export function markWork(env: NodeJS.ProcessEnv, root: string, task: string, tak
 	if (!isOwn) return;
 	const role = taskRoleOf(env);
 	const session = hostSessionOf(env);
-	if (record && role && namedRole(record) === role && session && !heldElsewhere(record, env)) nameSession(root, task, session, env);
+	if (record && role && namedRoles(record).includes(role) && session && !heldElsewhere(record, env)) nameSession(root, task, session, env);
 	const line = lineOf(env);
 	const kept = line && line.task === task && samePath(line.repo, root) ? line.takenOn : undefined;
 	markLine(env, { task, repo: root, takenOn: takenOn === undefined ? kept : takenOn });
