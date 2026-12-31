@@ -18,7 +18,7 @@ import { DEFAULT_MEMORY_BUDGETS, loadSettings } from '../../src/core/settings.ts
 import { wakePath } from '../../src/core/wake.ts';
 import { coreModule } from '../../src/modules/core.ts';
 import { branchOf, defaultsOf, fakeAdapter, ownModule, raise, registry } from '../../test/fakes.ts';
-import { captureIo, gitRepo, tempRepo } from '../../test/helpers.ts';
+import { captureIo, gitRepo, SENDER_LINES, tempRepo } from '../../test/helpers.ts';
 import { renderItem } from '../planner/deferred.ts';
 import { memoryBranch } from './command.ts';
 import { lint } from './lint.ts';
@@ -292,10 +292,12 @@ test('the first prompt searches with its words and the Task, the relevant hits o
 
 test('a slash command, or a short prompt with no Task, keeps the wake for the next prompt', async () => {
 	const { repo, env } = machine();
+	await memory(repo, env, ['add', '--type', 'fact', '--layer', 'project', '--summary', "A program outside booster's sessions, an agent and the user in booster's window."]);
 	const { start, prompt } = sessionIn(repo, env);
 	await start();
 	assert.deepEqual((await prompt('/kalfa-status')).context, []);
 	assert.deepEqual((await prompt('go on')).context, []);
+	for (const line of SENDER_LINES) assert.deepEqual((await prompt(`go on\n\n${line}`)).context, [], line);
 	assert.ok(existsSync(wakePath(repo, 'prompt.submit', 's1')), 'still waiting');
 	assert.match((await prompt('how do we rotate the database password')).context.join('\n'), /^Recall for this prompt \(kalfa[\s\S]*docs\/runbook\.md:3/);
 	assert.ok(!existsSync(wakePath(repo, 'prompt.submit', 's1')));

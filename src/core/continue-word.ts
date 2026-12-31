@@ -3,15 +3,16 @@
 // A Reset that goes on by itself types the long form, which names the work,
 // so the user sees in the session what it goes on with.
 import { basename } from 'node:path';
+import { withoutSenderLine } from './sender-line.ts';
 
 export const CONTINUE_WORDS: readonly string[] = ['continue', 'c', 'go on'];
 
 /** The long form: `continue:` and the work it names. */
 const NAMED = /^continue:\s*\S/;
 
-/** Case, outer spaces and a closing `.` or `!` do not count. */
+/** Case, outer spaces, a closing `.` or `!` and the sender's line of a host do not count. */
 export function isContinueWord(prompt: string): boolean {
-	const word = prompt.trim().toLowerCase().replace(/[.!]+$/, '').replace(/\s+/g, ' ');
+	const word = withoutSenderLine(prompt).trim().toLowerCase().replace(/[.!]+$/, '').replace(/\s+/g, ' ');
 	return CONTINUE_WORDS.includes(word) || NAMED.test(word);
 }
 

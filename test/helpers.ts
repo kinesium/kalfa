@@ -101,3 +101,10 @@ export function seedRecord(layer: Layer, id: string, header: { type: RecordType;
 export function legacyRecord(layer: Layer, id: string, header: { type: RecordType; summary: string; status?: RecordStatus }): void {
 	seedRecord(layer, id, header, `legacy ${header.type} ${id} (${layer.label})`);
 }
+
+/** The line below a prompt that a program or an agent sent, in each form that booster gives it. */
+export const SENDER_LINES = [
+	"Sent by a program outside booster's sessions, not by the user in booster's window.",
+	"Sent by a program in the shell of session 0a1b2c3d, not by the user in booster's window.",
+	"Sent by an agent, not by the user in booster's window: worker m3e3 of harbor, session 0a1b2c3d.",
+] as const;

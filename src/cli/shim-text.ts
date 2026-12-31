@@ -12,7 +12,7 @@ const isFiltered = (line: string): boolean => line.includes('\t');
 export function shimText(template: string, table: readonly string[] = CORE_TABLE): string {
 	const filters = table.filter(isFiltered).join('\n');
 	// The shim has them in single quotes.
-	if (filters.includes("'")) throw new Error('a filter of the Core has no single quote');
+	if (`${filters}${UNTYPED_PROMPT}`.includes("'")) throw new Error('a filter of the Core and the pattern of the untyped prompts have no single quote');
 	// A function gives the text as it is; in a string, $ has a meaning of its own.
 	return template
 		.replace('@CORE_EVENTS@', () => table.filter((line) => !isFiltered(line)).join(' '))

@@ -18,7 +18,7 @@ import { taskStore } from '../src/core/task-store.ts';
 import { wakePath } from '../src/core/wake.ts';
 import { coreModule } from '../src/modules/core.ts';
 import { fakeAdapter, machineWith, ownModule, raise, registry, sessionStart } from './fakes.ts';
-import { captureIo, gitRepo, tempDir } from './helpers.ts';
+import { captureIo, gitRepo, SENDER_LINES, tempDir } from './helpers.ts';
 import { oldPlace, putOldRecord, putRecord } from './task-fixtures.ts';
 import { noticesOf } from '../src/core/events.ts';
 
@@ -291,6 +291,11 @@ test('the continue words, and the long form a Reset types', () => {
 	for (const yes of ['continue', 'C', 'go  on.', ' Continue!\n', 'continue: Task t (kalfa)', continuePrompt('feat-x', '/home/o/kalfa')]) assert.equal(isContinueWord(yes), true, yes);
 	for (const no of ['continue with the login page', 'cont', 'go', '', 'continue:', 'c: x']) assert.equal(isContinueWord(no), false, no);
 	assert.equal(continuePrompt('feat-x', '/home/o/kalfa'), 'continue: Task feat-x (kalfa)');
+	for (const line of SENDER_LINES) {
+		for (const yes of ['continue', 'Go on.', continuePrompt('feat-x', '/home/o/kalfa')]) assert.equal(isContinueWord(`${yes}\n\n${line}`), true, `${yes}, ${line}`);
+		for (const no of [`continue with the login page\n\n${line}`, `continue\n\n${line}\n\nand merge it`, `continue\n${line}`]) assert.equal(isContinueWord(no), false, no);
+	}
+	for (const no of ['continue\n\nand merge it', 'continue\n\nSent by hand', "continue\n\nThis is not by the user in booster's window."]) assert.equal(isContinueWord(no), false, no);
 	assert.equal(continuePrompt('', '/home/o/kalfa'), 'continue', 'no Task: the plain word');
 });
 
