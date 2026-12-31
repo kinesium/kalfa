@@ -4,12 +4,12 @@
 // packed for a release.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { tempDir } from '../helpers.ts';
 
-const work = realpathSync(mkdtempSync(join(tmpdir(), 'kalfa-release-')));
+const work = tempDir();
 const HOME = join(work, 'home');
 const bin = join(HOME, '.local/bin');
 const node = dirname(process.execPath);

@@ -4,13 +4,13 @@
 // one command brings the release back.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readlinkSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import type { BuildsJson } from '../../src/cli/json.ts';
+import { tempDir } from '../helpers.ts';
 
-const work = realpathSync(mkdtempSync(join(tmpdir(), 'kalfa-dev-build-')));
+const work = tempDir();
 const [HOME, origin, repo] = ['home', 'origin', 'repo'].map((name) => join(work, name)) as [string, string, string];
 const AUTHOR = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' };
 
