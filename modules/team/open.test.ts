@@ -61,7 +61,7 @@ test('a team has a private repository, and joining it opens nothing', async () =
 test('its owner says once for whom, for what and on which login it works, and one word opens it again', async () => {
 	const { github, env, home, service, run } = await newMachine();
 	await run('join', REPOSITORY);
-	assert.match((await run(...OPEN, '--login', 'own')).error, /no checkout on this machine is of github\.com\/pier\/\*/);
+	assert.match((await run(...OPEN, '--harness', 'castro', '--login', 'own')).error, /no checkout on this machine is of github\.com\/pier\/\*/);
 	checkout(env);
 	checkout({ ...env, HOME: home }, 'maps');
 	const { error } = await run(...OPEN, '--harness', 'castro');
