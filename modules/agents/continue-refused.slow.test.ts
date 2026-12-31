@@ -59,7 +59,7 @@ test('a Task that is not to be found, is closed, is not on another machine, or i
 
 	const config = join(two.env.HOME!, '.config', 'kalfa', 'config.yaml');
 	writeFileSync(config, 'schema: 1\nmachine: two\nmodules: [agents]\n');
-	assert.deepEqual((await two.continues()).json, { schema: 2, syncs: false, tasks: [], problems: [] });
+	assert.deepEqual((await two.continues()).json, { schema: 2, syncs: false, tasks: [], code: [], problems: [] });
 	const { code, json } = await two.continues(['feat-x']);
 	assert.deepEqual([code, json.refused!.reason], [1, 'no-sync']);
 });

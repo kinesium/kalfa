@@ -15,6 +15,7 @@ import { commitOf, commitsBeyond, contains } from './home-git.ts';
 import { KEPT_DAYS, keepThere, thereRef } from './kept-code.ts';
 import { gitDirOf, named, stoppedWork } from './move-worktree.ts';
 import { type Picked, pickedOn } from './pickup-note.ts';
+import { shellWord } from './shell-word.ts';
 
 /** Where a bundle comes from: the machine, and the checkout by the name it has there. */
 export type Source = Pick<Picked, 'machine' | 'checkout'>;
@@ -58,9 +59,6 @@ export function isJoinedIn(main: string, bundle: CodeBundle, source: Source): bo
 }
 
 const count = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
-
-/** A word of a command for a shell. Without quotes, in which a shell would not read the `~` that a reader can put in the place of the home. */
-const shellWord = (word: string): string => word.replace(/[^\w@%+=:,./-]/g, '\\$&');
 
 /** The command that joins the two, for a person or an agent to run as it stands. The edits here are committed first: git merges into no file that has some, and its stash takes no new file that pickup left as an edit. */
 function joinCommand({ main, path }: BranchHere, { branch }: CodeBundle, machine: string, hasEdits: boolean): string {

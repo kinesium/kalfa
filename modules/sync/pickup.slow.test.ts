@@ -249,6 +249,10 @@ test('a project that has no checkout here is named, with what to do', async () =
 	assert.equal((await picks(two, ['feat/x'], { mains: [] })).err, `no checkout of ${KEY} is known on this machine: clone it, then run this command in it`);
 	assert.equal((await picks(two, ['feat/y'])).err, "no other machine sent unfinished code of 'feat/y', as far as this machine knows; kalfa sync pickup lists what there is");
 	assert.equal((await picks(two, ['feat/x', '--from', 'four'])).err, 'no other machine is named four (kalfa sync machines)');
+	const elsewhere = ['--project', 'github.com/o/tool'];
+	assert.equal((await picks(two, ['feat/x', ...elsewhere])).err, "no other machine sent unfinished code of 'feat/x' in github.com/o/tool, as far as this machine knows; kalfa sync pickup lists what there is");
+	assert.equal((await picks(two, elsewhere)).out, 'No other machine has unfinished code of github.com/o/tool that is not here');
+	assert.match((await picks(two, ['--project', KEY])).out, /^Unfinished code on one: app, branch feat\/x: /);
 });
 
 test('one branch on two machines is chosen with --from, and one that went on from the other needs no choice', async () => {

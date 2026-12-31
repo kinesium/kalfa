@@ -128,9 +128,11 @@ export interface CodeThereJson {
 
 /**
  * An open Task whose session or code is on another machine (ADR 0004). `kalfa agents
- * continue --json`: `{ schema, syncs, machine, tasks: ContinueJson[], problems:
- * string[] }`, the last written first. It asks no remote: it is as new as the
- * last sync. A machine that does not sync has `syncs: false`, no `machine` and no tasks.
+ * continue --json`: `{ schema, syncs, machine, tasks: ContinueJson[], code:
+ * CodeElsewhereJson[], problems: string[] }`, the last written first. It asks no
+ * remote: it is as new as the last sync. A machine that does not sync has `syncs:
+ * false`, no `machine`, no tasks and no code. A kalfa from before 2026-12-31 has no
+ * key `code`. `problems` also names the code that cannot be read here.
  */
 export interface ContinueJson {
 	id: string;
@@ -166,6 +168,27 @@ export interface ContinueJson {
 	/** The session here that had the Task before and goes on with it; absent when a new one starts. */
 	session?: HostSessionJson & { state?: 'idle' | 'working' | 'asking' };
 	/** What would refuse the click now, as far as it is known without the remote. */
+	refused?: RefusalJson;
+}
+
+/**
+ * Unfinished code on another machine that is not here and that no entry of `tasks`
+ * shows, such as edits by hand. With `tasks` it is all of it, so it can also be a
+ * second code of an open Task.
+ */
+export interface CodeElsewhereJson {
+	/** The project key of its repository. */
+	project: string;
+	/** Absent on no branch, which only `held` code can be. */
+	branch?: string;
+	/** As in ContinueJson. */
+	folder?: string;
+	from: Pick<ContinueJson['from'], 'machine' | 'synced' | 'said'>;
+	/** `comes` or `held`. */
+	code: CodeThereJson;
+	/** What brings just this code, from any folder; it is run as it stands. Absent where nothing can come. */
+	command?: string;
+	/** What would refuse that command now, as far as it is known without the remote; the reason is a ContinueReason. */
 	refused?: RefusalJson;
 }
 

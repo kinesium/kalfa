@@ -16,20 +16,10 @@ import { oneLine } from '../../src/core/one-line.ts';
 import { ago } from '../../src/core/recap.ts';
 import { LISTED_MAX, nextLine, taskBranches, taskIdOf } from '../../src/core/task-record.ts';
 import { lastWrite } from '../../src/core/task-store.ts';
-import { codeWords, didWords, heardWords, machineLine, startApart } from '../sync/api.ts';
-import { awayOf, type AwayWork, checkBranch, groundOf, readyFor, type View, viewOf } from './continue-look.ts';
+import { codeLine, codeWords, didWords, heardWords, machineLine, startApart } from '../sync/api.ts';
+import { codeWithoutTask } from './continue-code.ts';
+import { awayOf, type AwayWork, checkBranch, groundOf, orRefused, readyFor, type View, viewOf } from './continue-look.ts';
 import { type ContinueDeps, goOn } from './continue-run.ts';
-
-/** What `read` gives, or the refusal that it ends with. */
-function orRefused<T>(read: () => T): { value?: T; refused?: ContinueJson['refused'] } {
-	try {
-		return { value: read() };
-	} catch (error) {
-		const refused = refusedJson(error);
-		if (!refused) throw error;
-		return { refused };
-	}
-}
 
 function itemJson(work: AwayWork, view: View): ContinueJson {
 	const { record, project, role, partOf, code, from: { machine, said, inWork } } = work;
@@ -83,16 +73,16 @@ function itemOf(work: AwayWork, json: ContinueJson, now: Date): Item {
 function list(io: Io, asJson: boolean | undefined, hostOf: HostOf): number {
 	const view = viewOf(io.env, hostOf);
 	if (!view) {
-		if (asJson) printJson(io, { syncs: false, tasks: [], problems: [] });
+		if (asJson) printJson(io, { syncs: false, tasks: [], code: [], problems: [] });
 		else say(io, 'This machine does not sync, so it knows no work of another one. kalfa sync init shows how it starts');
 		return 0;
 	}
 	const now = new Date();
 	const away = view.work.flatMap((work) => awayOf(work, view) ?? []);
 	const tasks = away.map((work) => itemJson(work, view));
-	const problems = [...view.problems, ...view.machines.others.filter(({ state }) => !state).map((machine) => machineLine(machine, { now }))];
+	const problems = [...view.problems, ...view.machines.others.filter(({ state }) => !state).map((machine) => machineLine(machine, { now })), ...view.news.filter(({ problem }) => problem).map((code) => codeLine(code, now))];
 	if (asJson) {
-		printJson(io, { syncs: true, machine: view.machines.here, tasks, problems });
+		printJson(io, { syncs: true, machine: view.machines.here, tasks, code: codeWithoutTask(away, view, now), problems });
 		return 0;
 	}
 	printList(io, { title: ['Work of other machines', plural(tasks.length, 'open Task')], groups: [{ items: away.map((work, i) => itemOf(work, tasks[i]!, now)) }], after: tasks.length ? ['To go on with one here: kalfa agents continue <task>'] : [] });
