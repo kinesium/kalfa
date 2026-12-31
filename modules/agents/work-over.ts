@@ -15,11 +15,11 @@ import { currentBranch } from '../../src/core/git.ts';
 import { sameSession, sessionHere } from '../../src/core/host-session.ts';
 import { readLine } from '../../src/core/line-of-work.ts';
 import { allHomes } from '../../src/core/memory/homes.ts';
-import { isNamed, openTaskOn } from '../../src/core/own-task.ts';
+import { isLineOf, isNamed, openTaskOn } from '../../src/core/own-task.ts';
 import { mainCheckout } from '../../src/core/private-dir.ts';
 import { repoRootOf } from '../../src/core/project.ts';
 import { samePath } from '../../src/core/same-path.ts';
-import { taskBranches } from '../../src/core/task-record.ts';
+import { taskBranches, type TaskRecord } from '../../src/core/task-record.ts';
 import { liveAndArchivedRecords, liveOrArchivedRecord } from '../../src/core/task-store.ts';
 import { worktreePath } from '../../src/core/worktree.ts';
 import { isLive, isWorkedBy, scanThreads } from './threads.ts';
@@ -30,15 +30,19 @@ function storeOf({ agent: name }: HostAgentSession, host: AgentHost, env: NodeJS
 	return store ? host.folderOf(store) : undefined;
 }
 
-function isOverWithoutLine(session: HostAgentSession, host: AgentHost, env: NodeJS.ProcessEnv): boolean {
+function tasksWithoutLine(session: HostAgentSession, host: AgentHost, env: NodeJS.ProcessEnv): TaskRecord[] {
 	const root = existsSync(session.dir) ? repoRootOf(session.dir) : storeOf(session, host, env);
-	if (!root) return false;
+	if (!root) return [];
 	const main = mainCheckout(root);
 	const branch = session.role === 'worker' && !samePath(root, main) ? currentBranch(root) : undefined;
 	const named = sessionHere(host.name, session.id, env);
-	const own = liveAndArchivedRecords(root, env).filter(
+	return liveAndArchivedRecords(root, env).filter(
 		({ id, header }) => sameSession(header.session, named) || (branch !== undefined && taskBranches(header).includes(branch)) || samePath(worktreePath(main, id), session.dir),
 	);
+}
+
+function isOverWithoutLine(session: HostAgentSession, host: AgentHost, env: NodeJS.ProcessEnv): boolean {
+	const own = tasksWithoutLine(session, host, env);
 	return own.length > 0 && own.every(({ header }) => header.status !== 'open');
 }
 
@@ -60,16 +64,31 @@ function areThreadsOver({ id }: HostAgentSession, host: AgentHost, env: NodeJS.P
 	return own.length > 0 && !own.some((thread) => isLive(thread) || thread.id === during);
 }
 
-/** Whether the work that `session` was started for is over. A session that the user talks to has no such work. */
-export function isWorkOver(session: HostAgentSession, host: AgentHost, env: NodeJS.ProcessEnv, during?: string): boolean {
+function unlessUnreadable(isSo: () => boolean): boolean {
 	try {
-		if (session.role === 'request') return areThreadsOver(session, host, env, during);
-		return (session.role === 'worker' || session.role === 'orchestrator') && isTaskOver(session, host, env);
+		return isSo();
 	} catch (error) {
 		if (error instanceof KalfaError) return false;
 		throw error;
 	}
 }
 
+const hasTaskRole = ({ role }: HostAgentSession): boolean => role === 'worker' || role === 'orchestrator';
+
+/** Whether the work that `session` was started for is over. A session that the user talks to has no such work. */
+export function isWorkOver(session: HostAgentSession, host: AgentHost, env: NodeJS.ProcessEnv, during?: string): boolean {
+	return unlessUnreadable(() => (session.role === 'request' ? areThreadsOver(session, host, env, during) : hasTaskRole(session) && isTaskOver(session, host, env)));
+}
+
 /** Whether `session` is over and in no turn, so what changes in its checkout is not in its way. */
 export const isFinished = (session: HostAgentSession, host: AgentHost, env: NodeJS.ProcessEnv): boolean => (session.ended || !session.doing || session.doing === 'idle') && isWorkOver(session, host, env);
+
+export function hasFinishedTask(session: HostAgentSession, { task, main }: { task: string; main: string }, host: AgentHost, env: NodeJS.ProcessEnv): boolean {
+	if (!hasTaskRole(session) || !isWorkOver(session, host, env)) return false;
+	return unlessUnreadable(() => {
+		const record = liveOrArchivedRecord(main, task, env);
+		if (!record) return false;
+		const line = readLine(env, sessionHere(host.name, session.id, env));
+		return (!!line && isLineOf(record, main, line)) || tasksWithoutLine(session, host, env).some(({ path }) => samePath(path, record.path));
+	});
+}

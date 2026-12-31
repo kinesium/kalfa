@@ -16,12 +16,9 @@
 // origin's default branch, an answer to a stopped Task at the commit that its
 // work ended with. For an undo the goal is kalfa's own, since the one in the Note
 // says what to build.
-import { existsSync } from 'node:fs';
 import { type Agent, closedToAutonomous, ownersOf, readRegistry } from '../../src/core/agents.ts';
 import { Refusal, type InTheWay } from '../../src/cli/refusal.ts';
 import { KalfaError } from '../../src/core/errors.ts';
-import { sessionHere } from '../../src/core/host-session.ts';
-import { readLine } from '../../src/core/line-of-work.ts';
 import { thisMachine } from '../../src/core/machine-name.ts';
 import { withHomeLock } from '../../src/core/memory/home-lock.ts';
 import { projectLayerOfKey } from '../../src/core/memory/home.ts';
@@ -32,7 +29,6 @@ import { everyPlace } from '../../src/core/planner/note-places.ts';
 import { applyChanges } from '../../src/core/planner/note-store.ts';
 import { newestReply, type Reply, replyIn, waitingReply } from '../../src/core/planner/reply.ts';
 import { mainCheckout } from '../../src/core/private-dir.ts';
-import { samePath } from '../../src/core/same-path.ts';
 import { type After, afterOf, type Earlier, earlierFrom, earlierTasks, endedAt, endOf, isAfter, workAt } from '../../src/core/task-after.ts';
 import { taskBranches, type TaskRecord } from '../../src/core/task-record.ts';
 import { liveAndArchivedRecords, liveOrArchivedRecord, liveOrArchivedRecordOf } from '../../src/core/task-store.ts';
@@ -40,6 +36,7 @@ import { AUTONOMOUS } from '../../src/core/work-mode.ts';
 import { commitHere, type GitRun } from '../../src/core/worktree.ts';
 import type { StartReason } from './json.ts';
 import type { Card, StartDeps, Started, Work } from './start.ts';
+import { hasFinishedTask } from './work-over.ts';
 
 interface Reader {
 	agent: Agent;
@@ -275,10 +272,7 @@ export function workOfNote(id: string, reader: Reader): NoteWork {
 export function endEarlierSession({ after }: Work, { dir }: Pick<Started, 'dir'>, { host, env }: Pick<StartDeps, 'host' | 'env'>): string | undefined {
 	if (!after || after.end.is === 'done') return undefined;
 	const main = mainCheckout(dir);
-	const session = host.sessions().find(({ id, role }) => {
-		const line = role === 'worker' || role === 'orchestrator' ? readLine(env, sessionHere(host.name, id, env)) : undefined;
-		return line?.task === after.task && existsSync(line.repo) && samePath(mainCheckout(line.repo), main);
-	});
+	const session = host.sessions().find((one) => hasFinishedTask(one, { task: after.task, main }, host, env));
 	if (!session) return undefined;
 	try {
 		host.closeWhenIdle(session.id);
