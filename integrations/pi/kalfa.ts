@@ -26,6 +26,8 @@ interface Pi {
 
 interface Condition {
 	matches?: string;
+	/** An event that it matches is refused here when kalfa gives no answer. */
+	refuse?: string;
 }
 interface Resources {
 	events: Record<string, Condition | undefined>;
@@ -104,11 +106,12 @@ export default function kalfa(pi: Pi): void {
 		if (lines.length && context.hasUI) context.ui.notify(lines.join('\n'), kind);
 	};
 
-	/** Raises the event when a Module waits for it; a fault of kalfa is told and stops nothing. */
+	/** Raises the event when a Module waits for it; a fault of kalfa is told, and stops only what kalfa named for it. */
 	async function raise(event: string, fields: object, context: Context): Promise<Answer> {
 		const said = { cwd: context.cwd, sessionId: context.sessionManager.getSessionId(), transcript: context.sessionManager.getSessionFile(), event, ...fields };
 		const condition = (await resources)?.events[event];
-		const waits = condition && (!condition.matches || new RegExp(condition.matches, 'u').test(JSON.stringify(said)));
+		const fits = (pattern: string) => new RegExp(pattern, 'u').test(JSON.stringify(said));
+		const waits = condition && (!condition.matches || fits(condition.matches));
 		if (!waits && !woken.has(event)) return NOTHING;
 		try {
 			const answer = await ask<Answer>('event', said);
@@ -116,8 +119,9 @@ export default function kalfa(pi: Pi): void {
 			tell(context, [...(answer.summary ? [answer.summary] : []), ...answer.notice]);
 			return answer;
 		} catch (error) {
-			tell(context, [`kalfa: ${(error as Error).message}`], 'warning');
-			return NOTHING;
+			const why = (error as Error).message;
+			tell(context, [`kalfa: ${why}`], 'warning');
+			return condition?.refuse && fits(condition.refuse) ? { ...NOTHING, block: [`kalfa has to judge this step before it runs, and gave no answer (${why}). Tell the user, who can run it themself, and do not try another way.`] } : NOTHING;
 		}
 	}
 
@@ -165,7 +169,7 @@ export default function kalfa(pi: Pi): void {
 		};
 	});
 
-	pi.on('tool_call', async ({ toolName, input }, context) => {
+	pi.on('tool_call', async ({ toolName, toolCallId, input }, context) => {
 		if (FILE_TOOLS.has(toolName)) {
 			const path = resolve(context.cwd, String(input.path).replace(/^~(?=\/|$)/, homedir()));
 			if (path.startsWith(ownFolder() + sep)) return undefined;
@@ -176,7 +180,7 @@ export default function kalfa(pi: Pi): void {
 		const command = String(input.command);
 		const { ask: asks = [], deny = [] } = (await resources)?.commands ?? {};
 		if (isOneOf(command, deny)) return { block: true, reason: 'kalfa refuses this command' };
-		const { block, context: given } = await raise('command.before', { command }, context);
+		const { block, context: given } = await raise('command.before', { command, tool: toolName, call: toolCallId }, context);
 		steer(given);
 		if (block.length) return { block: true, reason: block.join('\n') };
 		if (isOneOf(command, asks) && !(context.hasUI && (await context.ui.confirm('Run this command?', command)))) return { block: true, reason: 'The user did not allow this command.' };
