@@ -28,7 +28,7 @@ import { type HostSession, isElsewhere, sameSession, sessionHere, sessionWords }
 import { withHomeLock } from '../../src/core/memory/home-lock.ts';
 import { oneLine } from '../../src/core/one-line.ts';
 import { nextSide, waitsElsewhere } from './elsewhere.ts';
-import { ownsParts, REQUEST_PART_LINE } from './owner.ts';
+import { ownsParts, requestPartLine } from './owner.ts';
 import { isActor, leaveFor, liveSession, receiverOf, takesPrompts } from './results.ts';
 import { MAIN_STARTER } from './start.ts';
 import { askerWords, isFromConversation, isLive, readThread, type SessionRef, type Thread, type Verb, writeThread } from './threads.ts';
@@ -163,7 +163,7 @@ export function deliver(nudge: Nudge, { host, agents, env }: DeliveryDeps): Deli
 	const dir = host.folderOf(agent.store);
 	if (!dir) return none(`its store ${agent.store} is not in ${host.name}'s Project list; ${kept}`);
 	const isPart = ownsParts(liveSession(live, host, nudge.asker, env)?.role);
-	return { agent: name, side, how: 'started', session: sessionHere(host.name, host.start(dir, name, 'request', isPart ? `${text} ${REQUEST_PART_LINE}` : text), env) };
+	return { agent: name, side, how: 'started', session: sessionHere(host.name, host.start(dir, name, 'request', isPart ? `${text} ${requestPartLine(nudge.thread)}` : text), env) };
 }
 
 /** Delivers each nudge; a host that fails is a Delivery with its reason, never a failed command, since the thread is already written. */

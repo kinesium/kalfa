@@ -101,7 +101,7 @@ test('the first prompt of a request session says it where a session with work of
 		assert.equal((await request(own.infra, env, ['new', '--to', 'tools', '--summary', 'A field'], 'What: …', host)).error, undefined);
 		const prompt = promptsOf(calls)[0]!;
 		assert.match(prompt, /^kalfa request a-field: .*then take it at once/);
-		assert.equal(/leads the work that this request is a part of, so ask it in place of the user: kalfa agents request ask/.test(prompt), isPart, role);
+		assert.equal(/leads the work that this request is a part of, so ask it in place of the user: kalfa agents request ask a-field, /.test(prompt), isPart, role);
 		assert.ok(!prompt.includes('\n'));
 	}
 });

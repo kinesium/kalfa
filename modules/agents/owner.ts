@@ -18,7 +18,8 @@ export const partLines = (mode?: WorkMode): string[] => [
 	...(mode ? ['A question to the owner is none to the user, so an autonomous Task allows it: decide yourself what you can, and the owner answers the rest with its own recommendation.'] : []),
 ];
 
-export const REQUEST_PART_LINE = `The session that asked leads the work that this request is a part of, so ask it in place of the user: kalfa agents request ask, ${QUESTION}. ${NEVER} ${OWN_YES}, is for that session to do after that yes, so name it in your answer and leave it. Once that session has ended, what is the user's to say is asked here.`;
+export const requestPartLine = (thread: string): string =>
+	`The session that asked leads the work that this request is a part of, so ask it in place of the user: kalfa agents request ask ${thread}, ${QUESTION}. ${NEVER} ${OWN_YES}, is for that session to do after that yes, so name it in your answer and leave it. Once that session has ended, what is the user's to say is asked here.`;
 
 const refusal = (tool: string): string =>
 	`kalfa agents refused: this work is a part of another session's, its owner, so a question goes to the owner and not to the user (${tool}). End your turn with the question as its last paragraph, ${QUESTION}, and write the question itself as a sentence with a question mark. The owner gets it and answers with a prompt. ${NEVER} Do not ask them another way.`;
