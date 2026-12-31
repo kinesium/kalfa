@@ -44,7 +44,7 @@ const session = z.looseObject({
 });
 
 const ANSWERS = {
-	sessions: z.looseObject({ sessions: z.array(session) }),
+	sessions: z.looseObject({ sessions: z.array(session), sockets: z.array(z.string().min(1)).optional() }),
 	start: z.looseObject({ id: z.string().min(1) }),
 	prompt: z.looseObject({ taken: z.boolean(), why: z.string().optional() }),
 	close: z.looseObject({}),
@@ -83,6 +83,8 @@ export function contractHost(name: string, exec: HostExec, env: NodeJS.ProcessEn
 		sessions: () => ask('sessions').sessions.map(sessionOf),
 		folderOf: (key) => folderOfProject(env, key),
 		start: (cwd, agent, role, prompt) => ask('start', { cwd, prompt, name: agent, ...(env[HARNESS_ENV] && { harness: env[HARNESS_ENV] }), env: { [AGENT_ENV]: agent, [ROLE_ENV]: role } }).id,
+		startPlain: (cwd, prompt, program) => ask('start', { cwd, prompt, ...(program && { harness: program }), env: {} }).id,
+		sockets: () => ask('sessions').sockets ?? [],
 		prompt(id, text) {
 			const { taken, why } = typed(id, text, 'queued');
 			if (!taken) throw new KalfaError(why ?? `${name} did not take it`);

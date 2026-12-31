@@ -53,6 +53,10 @@ export interface AgentHost {
 	folderOf(key: string): string | undefined;
 	/** Starts an agent session for `agent` in `dir` with `prompt` as its first; returns its id. Throws HostRefused when the host itself says that it started none, as UnknownRole when it is older than `role`; after another fault the session can still come. */
 	start(dir: string, agent: string, role: Role, prompt: string): string;
+	/** Starts a session of no Agent in `dir` with `prompt` as its first, through `program` where one is given in the place of the harness; returns its id. Throws where the host starts no program of kalfa's. */
+	startPlain(dir: string, prompt: string, program?: string): string;
+	/** The sockets through which a program can have the host do things; none where it names none. */
+	sockets(): string[];
 	/** Sends `text` to the session `id` as its agent's next turn: booster keeps it while the agent works or asks, and while the user's unsent text stands in the input. Throws why, in a few words, when the host did not take it. */
 	prompt(id: string, text: string): void;
 	/** Sends `text` only when the agent of the session `id` takes it at once: else nothing is sent, and it returns why, in a few words. Throws as `prompt` does. */
@@ -86,8 +90,8 @@ export function endSession(host: AgentHost, id: string, work: EndedWork, holds =
 	return true;
 }
 
-/** Whether kalfa typed `prompt` into the session through its host: a request thread's nudge, the first prompt of a worker or an orchestrator, or the result of a worker for an orchestrator. One with a result's id is of an older kalfa, and can still wait in the host's queue. Another session's work waits on it. */
-export const isAgentPrompt = (prompt: string): boolean => /^kalfa (request \S+|worker|worker result|orchestrator): /.test(prompt) || !!resultOfPrompt(prompt);
+/** Whether kalfa typed `prompt` into the session through its host: a request thread's nudge, what a teammate wrote into an errand, the first prompt of a worker or an orchestrator, or the result of a worker for an orchestrator. One with a result's id is of an older kalfa, and can still wait in the host's queue. Another session's work waits on it. */
+export const isAgentPrompt = (prompt: string): boolean => /^kalfa (request \S+|errand \d+|worker|worker result|orchestrator): /.test(prompt) || !!resultOfPrompt(prompt);
 
 const isRole = (value: unknown): value is Role => ROLES.some((role) => role === value);
 
@@ -173,6 +177,15 @@ export function boosterAgentHost(exec: BoosterExec = boosterCli): AgentHost {
 				throw (error as { status?: number }).status === BOOSTER_USAGE || REFUSED_START.test(reason) ? new HostRefused(reason) : new KalfaError(reason);
 			}
 		},
+		startPlain(dir, prompt, program) {
+			if (program) throw new KalfaError('booster starts its own harness and no program of kalfa');
+			try {
+				return exec(['new', '-kind', 'claude', '-dir', dir, '-prompt', prompt]).trim();
+			} catch (error) {
+				throw new KalfaError(boosterFailure('new', error));
+			}
+		},
+		sockets: () => [],
 		prompt,
 		promptIfReady(id, text) {
 			try {

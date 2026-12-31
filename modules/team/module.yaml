@@ -1,0 +1,88 @@
+schema: 2
+title: Team
+summary: The machines of the people you work with take work for each other
+about: >
+  You open your machine to people that you name, for the projects that you name, and each piece of work that they give it starts an agent there.
+  Such an errand is an issue in a private repository that you share, so it can be written on a phone too, and the questions of the agent and its answer come back in it.
+  Each errand has a worktree and a Task of its own, so your checkouts stay as you left them and you see on your list of work what is done for whom.
+  Nothing is taken before you open the machine, and agents cannot open it.
+recommended: false
+why: It is for people who work together, and needs a private repository that they share.
+first: a private repository on GitHub, and gh
+setup: kalfa team join <owner/repository>
+requires: [planner]
+uses: [agents, sync]
+needs:
+  - capability: context-injection
+    without: an agent that works on an errand is told how to ask and answer in its first prompt alone, and not again after its context is renewed
+events:
+  session.start:
+  task.close: { once-set-up: true }
+  command.before: { matches: 'team([^[:alnum:]]|\\[nrt])+(join|open|close|leave)', on-failure: block }
+settings:
+  repository:
+    description: The private repository on GitHub whose issues are the errands, as owner/name
+    type: string
+    pattern: '^[\w.-]+/[\w.-]+$'
+  folder:
+    description: The folder in which gh is asked for its login, for a machine with more than one
+    type: string
+    pattern: '^/'
+  host:
+    description: The program of the session host that errands start in, such as Casterm's
+    type: string
+    pattern: '^/'
+  open:
+    description: Whether this machine takes errands now; kalfa team open and close set it
+    type: boolean
+    default: false
+  terms:
+    description: Whom this machine works for, and how; they stay while it is closed
+    type: object
+    additionalProperties: false
+    required: [to, projects]
+    properties:
+      to:
+        description: The people on GitHub whose errands it takes, besides its owner's
+        type: array
+        items: { type: string, pattern: '^[A-Za-z0-9-]+$' }
+      projects:
+        description: The projects that it takes them for, as patterns of their keys, such as github.com/owner/*
+        type: array
+        minItems: 1
+        items: { type: string, minLength: 1 }
+      at-most:
+        description: How many errands it works on at once
+        type: integer
+        minimum: 1
+        maximum: 20
+        default: 2
+      harness:
+        description: What their agents run in; the usual one of the session host without it
+        type: string
+        pattern: '^[a-z][a-z0-9-]*$'
+      env:
+        description: Variables for their agents, such as the one that names the login they run on
+        type: object
+        additionalProperties: { type: string }
+      own-login:
+        description: Whether they run on the owner's own login of the harness, which not every provider allows
+        type: boolean
+        default: false
+      shut:
+        description: Folders that their agents can neither read nor write
+        type: array
+        items: { type: string, pattern: '^/' }
+      walls:
+        description: Whether the shut folders hold; without walls an agent reaches all that its owner does
+        type: boolean
+        default: true
+approvals:
+  allow:
+    - kalfa team
+    - kalfa team list*
+    - kalfa team show *
+    - kalfa team wait *
+    - kalfa team tell *
+    - kalfa team question *
+    - kalfa team answer *
