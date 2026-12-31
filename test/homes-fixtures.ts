@@ -7,7 +7,7 @@
 // machine.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { chmodSync, cpSync, mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { adapters } from '../src/adapters/index.ts';
 import type { Command } from '../src/cli/command.ts';
@@ -21,7 +21,7 @@ import { moduleDirs } from '../src/core/module-dirs.ts';
 import { loadSettings } from '../src/core/settings.ts';
 import { editSettings } from '../src/core/settings-edit.ts';
 import { writeNote } from './home-writer.ts';
-import { captureIo, tempDir } from './helpers.ts';
+import { captureIo, copyBesideGitUpkeep, tempDir } from './helpers.ts';
 
 export const LOCAL = 'quokka';
 export const SHARED = 'heron';
@@ -197,7 +197,7 @@ let template: Promise<string> | undefined;
 export async function filled(): Promise<Machine & { sharedHome: string; localHome: string }> {
 	const from = await (template ??= fillTemplate());
 	const root = tempDir();
-	cpSync(from, root, { recursive: true, verbatimSymlinks: true, preserveTimestamps: true });
+	copyBesideGitUpkeep(from, root, { verbatimSymlinks: true, preserveTimestamps: true });
 	const world = open(root);
 	const homes = twoHomes(world.env)!;
 	return { ...world, sharedHome: homes.shared, localHome: homes.local };
@@ -230,7 +230,7 @@ let oneHome: Promise<string> | undefined;
 export async function filledOneHome(): Promise<Machine & { memory: string }> {
 	const from = await (oneHome ??= fillOneHome());
 	const root = tempDir();
-	cpSync(from, root, { recursive: true, verbatimSymlinks: true, preserveTimestamps: true });
+	copyBesideGitUpkeep(from, root, { verbatimSymlinks: true, preserveTimestamps: true });
 	const world = open(root);
 	return { ...world, memory: memoryHome(world.env) };
 }

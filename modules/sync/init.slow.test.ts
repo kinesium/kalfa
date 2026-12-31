@@ -14,7 +14,7 @@ import { homesWith, memoryHome, twoHomes } from '../../src/core/memory/homes.ts'
 import { copyToShared, planShare, removeFromLocal } from '../../src/core/memory/share.ts';
 import { loadSettings, settingsPath } from '../../src/core/settings.ts';
 import { filledOneHome, LOCAL, type Machine, machine, SHARED } from '../../test/homes-fixtures.ts';
-import { factLines, tempDir } from '../../test/helpers.ts';
+import { copyBesideGitUpkeep, factLines, replaceBesideGitUpkeep, tempDir } from '../../test/helpers.ts';
 import { putOldRecord } from '../../test/task-fixtures.ts';
 import { githubToken } from './made-up-secrets.ts';
 import { importHome } from './init.ts';
@@ -264,16 +264,13 @@ async function killed(step: string): Promise<{ world: Awaited<ReturnType<typeof 
 	const settings = settingsPath(world.env);
 	const kept = join(world.root, 'kept');
 	mkdirSync(kept);
-	cpSync(local, join(kept, 'local'), { recursive: true });
+	copyBesideGitUpkeep(local, join(kept, 'local'));
 	const before = readFileSync(settings, 'utf8');
 	await world.ok(world.outside, initArgs(bare, '--yes'));
 	git(bare, 'update-ref', '-d', 'refs/heads/memory');
 	git(shared, 'update-ref', '-d', REMOTE_REF);
 	rmSync(`${shared}.sync`, { recursive: true });
-	const localAsBefore = () => {
-		rmSync(local, { recursive: true });
-		cpSync(join(kept, 'local'), local, { recursive: true });
-	};
+	const localAsBefore = () => replaceBesideGitUpkeep(local, join(kept, 'local'));
 	const list = `${before}sync-list: [${LIST}]\n`;
 	const steps: Record<string, () => void> = {
 		'while the new home is made': () => {
