@@ -16,7 +16,7 @@
 // says it (task-role.ts).
 import { existsSync } from 'node:fs';
 import { type TaskRole, taskRoleOf } from './agents.ts';
-import { currentBranch, defaultBranch } from './git.ts';
+import { currentBranch, isLongLived } from './git.ts';
 import { type HostSession, hostSessionOf, isElsewhere, sameSession, sessionOfTag, sessionWords, workSessionOf } from './host-session.ts';
 import { type LineOfWork, markLine, readLine, recentLines } from './line-of-work.ts';
 import { lineChangedAt } from './memory/home.ts';
@@ -105,8 +105,8 @@ function openLine(env: NodeJS.ProcessEnv): LineOfWork | undefined {
  * The id of the Task this session works on in the repository at `root`: its
  * named Task, else the one it started or switched to on the branch that is
  * checked out, else the open one of that branch, else the one it wrote to last,
- * else the name of the branch, whether a record has it or not. None on the
- * default branch, where a Task has no name of a branch, on a detached HEAD or
+ * else the name of the branch, whether a record has it or not. None on a
+ * long-lived branch, where a Task has no name of a branch, on a detached HEAD or
  * outside git, or where the session's Task has a name and is not here.
  */
 export function ownTaskId(root: string, env: NodeJS.ProcessEnv): string | undefined {
@@ -119,7 +119,7 @@ export function ownTaskId(root: string, env: NodeJS.ProcessEnv): string | undefi
 	const open = (branch && openTaskOn(root, branch, env)?.id) ?? written;
 	if (open || !branch) return open;
 	const id = taskIdOf(branch);
-	return branch !== defaultBranch(root) || readRecord(root, id, env) ? id : undefined;
+	return !isLongLived(root, branch) || readRecord(root, id, env) ? id : undefined;
 }
 
 /** The open Task this session works on in the repository at `root`. */

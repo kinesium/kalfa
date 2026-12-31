@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { main } from '../src/cli/main.ts';
 import { projectKey } from '../src/core/memory/home.ts';
+import { ownTaskId } from '../src/core/own-task.ts';
 import { LIVE_MAX } from '../src/core/task-live.ts';
 import { captureIo, gitRepo, tempDir } from './helpers.ts';
 
@@ -33,6 +34,14 @@ const git = (root: string, ...args: string[]) => execFileSync('git', ['-C', root
 function repository(): string {
 	const root = gitRepo({ '.gitignore': '.kalfa/\n' });
 	git(root, 'commit', '-q', '--allow-empty', '-m', 'first');
+	return root;
+}
+
+function repositoryOnMain(defaultOfOrigin: string, ...branchesOfOrigin: string[]): string {
+	const root = repository();
+	git(root, 'branch', '-M', 'main');
+	for (const branch of branchesOfOrigin) git(root, 'update-ref', `refs/remotes/origin/${branch}`, 'HEAD');
+	git(root, 'symbolic-ref', 'refs/remotes/origin/HEAD', `refs/remotes/origin/${defaultOfOrigin}`);
 	return root;
 }
 
@@ -97,6 +106,28 @@ test('a Task on the default branch has none and is held by its session; a branch
 	assert.equal((await shown(repo, 's5')).id, 'feat-wall', 'the session that goes on for it');
 	const { tasks } = JSON.parse(await ok(repo, 'planner task list --json'));
 	assert.deepEqual(tasks.find(({ id }: { id: string }) => id === 'feat-wall').sessions.map(({ host, id }: Record<string, string>) => `${host} ${id}`).slice(0, 2).sort(), ['reef s4', 'reef s5']);
+});
+
+test('main gives a Task neither its name nor a branch where it is the default branch or holds the releases beside another one', async () => {
+	for (const repo of [repositoryOnMain('develop', 'develop', 'main'), repositoryOnMain('main', 'main')]) {
+		const { env, run, start, shown } = machine();
+		assert.equal(ownTaskId(repo, env), undefined);
+		await start(repo, 'Look at the tide');
+		const { id, branches } = await shown(repo);
+		assert.deepEqual([id, branches], ['look-at-the-tide', []]);
+		assert.match((await run(repo, 'planner task show --json', { session: 's2' })).err, /this session has no Task here/);
+		git(repo, 'checkout', '-q', '-b', 'feat/wall');
+		assert.equal(ownTaskId(repo, env), 'feat-wall');
+	}
+});
+
+test('main is the branch of one Task where origin has another default branch and no main', async () => {
+	const { env, start, shown } = machine();
+	const repo = repositoryOnMain('develop', 'develop');
+	assert.equal(ownTaskId(repo, env), 'main');
+	await start(repo, 'Look at the tide');
+	const { id, branches } = await shown(repo, 's2');
+	assert.deepEqual([id, branches], ['main', ['main']]);
 });
 
 test('a Task that a session takes on by its name is its own until another branch is checked out', async () => {
